@@ -115,7 +115,8 @@ function createRecorder(opts = {}) {
 // Live feed from Binance USDT-M futures: websocket for trades + liquidations, REST for the order book every 5 s.
 function start(rec, log = console.log, opt = {}) {   // opt.light: the website on a phone, a smaller spot book less often
   const SYM = 'BTCUSDT', getJ = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-  getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(rec.seedKlines).catch(() => {});
+  const seed = () => getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(rec.seedKlines).catch(() => setTimeout(seed, 30e3));   // the cloud server may start before its network is up: try again
+  seed();
   // order book = Binance futures (1000 levels, about ±0.2%) + Binance spot (5000 levels, much wider), summed per $10
   let spot = { bids: [], asks: [] }, spotAt = 0;
   const depth = async () => {
