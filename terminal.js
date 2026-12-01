@@ -1,7 +1,7 @@
 // AMS терминал: графиката, решението на AMS BOT 2 и пазарните данни "за" и "против" в реално време.
 {
 const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-const api = (h, p) => fetch(local ? `/p/${h}${p}` : h === 'eapi' && window.AMS_CLOUD ? `${window.AMS_CLOUD}/p/eapi${p}` : `https://${h}.binance.com${p}`)   // options: Binance gives them to a server, not to a page.then(r => { if (!r.ok) throw new Error(h + ' ' + r.status); return r.json(); });
+const api = (h, p) => fetch(local ? `/p/${h}${p}` : h === 'eapi' && window.AMS_CLOUD ? `${window.AMS_CLOUD}/p/eapi${p}` : `https://${h}.binance.com${p}`) /* options: Binance gives them to a server, not to a page */.then(r => { if (!r.ok) throw new Error(h + ' ' + r.status); return r.json(); });
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n, d = 0) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('bg-BG', { minimumFractionDigits: d, maximumFractionDigits: d });
