@@ -756,7 +756,7 @@ async function tickPrice() {
 // ---------- macro: FRED (Fed balance sheet, TGA, reverse repo, dollar, yields, Fed funds) and CFTC COT for CME bitcoin ----------
 async function fredS(id) {
   const t = await fetch(local ? `/m/fred?id=${id}` : `data/fred_${id}.csv`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('FRED ' + id); return r.text(); });
-  return t.trim().split('\n').slice(1).map(l => { const [d, v] = l.split(','); return [Date.parse(d), +v]; }).filter(x => isFinite(x[0]) && isFinite(x[1]));
+  return t.trim().split('\n').slice(1).map(l => { const [d, v] = l.split(','); return [Date.parse(d), v == null || v.trim() === '' || v.trim() === '.' ? NaN : +v]; })   /* empty = no data that day (holiday), not 0 */.filter(x => isFinite(x[0]) && isFinite(x[1]));
 }
 const asOf = (s, t) => { let v = null; for (const [d, x] of s) { if (d > t) break; v = x; } return v; };
 const ago = (s, days) => asOf(s, s[s.length - 1][0] - days * 864e5);
@@ -777,38 +777,45 @@ async function loadMacro() {
     const v = nl[nl.length - 1][1], c4 = (v / ago(nl, 28) - 1) * 100, c13 = (v / ago(nl, 91) - 1) * 100;
     F.push({ n: 'Ликвидност на Фед', v: `${fmt(v / 1000, 2)} трлн $ · ${pct(c4, 1)} за 4 седм.`, f: c4 > 1 ? 'long' : c4 < -1 ? 'short' : 'n', s: c4 / 2,
       w: `баланс на Фед минус сметката на хазната и обратното репо; за 3 месеца ${pct(c13, 1)}. ` + (c4 > 1 ? 'повече пари в системата: попътен вятър за BTC' : c4 < -1 ? 'парите се изтеглят: насрещен вятър' : 'без голяма промяна') });
-    cards.push(['Ликвидност на Фед', `${fmt(v / 1000, 2)} трлн $`, last12(nl), '#ff7a17']);
+    cards.push(['Ликвидност на Фед', `${fmt(v / 1000, 2)} трлн $`, last12(nl), '#ff7a17', 28, F[F.length - 1].f]);
   }
   if (S.DTWEXBGS) { const s = S.DTWEXBGS, v = s[s.length - 1][1], c = (v / ago(s, 30) - 1) * 100;
     F.push({ n: 'Доларът (широк индекс)', v: `${fmt(v, 1)} · ${pct(c, 1)} за месец`, f: c > 1 ? 'short' : c < -1 ? 'long' : 'n', s: -c / 2, w: c > 1 ? 'силен долар обикновено натиска BTC надолу' : c < -1 ? 'слаб долар обикновено помага на BTC' : 'доларът е стабилен' });
-    cards.push(['Долар', fmt(v, 1), last12(s), '#c3c6cb']); }
+    cards.push(['Долар', fmt(v, 1), last12(s), '#c3c6cb', 30, F[F.length - 1].f]); }
   if (S.DGS10) { const s = S.DGS10, v = s[s.length - 1][1], bp = (v - ago(s, 30)) * 100;
     F.push({ n: '10-годишна доходност (САЩ)', v: `${fmt(v, 2)}% · ${bp >= 0 ? '+' : ''}${fmt(bp)} б.т. за месец`, f: bp > 15 ? 'short' : bp < -15 ? 'long' : 'n', s: -bp / 30, w: bp > 15 ? 'лихвите растат: парите стават по-скъпи, лошо за риска' : bp < -15 ? 'лихвите падат: добре за риска' : 'без голяма промяна' });
-    cards.push(['10г доходност', fmt(v, 2) + '%', last12(s), '#4c8dff']); }
+    cards.push(['10г доходност', fmt(v, 2) + '%', last12(s), '#4c8dff', 30, F[F.length - 1].f]); }
   if (S.T10Y2Y) { const s = S.T10Y2Y, v = s[s.length - 1][1];
     F.push({ n: 'Крива 10г − 2г', v: `${v >= 0 ? '+' : ''}${fmt(v, 2)} п.п.`, f: 'n', s: 0, w: v < 0 ? 'обърната крива: пазарът чака забавяне на икономиката' : 'нормална крива' + (v - ago(s, 90) > 0.25 ? '; бързо се изправя, често преди спад на акциите' : '') });
-    cards.push(['Крива 10г−2г', fmt(v, 2), last12(s), '#8b8f96']); }
+    cards.push(['Крива 10г−2г', fmt(v, 2), last12(s), '#8b8f96', 30, F[F.length - 1].f]); }
   if (S.DFF) { const s = S.DFF, v = s[s.length - 1][1], c = v - ago(s, 90);
     F.push({ n: 'Лихва на Фед', v: `${fmt(v, 2)}% · ${c >= 0 ? '+' : ''}${fmt(c, 2)} за 3 мес.`, f: c < -0.2 ? 'long' : c > 0.2 ? 'short' : 'n', s: -c, w: c < -0.2 ? 'Фед намалява лихвите: повече ликвидност' : c > 0.2 ? 'Фед вдига лихвите' : 'Фед не мърда' });
-    cards.push(['Лихва на Фед', fmt(v, 2) + '%', last12(s), '#c3c6cb']); }
+    cards.push(['Лихва на Фед', fmt(v, 2) + '%', last12(s), '#c3c6cb', 90, F[F.length - 1].f]); }
   if (S.T5YIE) { const s = S.T5YIE, v = s[s.length - 1][1], c = v - ago(s, 30);   // what the bond market prices for inflation (close cousin of the inflation swap in the video)
     F.push({ n: 'Очаквана инфлация (пазарът)', v: `${fmt(v, 2)}% · ${c >= 0 ? '+' : ''}${fmt(c, 2)} за месец`, f: c > 0.15 ? 'short' : c < -0.15 ? 'long' : 'n', s: -c / 0.3,
       w: '5-годишна инфлация, заложена в облигациите. ' + (c > 0.15 ? 'расте: Фед по-трудно ще сваля лихви, лошо за риска' : c < -0.15 ? 'пада: място за по-ниски лихви, добре за риска' : 'без голяма промяна') });
-    cards.push(['Очаквана инфлация', fmt(v, 2) + '%', last12(s), '#ffc285']); }
+    cards.push(['Очаквана инфлация', fmt(v, 2) + '%', last12(s), '#ffc285', 30, F[F.length - 1].f]); }
   if (S.DCOILWTICO) { const s = S.DCOILWTICO, v = s[s.length - 1][1], c = (v / ago(s, 30) - 1) * 100;
     F.push({ n: 'Петрол (WTI)', v: `${fmt(v, 1)} $ · ${pct(c, 1)} за месец`, f: c > 12 ? 'short' : c < -12 ? 'long' : 'n', s: -c / 25,
       w: c > 12 ? 'скок на петрола вдига инфлацията и натиска риска' : c < -12 ? 'евтин петрол сваля инфлацията: добре за риска' : 'петролът е стабилен' });
-    cards.push(['Петрол WTI', fmt(v, 1) + ' $', last12(s), '#c3c6cb']); }
+    cards.push(['Петрол WTI', fmt(v, 1) + ' $', last12(s), '#c3c6cb', 30, F[F.length - 1].f]); }
   if (cot && cot.length >= 5) {
     const r = cot.map(x => ({ t: Date.parse(x.report_date_as_yyyy_mm_dd), lev: +x.lev_money_positions_long - +x.lev_money_positions_short, am: +x.asset_mgr_positions_long - +x.asset_mgr_positions_short })).sort((a, b) => a.t - b.t);
     const L = r[r.length - 1], P4 = r[r.length - 5], dAm = L.am - P4.am;
     F.push({ n: 'COT: CME биткойн фючърси', v: `фондове ${L.am >= 0 ? '+' : ''}${fmt(L.am)} · хедж фондове ${L.lev >= 0 ? '+' : ''}${fmt(L.lev)}`, f: dAm > 500 ? 'long' : dAm < -500 ? 'short' : 'n', s: clamp(dAm / 1500),
       w: `нетни договори (1 = 5 BTC) към ${new Date(L.t).toLocaleDateString('bg-BG', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\s*г\.?$/, '')}. Големите фондове за 4 седм.: ${dAm >= 0 ? '+' : ''}${fmt(dAm)}, ` + (dAm > 500 ? 'добавят лонгове' : dAm < -500 ? 'намаляват' : 'без голяма промяна') + '. Хедж фондовете често са в шорт заради арбитраж, не залагат срещу BTC.' });
-    cards.push(['COT: фондове нето', fmt(L.am), r.filter(x => x.t >= yr).map(x => [x.t, x.am]), '#0ecb81']);
+    cards.push(['COT: фондове нето', fmt(L.am), r.filter(x => x.t >= yr).map(x => [x.t, x.am]), '#0ecb81', 28, F[F.length - 1].f]);
   }
   setLayer('macro', F.length ? F : []);
   if (!F.length) $('f-macro').innerHTML = '<p class="err">Макро данните не се заредиха. Пробвам пак след час.</p>';
-  $('macrocharts').innerHTML = cards.map(([n, v, pts, c]) => `<div class="mcc"><span>${n}</span><b>${v}</b>${spark(pts, c)}</div>`).join('');
+  const arrow = (pts, days, f) => {   // up 45° / down at -45°: did it rise or fall over the period; green = good for BTC, red = bad, grey = neutral
+    if (pts.length < 2) return ''; const last = pts[pts.length - 1], prev = asOf(pts, last[0] - days * 864e5); if (prev == null) return '';
+    const ch = last[1] - prev, rel = Math.abs(ch) / (Math.abs(prev) || 1), up = ch > 0, flat = rel < 0.002, col = f === 'long' ? '#0ecb81' : f === 'short' ? '#f6465d' : '#8b8f96';
+    const per = days >= 80 ? '3 месеца' : days >= 28 && days <= 30 ? (days === 28 ? '4 седмици' : 'месец') : days + ' дни', good = f === 'long' ? 'добре за BTC' : f === 'short' ? 'лошо за BTC' : 'неутрално';
+    const t = flat ? `без промяна за ${per}` : `${up ? 'нагоре' : 'надолу'} за ${per} · ${good}`;
+    return `<svg class="mca" viewBox="0 0 16 16" role="img" aria-label="${t}"><title>${t}</title><g transform="rotate(${flat ? 0 : up ? -45 : 45} 8 8)"><path d="M2 8h11M9.5 4.5L13 8l-3.5 3.5" fill="none" stroke="${flat ? '#8b8f96' : col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
+  };
+  $('macrocharts').innerHTML = cards.map(([n, v, pts, c, days, f]) => `<div class="mcc"><span>${n}${arrow(pts, days, f)}</span><b>${v}</b>${spark(pts, c)}</div>`).join('');
 }
 async function tickMacro() { try { await loadMacro(); } catch (e) { $('f-macro').innerHTML = `<p class="err">Макро: ${esc(e.message)}</p>`; } }
 async function tickBot() {

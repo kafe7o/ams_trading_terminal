@@ -202,6 +202,10 @@ html,aside{scrollbar-gutter:stable}
 @media(max-width:700px){.drawbar{top:auto;bottom:8px;flex-direction:row;flex-wrap:wrap;max-width:calc(100% - 70px);padding:4px}.drawbar .drawtoggle{display:grid}.drawbar:not(.open)>:not(.drawtoggle){display:none}.drawbar .dgb{height:34px}.drawbar .dgm{right:-2px}.drawbar hr{width:auto;height:22px;margin:auto 3px;border-top:0;border-left:1px solid var(--line2)}.dfly{left:0;top:auto!important;bottom:calc(100% + 6px)}}
 .jwrap{max-height:420px;overflow:auto}#journal{width:100%;border-collapse:collapse;font:12px var(--mono)}#journal th{position:sticky;top:0;background:#111214;color:var(--mute);font:600 10.5px var(--mono);text-align:left;padding:6px 6px;border-bottom:1px solid var(--line2)}#journal th.r,#journal td.r{text-align:right}#journal td{padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:top}#journal td small{display:block;font:11px var(--sans);color:var(--mute);margin-top:2px}#journal tr.skip td:not(:last-child){color:var(--mute)}#journal .L{color:var(--up)}#journal .S{color:var(--dn)}#journal .M{color:var(--mute)}
 select{color-scheme:dark}select option,select optgroup{background:#141518;color:#e8e9eb}select option:checked{background:#ff7a17;color:#0a0a0a}
+.mcc span{display:flex!important;justify-content:space-between;align-items:center;gap:6px}.mcc span svg.mca{width:15px;height:15px;flex:none;margin:0;display:block}
+.nnext{font-size:12.5px;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;background:linear-gradient(180deg,#131417,#0e0f11);margin:0 0 8px}.nnext.soon{border-color:rgba(255,122,23,.7);box-shadow:0 0 12px rgba(255,122,23,.2)}.nnext b{color:var(--ink)}
+.ncal{display:grid;gap:3px}.ne{display:grid;grid-template-columns:8px 92px minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;font-size:12px;padding:6px 8px;border-left:2px solid var(--line2);background:rgba(255,255,255,.015)}.ne.hi{border-left-color:var(--dn)}.ne .imp{width:7px;height:7px;border-radius:50%;background:var(--acc);align-self:center}.ne.hi .imp{background:var(--dn)}.ne .nt{font:11px var(--mono);color:var(--mute)}.ne .nn{color:var(--ink)}.ne .nl{font:11px var(--mono);color:var(--acc);text-align:right}.ne .nf{grid-column:3/5;font:11px var(--mono);color:var(--mute)}.ne.past{opacity:.5}.ne.past .nl{color:var(--mute)}
+.nh{margin:14px 0 6px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.nw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);color:var(--body);text-decoration:none;font-size:12.5px;line-height:1.35}.nw:hover span{color:var(--ink);text-decoration:underline}.nw small{font:11px var(--mono);color:var(--mute);white-space:nowrap}.nw:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style></head><body>
 <header>
   <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>
@@ -267,6 +271,7 @@ select{color-scheme:dark}select option,select optgroup{background:#141518;color:
     <div class="layer" data-l="macro" role="tabpanel">
     <section><h2>Макро: парите в света<span class="sub">FRED, CFTC</span></h2><div class="fl" id="f-macro"><span class="skel">Зареждане…</span></div><p class="note">Бавни данни (дневни и седмични). Показват посоката на вятъра за месеци, не за следващата 4h свещ.</p></section>
     <section><h2>Графики<span class="sub">последните 12 месеца</span></h2><div id="macrocharts" class="mc"></div></section>
+    <section id="sec-news"><h2>Новини<span class="sub">силните за долара тази седмица · ForexFactory, CoinDesk</span></h2><div id="cal"><span class="skel">Зареждане…</span></div><div id="news"></div></section>
     </div>
     <div class="layer" data-l="quant" role="tabpanel">
     <section><h2>Quant: числата зад бота<span class="sub"></span></h2><div class="fl" id="f-quant"><span class="skel">Зареждане…</span></div><p class="note">Изчислено от сделките на бота и свещите. Монте Карло и „Провери идея“ са по-долу.</p></section>
@@ -285,6 +290,7 @@ select{color-scheme:dark}select option,select optgroup{background:#141518;color:
 <script src="positions.js"></script>
 <script src="drawings.js"></script>
 <script src="journal.js"></script>
+<script src="news.js"></script>
 <script>{ const m = document.querySelector('main'), b = document.getElementById('sidetab');   // езичето: скрива и показва десния панел
   const set = c => { m.classList.toggle('closed', c); b.setAttribute('aria-expanded', String(!c)); b.title = b.ariaLabel = c ? 'Покажи панела' : 'Скрий панела'; try { localStorage.setItem('ams_side', c ? '0' : '1'); } catch {} };
   try { if (localStorage.getItem('ams_side') === '0') set(true); } catch {}
