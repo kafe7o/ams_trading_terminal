@@ -18,8 +18,11 @@ function ensureRec() { if (REC || LOCAL || !window.AMSLive) return; REC = AMSLiv
 async function pull() {
   try {
     let s;
-    if (LOCAL) { const r = await fetch('/live?since=' + D.since, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); s = await r.json(); }
-    else { if (!REC) return; s = JSON.parse(JSON.stringify(REC.snapshot(Date.now() - REC.t0 < 20e3 ? 0 : D.since))); /* first 20 s: everything, so the 6 h of 1m candles fetched at start come in */ }
+    const base = LOCAL ? '' : !D.cloudFail && window.AMS_CLOUD ? window.AMS_CLOUD : null;   // the website reads the 24/7 cloud recorder
+    if (base != null) {
+      try { const r = await fetch(base + '/live?since=' + D.since, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); s = await r.json(); D.cloud = !LOCAL; }
+      catch (e) { if (LOCAL) throw e; D.cloudFail = true; D.since = 0; ensureRec(); return; }   // cloud asleep or down: record here in the browser
+    } else { if (!REC) return; s = JSON.parse(JSON.stringify(REC.snapshot(Date.now() - REC.t0 < 20e3 ? 0 : D.since))); /* first 20 s: everything, so the 6 h of 1m candles fetched at start come in */ }
     for (const c of s.heat) D.heat.set(c.t, { b: new Map(c.b), a: new Map(c.a) });
     for (const c of s.candles) D.candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, x]) => [k, [b, x]])) });
     for (const x of s.liq) { const k = x.t + ':' + x.p + ':' + x.q; if (!D.liqKey.has(k)) { D.liqKey.add(k); D.liq.push(x); } }
@@ -303,11 +306,11 @@ for (const b of document.querySelectorAll('.ltg')) { b.classList.toggle('on', !!
 for (const b of document.querySelectorAll('.tf[data-tf]')) { b.classList.toggle('on', +b.dataset.tf === V.tf);
   b.addEventListener('click', () => { V.tf = +b.dataset.tf; V.off = 0; V.barW = V.tf === 1 ? 12 : 16; dirty = true; document.querySelectorAll('.tf[data-tf]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('ams_tf', V.tf); } catch {} draw(); }); }
 const setView = v => {
-  const live = v === 'live', tv = v === 'tv', fr = $('tvframe'); if (live) ensureRec();
+  const live = v === 'live', tv = v === 'tv', fr = $('tvframe'); if (live && !window.AMS_CLOUD) ensureRec();
   if (fr) { fr.hidden = !tv; if (tv && !fr.src) fr.src = 'tv.html'; }
   for (const t of document.querySelectorAll('.tab[data-v]')) { t.classList.toggle('on', t.dataset.v === v); t.setAttribute('aria-selected', t.dataset.v === v); }
   $('chart').hidden = live || tv; host.hidden = !live; $('botbar').hidden = live || tv; $('livebar').hidden = !live; $('livestat').hidden = !live;
-  $('hint').textContent = live ? 'по-ярко = повече BTC в книгата · ◆ отблъскване · □ поглъщане · колелце = време · Shift+колелце = цена · влачи = мести' + (LOCAL ? '' : ' · на сайта книгата се трупа, докато страницата е отворена') : ''; $('hint').hidden = !live;
+  $('hint').textContent = live ? 'по-ярко = повече BTC в книгата · ◆ отблъскване · □ поглъщане · колелце = време · Shift+колелце = цена · влачи = мести' + (LOCAL || (window.AMS_CLOUD && !D.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена') : ''; $('hint').hidden = !live;
   try { localStorage.setItem('ams_view', v); } catch {} draw();
 };
 for (const t of document.querySelectorAll('.tab[data-v]')) t.addEventListener('click', () => setView(t.dataset.v));

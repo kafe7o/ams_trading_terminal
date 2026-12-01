@@ -27,12 +27,16 @@ async function macro(kind, id, res) {
     mcache.set(url, { t: Date.now(), body }); res.writeHead(200, { 'content-type': type }); res.end(body);
   } catch (e) { if (hit) { res.writeHead(200, { 'content-type': type }); return res.end(hit.body); } res.writeHead(502, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message || e) })); }
 }
+const CLOUD = !!process.env.PORT;   // on Render (the cloud server for the website) PORT is given; on your PC it is not
+const ORIGINS = /^https:\/\/kafe7o\.github\.io$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;   // who may read the data from the browser
 const server = http.createServer((req, res) => {
+  const o = req.headers.origin; if (o && ORIGINS.test(o)) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); }
+  if (req.url === '/ping') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
   if (/^\/live(\?|$)/.test(req.url)) {   // order book heatmap, 1m footprint candles and liquidations recorded by live.js
     const since = +(new URL(req.url, 'http://x').searchParams.get('since') || 0);
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(rec.snapshot(since)));
   }
-  if (req.url === '/journal' && req.method === 'POST') {   // the trade journal (journal.js) is saved next to the terminal as journal.json
+  if (req.url === '/journal' && req.method === 'POST' && !CLOUD) {   // the trade journal (journal.js) is saved next to the terminal as journal.json
     let body = ''; req.on('data', c => { body += c; if (body.length > 4e6) req.destroy(); });
     req.on('end', () => { try { const j = JSON.parse(body); if (!Array.isArray(j)) throw new Error('not a list');
       fs.writeFileSync(path.join(__dirname, 'journal.json'), JSON.stringify(j, null, 1)); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}'); }
@@ -48,5 +52,12 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); fs.createReadStream(f).pipe(res);
 });
 server.on('error', e => { if (e.code === 'EADDRINUSE') { console.log('Терминалът вече върви в друг прозорец. Този може да го затвориш.'); process.exit(0); } throw e; });
-if (require.main === module) { rec.load(); live.start(rec); server.listen(PORT, '127.0.0.1', () => console.log(`AMS терминал: http://localhost:${PORT}  (затвори прозореца, за да го спреш)`)); }
+if (require.main === module) {
+  rec.load(); live.start(rec);
+  if (CLOUD) {
+    server.listen(+process.env.PORT, '0.0.0.0', () => console.log('AMS терминал в облака на порт ' + process.env.PORT));
+    const me = process.env.RENDER_EXTERNAL_URL;   // the free Render plan sleeps after 15 min without visits: knock on our own door every 10 min
+    if (me) setInterval(() => fetch(me + '/ping').catch(() => {}), 10 * 60e3);
+  } else server.listen(PORT, '127.0.0.1', () => console.log(`AMS терминал: http://localhost:${PORT}  (затвори прозореца, за да го спреш)`));
+}
 module.exports = { server, proxy, cache, rec };

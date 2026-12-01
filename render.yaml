@@ -1,0 +1,16 @@
+# Облачният записвач на книгата за сайта (Render, безплатен план, Франкфурт).
+# В Render: New → Blueprint → това хранилище → Apply.
+services:
+  - type: web
+    name: ams-terminal
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: echo "няма какво да се строи"
+    startCommand: node server.js
+    healthCheckPath: /ping
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

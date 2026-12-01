@@ -1,0 +1,7 @@
+{
+  "name": "ams-terminal",
+  "private": true,
+  "description": "AMS терминал: сайт + облачен записвач на книгата",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22" }
+}
