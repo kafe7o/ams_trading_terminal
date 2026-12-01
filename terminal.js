@@ -762,7 +762,7 @@ async function loadMacro() {
   const cot = got[ids.length].status === 'fulfilled' ? got[ids.length].value : null;
   const F = [], cards = [], yr = Date.now() - 365 * 864e5, last12 = s => s.filter(p => p[0] >= yr);
   if (S.WALCL && S.WTREGEN && S.RRPONTSYD) {
-    const nl = S.WALCL.filter(p => p[0] >= yr - 120 * 864e5).map(([t, w]) => [t, w / 1000 - asOf(S.WTREGEN, t) - asOf(S.RRPONTSYD, t)]).filter(p => isFinite(p[1]));
+    const nl = S.WALCL.filter(p => p[0] >= yr - 120 * 864e5).map(([t, w]) => [t, w / 1000 - asOf(S.WTREGEN, t) / 1000 - asOf(S.RRPONTSYD, t)]).filter(p => isFinite(p[1]));
     const v = nl[nl.length - 1][1], c4 = (v / ago(nl, 28) - 1) * 100, c13 = (v / ago(nl, 91) - 1) * 100;
     F.push({ n: 'Ликвидност на Фед', v: `${fmt(v / 1000, 2)} трлн $ · ${pct(c4, 1)} за 4 седм.`, f: c4 > 1 ? 'long' : c4 < -1 ? 'short' : 'n', s: c4 / 2,
       w: `баланс на Фед минус сметката на хазната и обратното репо; за 3 месеца ${pct(c13, 1)}. ` + (c4 > 1 ? 'повече пари в системата: попътен вятър за BTC' : c4 < -1 ? 'парите се изтеглят: насрещен вятър' : 'без голяма промяна') });
