@@ -50,6 +50,16 @@ window.amsPosPaint = (g, W, H) => {
       const xe = ts().logicalToCoordinate(o.j), ye = A().candles.priceToCoordinate(o.px);
       if (xe != null && ye != null) { g.setLineDash([4, 3]); g.strokeStyle = o.k === 'target' ? '#0ecb81' : '#f6465d'; g.beginPath(); g.moveTo(x0, yE); g.lineTo(xe, ye); g.stroke(); g.setLineDash([]); }
     }
+    if (drag && drag.p.id === p.id) {   // while dragging: no number boxes, just a grey dashed guide through what you hold
+      const gy = drag.part === 'tp' ? yT : drag.part === 'sl' ? yS : yE, gx = drag.part === 'w' ? x1 : drag.m ? drag.m.x : x0, gp = drag.part === 'tp' ? p.tp : drag.part === 'sl' ? p.sl : p.e;
+      g.strokeStyle = 'rgba(195,198,203,.75)'; g.lineWidth = 1; g.setLineDash([5, 4]);
+      if (drag.part !== 'w') { g.beginPath(); g.moveTo(0, gy); g.lineTo(W, gy); g.stroke(); }
+      if (drag.part === 'move' || drag.part === 'w') { g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, H); g.stroke(); }
+      g.setLineDash([]);
+      if (drag.part !== 'w') { g.font = '600 10.5px JetBrains Mono, Consolas, monospace'; const t = f(gp), w = g.measureText(t).width + 10; g.fillStyle = '#5d6068'; g.fillRect(W - w - 2, gy - 9, w, 18); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(t, W - w + 3, gy + 0.5); }
+      g.fillStyle = '#ff7a17'; for (const y of [yT, yE, yS]) g.fillRect(x0 - 4, y - 4, 8, 8);
+      g.restore(); continue;
+    }
     if (!on && hovId !== p.id) { g.restore(); continue; }
     const cx = (x0 + x1) / 2, pctT = (p.tp / p.e - 1) * 100, pctS = (p.sl / p.e - 1) * 100;
     label(g, cx, long ? yT - 14 : yT + 14, `Цел ${f(p.tp)} (${pctT >= 0 ? '+' : ''}${f(pctT, 2)}%) · +${f(risk * rr)} $`, '#0ecb81');
@@ -104,6 +114,7 @@ host.addEventListener('pointermove', e => {
   if (!A() || !A().ovX) return;
   const m = pt(e);
   if (!drag) { const h = mode ? null : hit(m), hid = h ? h.p.id : null; if (hid !== hovId) { hovId = hid; A().redraw(); } const c = mode ? 'crosshair' : !h ? '' : h.part === 'w' ? 'ew-resize' : h.part === 'move' ? 'move' : 'ns-resize'; if (c !== hover) { host.style.cursor = c; hover = c; } return; }
+  drag.m = m;
   const c = A().candles, p = drag.p, price = c.coordinateToPrice(m.y), p0 = drag.p0; if (price == null) return;
   const dP = price - c.coordinateToPrice(drag.m0.y), long = p.side === 'long';
   if (drag.part === 'tp') p.tp = Math.round(long ? Math.max(p.e + 1, price) : Math.min(p.e - 1, price));
