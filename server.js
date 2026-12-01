@@ -1,0 +1,52 @@
+// AMS терминал - локален сървър. Взима данните от Binance вместо браузъра (опциите на Binance не позволяват директно четене от страница).
+// Пуска се с START_TERMINAL.bat или: node server.js   -> отваря http://localhost:8787
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path');
+const PORT = 8787, HOSTS = { fapi: 'fapi.binance.com', eapi: 'eapi.binance.com' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json' };
+const live = require('./live.js'), rec = live.createRecorder({ file: path.join(__dirname, 'live_cache.json') });
+const cache = new Map();   // short cache so many panels do not hammer Binance
+async function proxy(host, rest, res) {
+  const url = `https://${HOSTS[host]}${rest}`, hit = cache.get(url);
+  if (hit && Date.now() - hit.t < 4000) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(hit.body); }
+  try {
+    const r = await fetch(url), body = await r.text();
+    if (r.ok) cache.set(url, { t: Date.now(), body });
+    res.writeHead(r.status, { 'content-type': 'application/json' }); res.end(body);
+  } catch (e) { res.writeHead(502, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message || e) })); }
+}
+const mcache = new Map();
+async function macro(kind, id, res) {
+  const url = kind === 'fred' ? `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`
+    : "https://publicreporting.cftc.gov/resource/gpe5-46if.json?$limit=60&$order=report_date_as_yyyy_mm_dd%20DESC&$where=market_and_exchange_names=%27BITCOIN%20-%20CHICAGO%20MERCANTILE%20EXCHANGE%27";
+  const hit = mcache.get(url), type = kind === 'fred' ? 'text/csv; charset=utf-8' : 'application/json';
+  if (hit && Date.now() - hit.t < 3 * 3600e3) { res.writeHead(200, { 'content-type': type }); return res.end(hit.body); }
+  try {
+    const r = await fetch(url, { headers: { 'user-agent': 'AMS-terminal/1.0' } }), body = await r.text();
+    if (!r.ok) throw new Error(kind + ' ' + r.status);
+    mcache.set(url, { t: Date.now(), body }); res.writeHead(200, { 'content-type': type }); res.end(body);
+  } catch (e) { if (hit) { res.writeHead(200, { 'content-type': type }); return res.end(hit.body); } res.writeHead(502, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message || e) })); }
+}
+const server = http.createServer((req, res) => {
+  if (/^\/live(\?|$)/.test(req.url)) {   // order book heatmap, 1m footprint candles and liquidations recorded by live.js
+    const since = +(new URL(req.url, 'http://x').searchParams.get('since') || 0);
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(rec.snapshot(since)));
+  }
+  if (req.url === '/journal' && req.method === 'POST') {   // the trade journal (journal.js) is saved next to the terminal as journal.json
+    let body = ''; req.on('data', c => { body += c; if (body.length > 4e6) req.destroy(); });
+    req.on('end', () => { try { const j = JSON.parse(body); if (!Array.isArray(j)) throw new Error('not a list');
+      fs.writeFileSync(path.join(__dirname, 'journal.json'), JSON.stringify(j, null, 1)); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}'); }
+      catch (e) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message || e) })); } });
+    return;
+  }
+  const mm = req.url.match(/^\/m\/(fred|cot)(?:\?id=([A-Z0-9]+))?$/);   // macro: FRED series (csv) and CFTC COT for CME bitcoin
+  if (mm) return macro(mm[1], mm[2], res);
+  const m = req.url.match(/^\/p\/(fapi|eapi)(\/.*)$/);
+  if (m) return proxy(m[1], m[2], res);
+  const f = path.join(__dirname, req.url === '/' ? 'index.html' : path.basename(req.url.split('?')[0]));
+  if (!f.startsWith(__dirname) || !fs.existsSync(f)) { res.writeHead(404); return res.end('not found'); }
+  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); fs.createReadStream(f).pipe(res);
+});
+server.on('error', e => { if (e.code === 'EADDRINUSE') { console.log('Терминалът вече върви в друг прозорец. Този може да го затвориш.'); process.exit(0); } throw e; });
+if (require.main === module) { rec.load(); live.start(rec); server.listen(PORT, '127.0.0.1', () => console.log(`AMS терминал: http://localhost:${PORT}  (затвори прозореца, за да го спреш)`)); }
+module.exports = { server, proxy, cache, rec };

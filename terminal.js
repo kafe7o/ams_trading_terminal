@@ -1,0 +1,810 @@
+// AMS терминал: графиката, решението на AMS BOT 2 и пазарните данни "за" и "против" в реално време.
+{
+const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+const api = (h, p) => fetch(local ? `/p/${h}${p}` : `https://${h}.binance.com${p}`).then(r => { if (!r.ok) throw new Error(h + ' ' + r.status); return r.json(); });
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt = (n, d = 0) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('bg-BG', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (n, d = 2) => n == null || !isFinite(n) ? '–' : (n > 0 ? '+' : '') + fmt(n, d) + '%';
+const bg = t => new Date(t).toLocaleString('bg-BG', { timeZone: 'Europe/Sofia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const SIDE = { long: 'ЛОНГ', short: 'ШОРТ' };
+const clamp = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
+
+async function klinesN(sym, interval, n) {
+  let out = [], end = Date.now();
+  while (out.length < n) {
+    const a = await api('fapi', `/fapi/v1/klines?symbol=${sym}&interval=${interval}&limit=1500&endTime=${end}`);
+    if (!a.length) break;
+    out = a.map(x => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[5], closeT: x[6] })).concat(out); end = a[0][0] - 1;
+  }
+  return out.filter(x => x.closeT < Date.now()).slice(-n);
+}
+
+// ---------- chart ----------
+const LW = LightweightCharts;
+const chart = LW.createChart($('chart'), { autoSize: true,
+  layout: { background: { color: 'transparent' }, textColor: '#7d8187', fontFamily: 'JetBrains Mono, Consolas, monospace', fontSize: 11, panes: { separatorColor: '#212327' } },
+  grid: { vertLines: { color: 'rgba(255,255,255,.035)' }, horzLines: { color: 'rgba(255,255,255,.035)' } },
+  crosshair: { vertLine: { color: 'rgba(255,122,23,.45)', labelBackgroundColor: '#ff7a17' }, horzLine: { color: 'rgba(255,122,23,.45)', labelBackgroundColor: '#ff7a17' } },
+  timeScale: { timeVisible: true, borderColor: '#212327' }, rightPriceScale: { borderColor: '#212327' }, localization: { timeFormatter: t => bg(t * 1000) } });
+const candles = chart.addSeries(LW.CandlestickSeries, { upColor: '#089981', downColor: '#F23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#F23645' });   // TradingView candle colours
+const mkLine = (color, pane, w, style) => chart.addSeries(LW.LineSeries, { color, lineWidth: w || 1, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, pane);
+const e24 = mkLine('#ff7a17', 0, 1), e39 = mkLine('#7d8187', 0, 1, 2), kS = mkLine('#FF5252', 1, 1), dS = mkLine('#2196F3', 1, 1);   // Pine v4 color.red / color.blue
+for (const lv of [80, 77, 25, 20]) kS.createPriceLine({ price: lv, color: 'rgba(200,204,212,.45)', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+chart.panes()[1].setHeight(120);
+for (const s of [candles, e24, e39]) s.applyOptions({ priceFormat: { type: 'price', precision: 0, minMove: 1 } });
+// WINDOW pane always 0-100 like TradingView, thin lines; it cannot drift into a zoomed-in mess
+for (const s of [kS, dS]) s.applyOptions({ lineWidth: 1, lastValueVisible: true, priceFormat: { type: 'price', precision: 1, minMove: 0.1 }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+const lockOsc = () => kS.priceScale().applyOptions({ autoScale: true, scaleMargins: { top: 0.06, bottom: 0.06 } }); lockOsc();
+$('chart').addEventListener('dblclick', lockOsc);
+// ---------- HUD legend inside the chart, like TradingView: values of the candle under the cursor (or the last one) ----------
+let hudI = null;
+function hud(i) {
+  const X = typeof ovX !== 'undefined' && ovX; if (!X || !X.length) return;
+  const live = (i == null || i >= X.length) && forming && forming.t > X[X.length - 1].t;
+  i = i == null || i < 0 || i >= X.length ? X.length - 1 : i; hudI = live ? null : i;
+  const x = live ? forming : X[i], ch = (x.c / x.o - 1) * 100, k = 2 / 25, k2 = 2 / 40; let a = X[0].c, b2 = X[0].c;
+  for (let j = 1; j <= i; j++) { a = X[j].c * k + a * (1 - k); b2 = X[j].c * k2 + b2 * (1 - k2); }
+  $('hud').innerHTML = `<span class="t">BTCUSDT.P · ${CTF === '1d' ? '1D' : CTF}</span> <span class="m">${bg(x.t)}${live ? ' · на живо' : ''}</span><br>`
+    + `O <b>${fmt(x.o)}</b> H <b>${fmt(x.h)}</b> L <b>${fmt(x.l)}</b> C <b class="${ch >= 0 ? 'L' : 'S'}">${fmt(x.c)}</b> <span class="${ch >= 0 ? 'L' : 'S'}">${pct(ch)}</span><br>`
+    + `<span class="e1">EMA 24 ${fmt(a)}</span> · <span class="e2">EMA 39 ${fmt(b2)}</span><br><span class="m">↓↑ стрелки = твоят код · ● сделки на бота</span>`;
+  const h2 = $('hud2'); h2.style.top = (chart.panes()[0].getHeight() + 8) + 'px';
+  h2.innerHTML = `<span class="t">WINDOW</span> <span class="k">%K ${x.k == null ? '–' : fmt(x.k, 1)}</span> · <span class="d">%D ${x.d == null ? '–' : fmt(x.d, 1)}</span> <span class="m">· зони 77 / 25</span>`;
+}
+chart.subscribeCrosshairMove(p => { const i = p && p.logical != null ? Math.round(p.logical) : null; if (i !== hudI) hud(i); });
+const markers = LW.createSeriesMarkers(candles, []);
+
+// ---------- overlays: volume profile, liquidation heat, liquidity (stop pools), walls, bot stop ----------
+const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
+const cv = document.createElement('canvas'); cv.className = 'ov'; $('chart').appendChild(cv);
+window.amsSetLines = () => setLines();
+window.ams = { get mark() { return mark; }, get tf() { return CTF; }, chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
+const showLayer = k => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
+  for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); try { localStorage.setItem('ams_layer', k); } catch {}
+  const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
+  for (const key of Object.keys(OV)) OV[key] = P.includes(key);   // the chart shows what the open level talks about
+  document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]); });
+  if (typeof setLines === 'function' && ovX) { setLines(); drawOv(); } window.dispatchEvent(new CustomEvent('amslayer', { detail: k })); };
+document.querySelectorAll('.ly').forEach(b => b.addEventListener('click', () => showLayer(b.dataset.l)));
+queueMicrotask(() => showLayer((() => { try { return localStorage.getItem('ams_layer') || 'bot'; } catch { return 'bot'; } })()));   // after the whole script is set up window.amsDebug = { swings: (...a) => swings(ovX, ...a), stopAdvice: (...a) => stopAdvice(...a) };
+let ovX = null, ovLines = [], walls = null, botStop = null, raf = 0;
+const drawOv = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paintOv); };
+let userMoved = false;   // until you scroll or zoom yourself, keep the last ~140 candles in view
+for (const ev of ['wheel', 'mousedown', 'touchstart']) $('chart').addEventListener(ev, () => { userMoved = true; }, { passive: true });
+const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLogicalRange({ from: ovX.length - 140, to: ovX.length + 6 }); };
+chart.timeScale().subscribeVisibleLogicalRangeChange(drawOv); chart.subscribeCrosshairMove(drawOv); new ResizeObserver(() => { fitRecent(); drawOv(); if (ovX) hud(hudI); }).observe($("chart"));
+document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]);
+  b.addEventListener('click', () => { OV[b.dataset.k] = !OV[b.dataset.k]; b.classList.toggle('on', OV[b.dataset.k]); b.setAttribute('aria-pressed', OV[b.dataset.k]);
+    try { localStorage.setItem('ams_ov', JSON.stringify(OV)); } catch {} setLines(); drawOv(); }); });
+
+function swings(X, n = 3, keep = 3) {   // swing highs/lows that price has not run through yet = where the crowd's stops sit
+  const hi = [], lo = [], N = X.length;
+  for (let i = Math.max(n, N - 400); i < N - n; i++) {
+    let H = true, L = true; for (let j = 1; j <= n; j++) { H = H && X[i].h > X[i - j].h && X[i].h >= X[i + j].h; L = L && X[i].l < X[i - j].l && X[i].l <= X[i + j].l; }
+    if (H) { let ok = true; for (let j = i + 1; j < N; j++) if (X[j].h > X[i].h) { ok = false; break; } if (ok) hi.push(X[i].h); }
+    if (L) { let ok = true; for (let j = i + 1; j < N; j++) if (X[j].l < X[i].l) { ok = false; break; } if (ok) lo.push(X[i].l); }
+  }
+  const group = a => { const out = []; for (const p of a.sort((x, y) => x - y)) { const g = out.find(o => Math.abs(o.p - p) / p < 0.004); if (g) { g.p = Math.max(g.p, p); g.n++; } else out.push({ p, n: 1 }); } return out; };
+  const c = X[N - 1].c;
+  return { up: group(hi).filter(o => o.p > c).sort((a, b) => a.p - b.p).slice(0, keep), dn: group(lo).filter(o => o.p < c).sort((a, b) => b.p - a.p).slice(0, keep) };
+}
+
+function bookWalls(side) {   // biggest resting limit orders in the live order book ("стени"), from the live recorder
+  const bk = window.amsLive && window.amsLive.data.book; if (!bk || !bk.b) return [];
+  const rows = side === 'b' ? bk.b : bk.a; if (!rows.length) return [];
+  const med = [...rows.map(r => r[1])].sort((a, b) => a - b)[Math.floor(rows.length / 2)];
+  return rows.filter(r => r[1] >= Math.max(20, med * 8)).sort((a, b) => b[1] - a[1]).slice(0, 1).map(([p, q]) => ({ p, q }));
+}
+function stopAdvice(side, entry, sl, atr) {   // Varchev: stops cluster ("сноп") just beyond obvious highs/lows -> keep our stop outside the сноп, smaller size
+  if (!ovX || !atr) return null;
+  const s = swings(ovX, 3, 12), near = [];
+  for (const o of side === 'long' ? s.dn : s.up) near.push({ p: o.p, what: o.n > 1 ? `сноп стопове зад ${o.n} дъна/върха` : 'сноп стопове на тълпата' });
+  for (const w of bookWalls(side === 'long' ? 'b' : 'a')) near.push({ p: w.p, what: `стена от ${fmt(w.q)} BTC в книгата` });
+  const hit = near.filter(o => (side === 'long' ? o.p < entry : o.p > entry) && Math.abs(o.p - sl) <= 0.5 * atr);
+  if (!hit.length) return null;
+  const nsl = side === 'long' ? Math.min(...hit.map(o => o.p)) - 0.5 * atr : Math.max(...hit.map(o => o.p)) + 0.5 * atr, d = Math.abs(entry - nsl);
+  if (d > 4 * atr) return null;
+  return { hit, sl: nsl, d };
+}
+let stopAdv = null, ict = null, idea = null;
+
+// ---------- ICT on the 4h candles: fair value gaps, order blocks, liquidity sweeps, SMT with ETH ----------
+function computeICT(X, E) {
+  const N = X.length, c = X[N - 1].c, a = X[N - 1].atr || 1, from = Math.max(12, N - 400), fvg = [], ob = [];
+  for (let i = from; i < N; i++) {
+    const A = X[i - 2], B = X[i], at = X[i].atr || a;
+    if (B.l > A.h && B.l - A.h >= 0.2 * at) fvg.push({ kind: 'FVG', dir: 'bull', i: i - 1, bot: A.h, top: B.l });
+    if (B.h < A.l && A.l - B.h >= 0.2 * at) fvg.push({ kind: 'FVG', dir: 'bear', i: i - 1, bot: B.h, top: A.l });
+  }
+  for (const z of fvg) {   // shrink as price trades into the gap, drop when filled
+    for (let j = z.i + 2; j < N && !z.gone; j++) {
+      if (z.dir === 'bull') { z.top = Math.min(z.top, X[j].l); if (X[j].l <= z.bot) z.gone = true; }
+      else { z.bot = Math.max(z.bot, X[j].h); if (X[j].h >= z.top) z.gone = true; }
+    }
+    if (z.top - z.bot < 0.1 * a) z.gone = true;
+  }
+  for (let j = from; j < N; j++) {   // break of the last 10 candles' high/low with a strong body = displacement; OB = last opposite candle before it
+    const x = X[j], at = x.atr || a, prev = X.slice(j - 10, j);
+    const up = x.c > Math.max(...prev.map(p => p.h)) && x.c - x.o > 0.8 * at, dn = x.c < Math.min(...prev.map(p => p.l)) && x.o - x.c > 0.8 * at;
+    if (!up && !dn) continue;
+    for (let k = j - 1; k >= j - 6; k--) {
+      const y = X[k];
+      if (up && y.c < y.o) { ob.push({ kind: 'OB', dir: 'bull', i: k, bot: y.l, top: y.h }); break; }
+      if (dn && y.c > y.o) { ob.push({ kind: 'OB', dir: 'bear', i: k, bot: y.l, top: y.h }); break; }
+    }
+  }
+  for (const z of ob) for (let j = z.i + 1; j < N && !z.gone; j++) if (z.dir === 'bull' ? X[j].c < z.bot : X[j].c > z.top) z.gone = true;
+  const near = (arr, n) => { const live = arr.filter(z => !z.gone), dist = z => c > z.top ? c - z.top : c < z.bot ? z.bot - c : 0;
+    const uniq = []; for (const z of live.sort((p, q) => dist(p) - dist(q))) if (!uniq.some(u => u.kind === z.kind && u.dir === z.dir && Math.max(u.bot, z.bot) < Math.min(u.top, z.top))) uniq.push(z);
+    return uniq.slice(0, n).map(z => ({ ...z, d: dist(z), inside: dist(z) === 0 })); };
+  const F = near(fvg, 6), O = near(ob, 4), F2 = [];
+  const inZ = [...F, ...O].filter(z => z.inside);
+  if (inZ.length) { const z = inZ[0], bull = z.dir === 'bull';
+    F2.push({ n: 'Цената е в зона', v: `${z.kind} ${fmt(z.bot)}–${fmt(z.top)}`, f: bull ? 'long' : 'short', s: bull ? 0.6 : -0.6,
+      w: bull ? `бича ${z.kind === 'OB' ? 'order block' : 'празнина (FVG)'}: оттук цената често отскача нагоре` : `меча ${z.kind === 'OB' ? 'order block' : 'празнина (FVG)'}: оттук цената често се връща надолу` }); }
+  else { const z = [...F, ...O].sort((p, q) => p.d - q.d)[0];
+    F2.push({ n: 'Най-близка зона', v: z ? `${z.kind} ${pct((z.dir === 'bull' ? z.top : z.bot) / c * 100 - 100, 1)}` : 'няма', f: 'n', s: 0,
+      w: z ? `${z.dir === 'bull' ? 'бича' : 'меча'} ${z.kind} ${fmt(z.bot)}–${fmt(z.top)}; цената не е в нея` : 'няма отворени FVG/OB наблизо' }); }
+  // sweeps: a crowd stop pool from before the last 3 candles that was taken and price closed back
+  const s0 = swings(X.slice(0, N - 3), 3, 12); let sweep = null;
+  for (let i = N - 3; i < N && !sweep; i++) {
+    for (const o of s0.up) if (X[i].h > o.p && X[N - 1].c < o.p) { sweep = { dir: 'up', p: o.p }; break; }
+    for (const o of s0.dn) if (!sweep && X[i].l < o.p && X[N - 1].c > o.p) { sweep = { dir: 'dn', p: o.p }; break; }
+  }
+  const s1 = swings(X, 3, 3), up = s1.up[0], dn = s1.dn[0];
+  if (sweep) F2.push({ n: 'Изметена ликвидност', v: `${sweep.dir === 'up' ? 'над' : 'под'} ${fmt(sweep.p)}`, f: sweep.dir === 'up' ? 'short' : 'long', s: sweep.dir === 'up' ? -0.7 : 0.7,
+    w: sweep.dir === 'up' ? 'взеха стоповете над върха и затвориха обратно под него: често следва спад' : 'взеха стоповете под дъното и затвориха обратно над него: често следва ръст' });
+  else { const du = up ? up.p / c - 1 : Infinity, dd = dn ? 1 - dn.p / c : Infinity, f = isFinite(du) && isFinite(dd) && Math.min(du, dd) < 0.04 ? (du < dd * 0.5 ? 'long' : dd < du * 0.5 ? 'short' : 'n') : 'n';
+    F2.push({ n: 'Ликвидност (стопове на тълпата)', v: `${up ? '+' + fmt(du * 100, 1) + '%' : '–'} / ${dn ? '−' + fmt(dd * 100, 1) + '%' : '–'}`, f, s: f === 'long' ? 0.3 : f === 'short' ? -0.3 : 0,
+      w: `над ${up ? fmt(up.p) : '–'}, под ${dn ? fmt(dn.p) : '–'}; ` + (f === 'long' ? 'горните са много по-близо: магнит нагоре' : f === 'short' ? 'долните са много по-близо: магнит надолу' : !isFinite(du) || !isFinite(dd) ? 'от едната страна няма стопове наблизо' : 'няма ясен магнит') }); }
+  // SMT: last 10 candles vs the 50 before, BTC against ETH
+  if (E.length >= 60) {
+    const em = new Map(E.map(e => [e.t, e])), pair = X.slice(-60).map(x => [x, em.get(x.t)]).filter(p => p[1]);
+    if (pair.length >= 55) {
+      const r = pair.slice(-10), p = pair.slice(0, -10), mx = (a, k, f) => Math.max(...a.map(q => q[k][f])), mn = (a, k, f) => Math.min(...a.map(q => q[k][f]));
+      const bHH = mx(r, 0, 'h') > mx(p, 0, 'h'), eHH = mx(r, 1, 'h') > mx(p, 1, 'h'), bLL = mn(r, 0, 'l') < mn(p, 0, 'l'), eLL = mn(r, 1, 'l') < mn(p, 1, 'l');
+      const bear = bHH !== eHH, bull = bLL !== eLL;
+      F2.push({ n: 'SMT: BTC срещу ETH', v: bear && !bull ? 'меча' : bull && !bear ? 'бича' : bear && bull ? 'смесена' : 'няма', f: bear && !bull ? 'short' : bull && !bear ? 'long' : 'n', s: bear && !bull ? -0.5 : bull && !bear ? 0.5 : 0,
+        w: bear ? `${bHH ? 'BTC' : 'ETH'} направи нов връх, а ${bHH ? 'ETH' : 'BTC'} не: слабост нагоре` + (bull ? '; и при дъната не са съгласни' : '')
+          : bull ? `${bLL ? 'BTC' : 'ETH'} направи ново дъно, а ${bLL ? 'ETH' : 'BTC'} не: слабост надолу, често дъно` : 'BTC и ETH са съгласни (последните 10 свещи срещу 50 преди тях)' });
+    }
+  }
+  return { fvg: F, ob: O, factors: F2 };
+}
+function renderICT() {
+  if (!ict) return;
+  setLayer('ict', ict.factors);
+  const c = bot.res.last.c, rows = [...ict.fvg, ...ict.ob].sort((p, q) => p.d - q.d).slice(0, 8);
+  $('ictzones').innerHTML = rows.length ? rows.map(z => `<div class="z"><span class="k ${z.dir === 'bull' ? 'L' : 'S'}">${z.kind} ${z.dir === 'bull' ? 'бича' : 'меча'}</span><b>${fmt(z.bot)}–${fmt(z.top)}</b><small>${z.inside ? 'цената е вътре' : pct(((z.dir === 'bull' ? z.top : z.bot) / c - 1) * 100, 1)}</small></div>`).join('')
+    : '<p class="note">Няма отворени зони в последните 400 свещи.</p>';
+}
+let linesKey = '';
+function setLines() {   // horizontal levels as price lines on the candle series; rebuilt only when they change, so the labels never blink
+  const want = [];
+  const add = (price, color, title, style = 2) => want.push({ price: Math.round(price), color, title, lineStyle: style, lineWidth: 1, axisLabelVisible: true });
+  if (!ovX) return;
+  if (OV.pool) { const s = swings(ovX, 3, 2); for (const o of s.up) add(o.p, '#8b8f96', `сноп стопове на шортове${o.n > 1 ? ' ×' + o.n : ''}`); for (const o of s.dn) add(o.p, '#8b8f96', `сноп стопове на лонгове${o.n > 1 ? ' ×' + o.n : ''}`); }
+  if (OV.wall && walls) { if (walls.c) add(walls.c, '#4c8dff', 'кол стена', 1); if (walls.p) add(walls.p, '#4c8dff', 'пут стена', 1); if (walls.pain) add(walls.pain, '#4c8dff', 'max pain', 3); }
+  if (OV.stop && botStop) add(botStop.p, '#f6465d', botStop.t, 2);
+  if (OV.stop && stopAdv) add(stopAdv.sl, '#ff7a17', 'стоп зад сноповете', 1);
+  if (idea) { add(idea.e, '#e8e9eb', 'идея: вход', 2); add(idea.sl, '#f6465d', 'идея: стоп', 2); add(idea.tp, '#0ecb81', 'идея: цел', 2); }
+  if (OV.book) { for (const w of bookWalls('b')) add(w.p, '#ffc285', `стена купувачи ${fmt(w.q)} BTC`, 0); for (const w of bookWalls('a')) add(w.p, '#ffc285', `стена продавачи ${fmt(w.q)} BTC`, 0); }
+  const key = JSON.stringify(want); if (key === linesKey) return; linesKey = key;
+  for (const l of ovLines) candles.removePriceLine(l); ovLines = want.map(o => candles.createPriceLine(o));
+}
+
+function paintOv() {
+  const el = $('chart'), dpr = devicePixelRatio || 1, W = chart.timeScale().width(), H = chart.panes()[0].getHeight();
+  cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const X = ovX, rg = chart.timeScale().getVisibleLogicalRange(); if (!X || !rg) return;
+  const a = Math.max(0, Math.floor(rg.from)), b = Math.min(X.length - 1, Math.ceil(rg.to)); if (b - a < 5) return;
+  const Y = p => candles.priceToCoordinate(p);
+  let lo = Infinity, hi = -Infinity; for (let i = a; i <= b; i++) { lo = Math.min(lo, X[i].l); hi = Math.max(hi, X[i].h); }
+  const NB = 64, step = (hi - lo) / NB, bin = p => Math.min(NB - 1, Math.max(0, Math.floor((p - lo) / step)));
+  if (OV.ict && ict) {   // FVG and order block zones, from where they formed to now
+    const xs = i => chart.timeScale().logicalToCoordinate(i);
+    g.font = '10px JetBrains Mono, monospace'; g.textBaseline = 'top';
+    for (const z of [...ict.fvg, ...ict.ob]) {
+      const y0 = Y(z.top), y1 = Y(z.bot); if (y0 == null || y1 == null) continue;
+      let x0 = xs(z.i); if (x0 == null) continue; x0 = Math.max(0, x0); if (x0 > W) continue;
+      const bull = z.dir === 'bull', isOB = z.kind === 'OB';
+      g.fillStyle = bull ? `rgba(14,203,129,${isOB ? .12 : .06})` : `rgba(246,70,93,${isOB ? .12 : .06})`; g.fillRect(x0, y0, W - x0, Math.max(1, y1 - y0));
+      g.strokeStyle = bull ? 'rgba(14,203,129,.38)' : 'rgba(246,70,93,.38)'; g.setLineDash(isOB ? [] : [3, 3]); g.strokeRect(x0 + 0.5, y0 + 0.5, W - x0 - 1, Math.max(1, y1 - y0 - 1)); g.setLineDash([]);
+      g.fillStyle = bull ? '#0ecb81' : '#f6465d'; g.fillText(z.kind, x0 + 4, y0 + 2);
+    }
+    g.textBaseline = 'alphabetic';
+  }
+  if (OV.pool) {   // Varchev's "снопове": the crowd's stop-losses sit just beyond each obvious high/low; band = level to level + 0.5 ATR
+    const atr = X[X.length - 1].atr || 0, s = swings(X, 3, 2); g.font = '10px JetBrains Mono, monospace';
+    for (const [o, up] of [...s.up.map(o => [o, true]), ...s.dn.map(o => [o, false])]) {
+      const y0 = Y(up ? o.p + 0.5 * atr : o.p), y1 = Y(up ? o.p : o.p - 0.5 * atr); if (y0 == null || y1 == null) continue;
+      g.fillStyle = 'rgba(255,194,133,.10)'; g.fillRect(0, y0, W, Math.max(2, y1 - y0));
+      g.strokeStyle = 'rgba(255,194,133,.35)'; g.setLineDash([2, 3]); g.strokeRect(0.5, y0 + 0.5, W - 1, Math.max(1, y1 - y0 - 1)); g.setLineDash([]);
+      g.fillStyle = 'rgba(255,194,133,.8)'; g.textBaseline = 'middle'; g.fillText(up ? 'сноп стопове (шортове)' : 'сноп стопове (лонгове)', 8, (y0 + y1) / 2); g.textBaseline = 'alphabetic';
+    }
+  }
+  if (OV.liq) {   // where 25x/50x/100x positions opened in the last 180 candles would be force-closed, if price has not been there yet
+    const L = new Float64Array(NB), N = X.length, c = X[N - 1].c; let minAfter = Infinity, maxAfter = -Infinity;
+    for (let i = N - 1; i >= Math.max(0, N - 180); i--) {
+      for (const [lev, w] of [[25, 0.5], [50, 0.3], [100, 0.2]]) {
+        const pl = X[i].c * (1 - 1 / lev), ps = X[i].c * (1 + 1 / lev);
+        if (pl < minAfter && pl >= lo && pl <= hi) L[bin(pl)] += X[i].v * w;
+        if (ps > maxAfter && ps >= lo && ps <= hi) L[bin(ps)] += X[i].v * w;
+      }
+      minAfter = Math.min(minAfter, X[i].l); maxAfter = Math.max(maxAfter, X[i].h);
+    }
+    const mx = Math.max(...L) || 1;
+    for (let k = 0; k < NB; k++) if (L[k] > mx * 0.2) { const y0 = Y(lo + (k + 1) * step), y1 = Y(lo + k * step); if (y0 == null || y1 == null) continue;
+      const a = (0.05 + 0.3 * (L[k] / mx)).toFixed(3), gr = g.createLinearGradient(W * 0.3, 0, W, 0);   // fades in towards now, like a liquidation heatmap
+      gr.addColorStop(0, 'rgba(255,122,23,0)'); gr.addColorStop(1, `rgba(255,122,23,${a})`); g.fillStyle = gr; g.fillRect(W * 0.3, y0, W * 0.7, Math.max(1, y1 - y0)); }
+  }
+  if (OV.vp) {   // volume profile of the visible candles, with point of control and 70% value area
+    const V = new Float64Array(NB);
+    for (let i = a; i <= b; i++) { const x = X[i], k0 = bin(x.l), k1 = bin(x.h), share = x.v / (k1 - k0 + 1); for (let k = k0; k <= k1; k++) V[k] += share; }
+    const tot = V.reduce((s, x) => s + x, 0), mx = Math.max(...V) || 1, poc = V.indexOf(mx);
+    let va = new Set([poc]), sum = mx, u = poc, d = poc;
+    while (sum < tot * 0.7 && (u < NB - 1 || d > 0)) { const up = u < NB - 1 ? V[u + 1] : -1, dn = d > 0 ? V[d - 1] : -1; if (up >= dn) { u++; sum += V[u]; va.add(u); } else { d--; sum += V[d]; va.add(d); } }
+    const maxW = W * 0.2;
+    for (let k = 0; k < NB; k++) { const y0 = Y(lo + (k + 1) * step), y1 = Y(lo + k * step); if (y0 == null || y1 == null) continue; const w = maxW * V[k] / mx;
+      g.fillStyle = k === poc ? 'rgba(255,122,23,.75)' : va.has(k) ? 'rgba(125,129,135,.42)' : 'rgba(125,129,135,.18)'; g.fillRect(W - w, y0 + 0.5, w, Math.max(1, y1 - y0 - 1)); }
+    const yp = Y(lo + (poc + 0.5) * step);
+    if (yp != null) { g.strokeStyle = 'rgba(255,122,23,.55)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, yp); g.lineTo(W - maxW, yp); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#ff7a17'; g.font = '10px JetBrains Mono, monospace'; g.fillText('POC ' + fmt(lo + (poc + 0.5) * step), 6, yp - 4); }
+  }
+  { const yl = Y(forming && forming.t > X[X.length - 1].t ? forming.c : X[X.length - 1].c); if (yl != null) { const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, 'rgba(255,122,23,0)'); gr.addColorStop(0.7, 'rgba(255,122,23,.18)'); gr.addColorStop(1, 'rgba(255,122,23,.55)');
+    g.fillStyle = gr; g.fillRect(0, yl - 1, W, 2); g.fillStyle = 'rgba(255,122,23,.08)'; g.fillRect(W * 0.6, yl - 6, W * 0.4, 12); } }   // glowing last price
+  if (snsMarks.length) {   // weekly SNS arrows, drawn like hand-drawn TradingView arrows: up at 45°, down at -45°, above the candles with their label
+    const idx = new Map(X.map((x, i) => [x.t, i])), L = 44;
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.font = '600 11px JetBrains Mono, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    for (const m of snsMarks) {
+      const i = idx.get(m.t); if (i == null || i < a - 2 || i > b + 2) continue;
+      const xe = chart.timeScale().logicalToCoordinate(i); if (xe == null) continue;
+      let hi = -Infinity; for (let j = Math.max(0, i - 3); j <= Math.min(X.length - 1, i + 3); j++) hi = Math.max(hi, X[j].h);
+      const yh = Y(hi); if (yh == null) continue;
+      const tipY = m.up ? yh - 26 - L : yh - 26, tailY = m.up ? yh - 26 : yh - 26 - L, tipX = xe, tailX = xe - L;
+      g.strokeStyle = m.color; g.lineWidth = 2.2; g.beginPath(); g.moveTo(tailX, tailY); g.lineTo(tipX, tipY); g.stroke();
+      const ang = Math.atan2(tipY - tailY, tipX - tailX), hd = 11;
+      g.beginPath(); g.moveTo(tipX - hd * Math.cos(ang - 0.5), tipY - hd * Math.sin(ang - 0.5)); g.lineTo(tipX, tipY); g.lineTo(tipX - hd * Math.cos(ang + 0.5), tipY - hd * Math.sin(ang + 0.5)); g.stroke();
+      g.fillStyle = m.color; g.fillText(m.text, (tipX + tailX) / 2, Math.min(tipY, tailY) - 6);
+    }
+    g.restore();
+  }
+  if (window.amsDrawPaint) window.amsDrawPaint(g, W, H);   // your drawings (lines, boxes, Fibonacci, text)
+  if (window.amsPosPaint) window.amsPosPaint(g, W, H);   // your long/short position tools on top
+}
+let stopLine = null, firstDraw = true, snsMarks = [];
+
+// ---------- the forming (not yet closed) candle, live, like TradingView ----------
+// The bot decides only on closed candles; this is just so the chart, the price label on the right and the indicators move with the market.
+let forming = null, lastEma = null;
+async function tickLive() {
+  if (!ovX || !bot || !bot.raw) return;
+  const tf = CTF;   // a request still in flight when the timeframe changes must not draw on the new chart
+  try { const x = (await api('fapi', `/fapi/v1/klines?symbol=BTCUSDT&interval=${tf}&limit=1`))[0]; if (tf !== CTF) return; const f = { t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], tf };
+    if (!forming || forming.tf !== tf || f.t !== forming.t || f.c !== forming.rc) forming = { ...f, rc: f.c }; } catch (e) { return; }
+  const L = window.amsLive && window.amsLive.data;   // every trade from the recorder, between the REST updates
+  if (L && L.candles.size) { let m = null; for (const c of L.candles.values()) if (!m || c.t > m.t) m = c;
+    if (m && m.t >= forming.t && Date.now() - m.t < 120e3) { forming.c = m.c; forming.h = Math.max(forming.h, m.c); forming.l = Math.min(forming.l, m.c); } }
+  if (forming.t <= ovX[ovX.length - 1].t) return;   // the bot has not loaded the new candle yet
+  const t = forming.t / 1000;
+  candles.update({ time: t, open: forming.o, high: forming.h, low: forming.l, close: forming.c });
+  // your scripts are strategy() in Pine v4: TradingView calculates them only when a candle closes, so K/D and the EMAs stay on the last closed candle
+  const lc = ovX[ovX.length - 1]; forming.k = lc.k; forming.d = lc.d;
+  const el = $('px'), prev = +el.dataset.v || 0; el.textContent = fmt(forming.c, 1); el.dataset.v = forming.c;   // the header shows the same last price as the chart
+  if (prev && prev !== forming.c) { el.classList.remove('up', 'dn'); void el.offsetWidth; el.classList.add(forming.c > prev ? 'up' : 'dn'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('up', 'dn'), 700); }
+  if (hudI == null || hudI >= ovX.length - 1) hud(null);
+  lockOsc(); drawOv();
+}
+setInterval(tickLive, 2000);
+
+function drawChart(X, res, allow) {
+  const s = x => Math.floor(x.t / 1000);
+  candles.setData(X.map(x => ({ time: s(x), open: x.o, high: x.h, low: x.l, close: x.c })));
+  const ema = n => { const k = 2 / (n + 1); let p = null; return X.map(x => ({ time: s(x), value: p = p == null ? x.c : x.c * k + p * (1 - k) })); };
+  const E24 = ema(24), E39 = ema(39); e24.setData(E24); e39.setData(E39); lastEma = [E24.at(-1).value, E39.at(-1).value];
+  if (forming && (forming.tf !== CTF || forming.t <= X[X.length - 1].t)) forming = null;   // keep the live candle across redraws, so it never blinks out
+  kS.setData(X.map(x => x.k == null ? { time: s(x) } : { time: s(x), value: x.k }));
+  dS.setData(X.map(x => x.d == null ? { time: s(x) } : { time: s(x), value: x.d }));
+  const mk = [];
+  for (const x of X) {
+    if (x.top) mk.push({ time: s(x), position: 'aboveBar', color: '#f6465d', shape: 'arrowDown', size: 0.5 });
+    if (x.bot) mk.push({ time: s(x), position: 'belowBar', color: '#0ecb81', shape: 'arrowUp', size: 0.5 });
+  }
+  snsMarks = [];
+  { const sns = bot && bot.raw && bot.raw.allow, ms = TFMS[CTF];   // weekly SNS arrow on the candle that holds Monday 01:00 UTC (the third SNS candle)
+    if (sns) for (const x of X) { const dt = new Date(x.t), mon = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7))), m1 = mon.getTime() + 3600e3;
+      if (!(x.t <= m1 && m1 < x.t + ms)) continue;
+      const a = sns[mon.toISOString().slice(0, 10)]; if (!a) continue;
+      const up = a.dir === 'up', both = a.size === 2;   // up arrow: market up this week; green = long+short, red = long only. Down arrow: red = long+short, green = short only
+      snsMarks.push({ t: x.t, up, color: up === both ? '#0ecb81' : '#f6465d', text: both ? 'SNS LONG+SHORT' : up ? 'SNS LONG' : 'SNS SHORT' }); } }
+  const at = t => Math.floor((t - 4 * 3600e3) / 1000);
+  for (const tr of res.trades.concat(res.pos ? [res.pos] : [])) {
+    const sh = tr.side === 'short';
+    mk.push({ time: at(tr.entryT), position: sh ? 'aboveBar' : 'belowBar', color: '#ff7a17', shape: 'circle', size: 1.1, text: SIDE[tr.side] + ' ' + Math.round(tr.entry) });
+    if (tr.exitT) mk.push({ time: at(tr.exitT), position: sh ? 'belowBar' : 'aboveBar', color: tr.pnl > 0 ? '#0ecb81' : '#f6465d', shape: 'square', size: 0.9, text: (tr.pnl > 0 ? '+' : '') + Math.round(tr.pnl) + '$' });
+  }
+  mk.sort((a, b) => a.time - b.time); markers.setMarkers(mk);
+  if (stopLine) { candles.removePriceLine(stopLine); stopLine = null; }
+  if (res.pos) stopLine = candles.createPriceLine({ price: res.pos.sl, color: '#f6465d', lineStyle: 0, lineWidth: 1, axisLabelVisible: true, title: 'стоп' });
+  ovX = X; if (forming) candles.update({ time: forming.t / 1000, open: forming.o, high: forming.h, low: forming.l, close: forming.c });
+  setLines(); drawOv(); hud(null);
+  if (firstDraw) { fitRecent(); setTimeout(fitRecent, 300); setTimeout(fitRecent, 1500); setTimeout(fitRecent, 4000); firstDraw = false; }
+}
+
+// ---------- settings ----------
+const store = { get(k, d) { try { const v = localStorage.getItem('ams_' + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('ams_' + k, v); } catch (e) {} } };
+const SET = { mode: store.get('mode', 'normal'), step: store.get('step', 'auto'), bal: store.get('bal', ''), varchev: store.get('varchev', 'off') };
+$('mode').value = SET.mode; $('stepSel').value = SET.step; $('balIn').value = SET.bal; $('varchev').value = SET.varchev;
+CFG.safe = SET.mode === 'safe'; CFG.varchev = SET.varchev === 'on';
+const onSet = () => { SET.mode = $('mode').value; SET.step = $('stepSel').value; SET.bal = $('balIn').value.trim(); SET.varchev = $('varchev').value;
+  store.set('mode', SET.mode); store.set('step', SET.step); store.set('bal', SET.bal); store.set('varchev', SET.varchev);
+  const modeChanged = CFG.safe !== (SET.mode === 'safe') || CFG.varchev !== (SET.varchev === 'on'); CFG.safe = SET.mode === 'safe'; CFG.varchev = SET.varchev === 'on';
+  if (bot && modeChanged) { bot.raw && recompute(); } else if (bot) renderBot(); };
+for (const id of ['mode', 'stepSel', 'varchev']) $(id).addEventListener('change', onSet);
+$('balIn').addEventListener('input', onSet);
+// the field takes either the account itself (e.g. 196 500) or the result of this attempt (e.g. -3 500)
+const acctPnl = () => { const v = parseFloat(String(SET.bal).replace(/\s/g, '').replace(',', '.')); return !isFinite(v) ? NaN : Math.abs(v) > 60000 ? v - 200000 : v; };
+function myStep() {   // which step your next trade is on
+  if (SET.step !== 'auto') return +SET.step;
+  const b = acctPnl(); if (CFG.safe && isFinite(b) && b < 0) return 0;
+  return bot ? bot.res.step : 0;
+}
+
+// ---------- state ----------
+const QS = { ctx: [], bot: [] };
+let bot = null, mark = null, prevMark = null, factors = [], rulesOk = null;
+const FS = { ict: [], of: [], opt: [], macro: [], quant: [] };   // for/against signals per layer of the iceberg
+const setLayer = (k, list) => { FS[k] = list; factors = Object.values(FS).flat(); renderFactors(); };
+
+// ---------- chart timeframe: 1h / 4h / 1D. The bot, its trades and SNS stay on 4h; on 1h and 1D the chart shows your indicators on those candles ----------
+const TFMS = { '1h': 3600e3, '4h': 4 * 3600e3, '1d': 864e5 };
+let CTF = (() => { try { const v = localStorage.getItem('ams_ctf'); return TFMS[v] ? v : '4h'; } catch { return '4h'; } })(), ALT = null;
+async function loadAlt() {
+  const tf = CTF, B = await klinesN('BTCUSDT', tf, tf === '1h' ? 1500 : 1000), now = Date.now();
+  if (tf === CTF) ALT = { tf, bars: indicators(B.filter(b => b.t + TFMS[tf] <= now)) };   // closed candles only, like the 4h chart
+}
+function drawCurrent() {
+  if (!bot || !bot.res) return;
+  if (CTF === '4h') drawChart(bot.res.bars, bot.res, bot.raw.allow);
+  else if (ALT && ALT.tf === CTF) drawChart(ALT.bars, { trades: [], pos: null }, null);
+}
+async function setCTF(tf) {
+  CTF = tf; try { localStorage.setItem('ams_ctf', tf); } catch {}
+  document.querySelectorAll('.tf[data-ctf]').forEach(b => { b.classList.toggle('on', b.dataset.ctf === tf); b.setAttribute('aria-pressed', b.dataset.ctf === tf); });
+  userMoved = false; firstDraw = true; forming = null;
+  const fx = api('fapi', `/fapi/v1/klines?symbol=BTCUSDT&interval=${tf}&limit=1`).catch(() => null);   // the live candle, fetched alongside, so the new chart is drawn with it
+  if (tf !== '4h' && (!ALT || ALT.tf !== tf)) { try { await loadAlt(); } catch (e) { return; } }
+  const x = (await fx || [])[0]; if (tf !== CTF) return;
+  if (x) forming = { t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], rc: +x[4], tf };
+  drawCurrent(); tickLive();
+}
+document.querySelectorAll('.tf[data-ctf]').forEach(b => { b.classList.toggle('on', b.dataset.ctf === CTF); b.setAttribute('aria-pressed', b.dataset.ctf === CTF); b.addEventListener('click', () => setCTF(b.dataset.ctf)); });
+async function loadBot() {
+  const [B, H, E] = await Promise.all([klinesN('BTCUSDT', '4h', 3000), klinesN('BTCUSDT', '1h', 10000), klinesN('ETHUSDT', '4h', 400).catch(() => [])]);
+  bot = Object.assign(bot || {}, { raw: { B, H, E, allow: snsFromHourly(H) } });
+  recompute();
+}
+function recompute() {
+  const { B, allow } = bot.raw, res = run(B, allow, B[B.length - 1].t - 400 * 864e5);
+  const ct = res.last.t + 4 * 3600e3, cd = new Date(ct), dow = (cd.getUTCDay() + 6) % 7;
+  const wk = new Date(ct - dow * 864e5).toISOString().slice(0, 10);
+  let zone = null, n = 0, kIn = false, dIn = false, ext = null;
+  for (let i = res.bars.length - 1; i >= 0; i--) {
+    const x = res.bars[i], inTop = x.k > 77 || x.d > 77, inBot = x.k < 25 || x.d < 25;
+    if (!inTop && !inBot) break;
+    zone = inTop ? 'top' : 'bot'; n += (zone === 'top' ? x.top : x.bot) ? 1 : 0; ext = ext == null ? (inTop ? x.h : x.l) : inTop ? Math.max(ext, x.h) : Math.min(ext, x.l);
+    kIn ||= zone === 'top' ? x.k > 77 : x.k < 25; dIn ||= zone === 'top' ? x.d > 77 : x.d < 25;
+  }
+  Object.assign(bot, { res, allow: allow[wk], wk, zone, arrows: n, kIn, dIn, ext, lastClose: ct });
+  ict = computeICT(res.bars, bot.raw.E || []); renderICT();
+  window.dispatchEvent(new CustomEvent('amsbot'));
+  drawCurrent();
+  renderBot();
+  renderSns();
+}
+// ---------- SNS card: the three 1h candles of this week + last weeks ----------
+const bgT = (t, o) => new Date(t).toLocaleString('bg-BG', Object.assign({ timeZone: 'Europe/Sofia' }, o));
+const snsTxt = s => !s ? 'няма данни' : s.size === 2 ? 'ЛОНГ и ШОРТ' : SIDE[[...s][0]];
+function renderSns() {
+  const { H, allow } = bot.raw, by = new Map(H.map(x => [x.t, x]));
+  const now = Date.now(), d = new Date(now), dow = (d.getUTCDay() + 6) % 7;
+  const mon = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - dow * 864e5;   // Monday 00:00 UTC this week
+  const wk = new Date(mon).toISOString().slice(0, 10), ts = [mon - 2 * 3600e3, mon - 3600e3, mon + 3600e3];
+  const cs = ts.map(t => by.get(t)), cur = allow[wk];
+  const box = (c, t, i) => { const up = c && c.c >= c.o, ch = c ? (c.c / c.o - 1) * 100 : 0;
+    return `<div class="sc ${c ? (up ? 'u' : 'd') : ''}"><b>${bgT(t, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</b><i></i>`
+      + `<span>${c ? (up ? 'зелена ' : 'червена ') + (ch >= 0 ? '+' : '') + fmt(ch, 2) + '%' : 'още не е затворена'}</span>${i ? '' : '<em>само за сведение</em>'}</div>`; };
+  let why;
+  if (!cur) why = 'Свещите за тази седмица още не са затворени. Ботът не влиза, докато SNS не е ясен.';
+  else if (cur.size === 2) why = 'Последните две свещи са с еднакъв цвят, затова тази седмица са позволени и лонг, и шорт.';
+  else why = `Последната свещ е ${cs[2].c >= cs[2].o ? 'зелена' : 'червена'} и е различна от предишната, затова тази седмица е позволен само <b>${snsTxt(cur)}</b>.`;
+  const hist = Object.keys(allow).sort().reverse().filter(k => k !== wk).slice(0, 8)
+    .map(k => `<span class="chip">${k.slice(8, 10)}.${k.slice(5, 7)} · ${snsTxt(allow[k])}</span>`).join('');
+  $('sns').innerHTML = `<div class="snsnow">Тази седмица: <b class="${cur && cur.size === 1 ? ([...cur][0] === 'long' ? 'L' : 'S') : ''}">${snsTxt(cur)}</b></div>`
+    + `<div class="scs">${cs.map((c, i) => box(c, ts[i], i)).join('')}</div><p class="note">${why} Решават последните две свещи; ако ботът иска сделка в забранената посока, я пропуска.</p>`
+    + `<div class="chips"><span class="sub">Предишни седмици:</span>${hist}</div>`;
+}
+
+// the bot as a funnel (idea from the memecoin bot video): every signal of the last 400 days and the rule that let it through or stopped it
+const STAGE = r => /SNS|прозореца|4 часа|в сделка/.test(r) ? 'filter' : /буря|стопа|пауза/.test(r) ? 'analyst' : 'other';
+function renderFunnel(res) {
+  const el = $('funnel'); if (!el) return;
+  const byEntry = new Map(res.trades.map(t => [t.entryT, t])), sigs = [];
+  for (const x of res.bars) if (x.signal && x.signal.skipped !== 'преди началото') sigs.push({ t: x.t + 4 * 3600e3, side: x.signal.sig, why: x.signal.skipped, tr: x.signal.skipped ? null : byEntry.get(x.t + 4 * 3600e3) || (res.pos && res.pos.entryT === x.t + 4 * 3600e3 ? res.pos : null) });
+  const n = sigs.length, fil = sigs.filter(s => s.why && STAGE(s.why) === 'filter'), ana = sigs.filter(s => s.why && STAGE(s.why) === 'analyst'), ent = sigs.filter(s => !s.why);
+  const closed = ent.filter(s => s.tr && s.tr.exitT), sl = closed.filter(s => s.tr.why === 'SL'), win = closed.filter(s => s.tr.pnl > 0), pnl = closed.reduce((a, s) => a + s.tr.pnl, 0);
+  const cnt = (a, re) => a.filter(s => re.test(s.why)).length;
+  const rows = [
+    ['Скаут', 'линиите излязоха от зона: и двете вътре, 2+ стрелки, стрелките спряха', n, ''],
+    ['Филтър', 'твърди правила', n - fil.length, `спря ${fil.length}: прозорец ${cnt(fil, /прозореца/)}, SNS ${cnt(fil, /SNS/)}, 4 часа ${cnt(fil, /4 часа/)}, вече в сделка ${cnt(fil, /в сделка/)}`],
+    ['Анализатор', 'риск проверки', n - fil.length - ana.length, `спря ${ana.length}: буря ${cnt(ana, /буря/)}, 2 стопа за седмицата ${cnt(ana, /стопа/)}, пауза ${cnt(ana, /пауза/)}`],
+    ['Снайпер', 'влезе в сделка', ent.length, `${closed.length} затворени · ${win.length} на печалба · ${pnl >= 0 ? '+' : ''}${fmt(pnl)} $`],
+    ['Пазач', 'стоп лос', sl.length, `${sl.length} от ${closed.length} затворени са на стоп`]];
+  const mx = Math.max(1, n);
+  const log = sigs.slice(-14).reverse().map(s => {
+    const st = !s.why ? (s.tr && s.tr.exitT ? `<b class="${s.tr.pnl > 0 ? 'L' : 'S'}">${s.tr.why === 'SL' ? 'Пазач: стоп' : s.tr.why === 'exit' ? 'изход по сигнал' : 'петък'} ${s.tr.pnl > 0 ? '+' : ''}${fmt(s.tr.pnl)} $</b>` : '<b class="L">Снайпер: в сделка сега</b>')
+      : `<span class="M">${STAGE(s.why) === 'filter' ? 'Филтър' : 'Анализатор'} спря:</span> ${esc(s.why)}`;
+    return `<div class="ev ${s.why ? 'pull' : 'rej'}"><span class="t">${bg(s.t).slice(0, 5)}</span><b class="${s.side === 'short' ? 'S' : 'L'}">${SIDE[s.side]}</b><span>${st}</span></div>`;
+  }).join('');
+  el.innerHTML = `<div class="fun">${rows.map(([a, b, v, d]) => `<div class="fr"><div class="fb"><i style="width:${Math.max(2, v / mx * 100)}%"></i><span><b>${a}</b> ${esc(b)}</span><em>${v}</em></div>${d ? `<small>${esc(d)}</small>` : ''}</div>`).join('')}</div>`
+    + `<h3 class="sub3">Дневник на сигналите</h3><div class="evlog">${log || '<p class="note">Няма сигнали за периода.</p>'}</div>`;
+}
+function renderBot() {
+  const { res, zone, arrows, kIn, dIn, allow } = bot, L1 = res.last, p = res.pos;
+  const cand = p ? p.side : zone === 'top' ? 'short' : zone === 'bot' ? 'long' : null;
+  bot.cand = cand;
+  const now = new Date(), dow = (now.getUTCDay() + 6) % 7, hr = now.getUTCHours();
+  const inWin = (dow < 4 || (dow === 4 && hr < CFG.friHour)) && !(dow === 0 && hr < CFG.monHour);
+  const lastTr = res.trades[res.trades.length - 1], pause = lastTr && Date.now() - lastTr.exitT <= 4 * 3600e3;
+  const slw = res.trades.filter(t => t.why === 'SL' && t.exitT >= Date.parse(bot.wk)).length;
+  const dirs = allow ? [...allow].map(x => SIDE[x]).join(' и ') : 'няма данни';
+  const rules = [
+    [!!zone || !!p, zone ? `Линиите са в ${zone === 'top' ? 'горната' : 'долната'} зона` : p ? 'В позиция' : 'Линиите са между зоните'],
+    [(kIn && dIn) || !!p, 'И двете линии са влизали в зоната'],
+    [arrows >= 2 || !!p, `Поне 2 стрелки в зоната (${arrows})`],
+    [!cand || !!(allow && allow.has(cand)), `SNS тази седмица: ${dirs}`],
+    [inWin, `Прозорец ${winText()}`],
+    [!pause, '4 часа от последното затваряне'],
+    [L1.pct <= CFG.volCap, `Без буря (волатилност ${fmt(L1.pct * 100)}/100)`],
+    [slw < CFG.maxSlWeek, `Стопове тази седмица: ${slw} от 2`],
+  ];
+  if (CFG.varchev) {   // Varchev: always shown when it is on; it is checked once the lines are in a zone
+    if (p) rules.push([true, 'Потвърждение по Варчев: включено (вече си в позиция)']);
+    else if (!cand) rules.push([true, 'Потвърждение по Варчев: включено, проверява се щом линиите влязат в зона', 'wait']);
+    else { const X = res.bars, N = X.length, swept = X.slice(-6).some(x => cand === 'short' ? x.swH : x.swL), ok = varchevConf(X, N - 1, cand, swept), c = X[N - 1].conf || {};
+      rules.push([ok, ok ? `Потвърждение по Варчев: ${[c.cci && 'CCI', c.candle && 'обратна свещ', c.snop && 'избит сноп'].filter(Boolean).join(', ')}` : 'Потвърждение по Варчев: още няма (CCI, свещ или сноп)']); }
+  }
+  if (CFG.safe) rules.push([!(res.pauseUntil > Date.now()), res.pauseUntil > Date.now() ? `Защитна пауза до ${bg(res.pauseUntil)}` : 'Защитен режим: без пауза']);
+  rulesOk = rules.map(r => r[0]);
+  $('rules').innerHTML = rules.map(([ok, t, w]) => `<div class="rule ${w || (ok ? 'ok' : 'no')}"><i>${w ? '…' : ok ? '✓' : '✗'}</i><span>${esc(t)}</span></div>`).join('');
+
+  let head, cls, why;
+  if (p) {
+    head = `В позиция: ${SIDE[p.side]}`; cls = p.side === 'short' ? 'S' : 'L';
+    why = `Излиза, когато двете линии влязат в ${p.side === 'short' ? 'долната' : 'горната'} зона, на стопа, или в петък в 23:00.`;
+  } else if (L1.signal && !L1.signal.skipped) {
+    head = `Влизай ${SIDE[L1.signal.sig]} сега`; cls = L1.signal.sig === 'short' ? 'S' : 'L'; why = 'Сигналът е на последната затворена 4h свещ.';
+  } else if (zone) {
+    head = `Чакаме ${SIDE[cand]}`; cls = 'W';
+    why = `Линиите са в ${zone === 'top' ? 'горната' : 'долната'} зона: червена <b>${fmt(L1.k, 1)}</b>, синя <b>${fmt(L1.d, 1)}</b>. Влизаме, когато излязат и двете и стрелките спрат.`;
+  } else {
+    head = 'Няма сигнал'; cls = '';
+    why = `Линиите са между зоните (червена <b>${fmt(L1.k, 1)}</b>, синя <b>${fmt(L1.d, 1)}</b>).`;
+  }
+  if (L1.signal && L1.signal.skipped && !p) why += ` Последната свещ даде сигнал за ${SIDE[L1.signal.sig]}, но ботът го пропусна: ${esc(L1.signal.skipped)}.`;
+  if (cand && !p && rules.some(r => !r[0])) why += ` Спира го: ${rules.filter(r => !r[0]).map(r => esc(r[1].toLowerCase())).join('; ')}.`;
+  $('state').className = 'state ' + cls; $('state').textContent = head; $('statewhy').innerHTML = why;
+  const st = myStep(), ext = bot.ext, sideNow = zone === 'top' ? 'short' : 'long';
+  const sd = ext == null ? 0 : Math.min(Math.max((sideNow === 'short' ? ext - L1.c : L1.c - ext) + CFG.structBuf * L1.atr, 0.5 * L1.atr), 4 * L1.atr);
+  const dist = Math.max(CFG.atrMult * L1.atr, sd), byExt = sd > CFG.atrMult * L1.atr;
+  botStop = p ? null : zone ? { p: sideNow === 'short' ? L1.c + dist : L1.c - dist, t: 'стоп ако влезем сега' } : null;
+  stopAdv = p ? stopAdvice(p.side, p.entry, p.sl, L1.atr) : botStop ? stopAdvice(sideNow, L1.c, botStop.p, L1.atr) : null; setLines(); drawOv();
+  if (!p) why += ` Следващата ти сделка: стъпка ${st + 1}, риск <b>${fmt(CFG.risk[st])} $</b>, стоп ≈ <b>${fmt(dist)}</b> пункта ${zone ? (byExt ? `(зад ${sideNow === 'short' ? 'върха' : 'дъното'} на зоната ${fmt(ext)} + 0,75 ATR)` : `(1,75 ATR, защото е по-далеч от ${sideNow === 'short' ? 'върха' : 'дъното'} на зоната)`) : '(поне 1,75 ATR; точният се смята, когато линиите влязат в зона)'}, лот ≈ <b>${fmt(CFG.risk[st] / dist, 2)} BTC</b>.`;
+  if (stopAdv) { const o = stopAdv.hit[0], r = CFG.risk[p ? p.step : st];
+    why += ` <span class="adv">Съвет за стопа: на ${fmt(o.p)} има ${esc(o.what)}, точно до стопа. Пазарът често мете такива места. Стоп на <b>${fmt(stopAdv.sl)}</b> (зад тях + 0,5 ATR) дава лот ≈ <b>${fmt(r / stopAdv.d, 2)} BTC</b> за същия риск. Това е съвет, още не е тестван в историята.</span>`; }
+  $('statewhy').innerHTML = why;
+  $('score').textContent = `${rulesOk.filter(Boolean).length}/${rulesOk.length}`;
+  renderAcct(); renderPos(); drawDial();
+  $('volh').textContent = `${fmt(L1.pct * 100)} / 100${L1.pct > CFG.volCap ? ' · буря' : ''}`; $('volh').style.color = L1.pct > CFG.volCap ? 'var(--acc)' : '';
+  renderFunnel(res);
+  // taken trades plus the signals the rules skipped in the last 14 days (grey), so a missing trade has a reason next to it
+  const shortWhy = w => /прозорец/.test(w) ? 'пропусна: извън часовете' : /SNS/.test(w) ? 'пропусна: SNS забранява' : /буря/.test(w) ? 'пропусна: буря (волатилност)' : /Варчев/.test(w) ? 'пропусна: няма потвърждение по Варчев' : 'пропусна: ' + w;
+  const rows = res.trades.slice(-8).map(t => ({ t: t.entryT, h: `<tr><td class="${t.side === 'short' ? 'S' : 'L'}">${SIDE[t.side]}</td><td class="M">${bg(t.entryT)}</td><td class="M">${t.why === 'SL' ? 'стоп' : t.why === 'exit' ? 'сигнал' : 'петък'}</td><td class="r ${t.pnl > 0 ? 'L' : 'S'}">${t.pnl > 0 ? '+' : ''}${fmt(t.pnl)} $</td></tr>` }));
+  for (const x of res.bars) if (x.signal && x.signal.skipped && x.signal.skipped !== 'преди началото' && x.t >= Date.now() - 14 * 864e5)
+    rows.push({ t: x.t + 4 * 3600e3, h: `<tr class="skip" title="${esc(x.signal.skipped)}"><td>${SIDE[x.signal.sig]}</td><td class="M">${bg(x.t + 4 * 3600e3)}</td><td class="M" colspan="2">${esc(shortWhy(x.signal.skipped))}</td></tr>` });
+  $('trades').innerHTML = rows.sort((p, q) => q.t - p.t).slice(0, 12).map(r => r.h).join('');
+}
+
+function renderAcct() {
+  const b = acctPnl(), el = $('acct');
+  $('modenote').textContent = CFG.safe ? 'Защитен режим: стъпката се качва само когато опитът не е на минус, и след 2 стопа поред ботът почива 7 дни. Тест 2020–2026: 7 минати, 0 провалени; 2016–2026: 7 минати, 1 провален. По-бавно от нормалния, но по-спокойно.'
+    : 'Нормален режим: правилата на BOT 2 с новия стоп. Тест 2020–2026: 8 минати, 0 провалени; 2016–2026: 11 минати, 1 провален (със стария стоп: 10 минати, 2 провалени).';
+  if (!isFinite(b)) { el.hidden = true; return; }
+  const pos = clamp((b + CFG.maxLoss) / (CFG.maxLoss + CFG.target), 0, 1) * 100;
+  el.hidden = false;
+  el.innerHTML = `<span class="S">${fmt(CFG.maxLoss + b)} $ до провал</span><div class="track"><b style="left:calc(${pos}% - 1px)"></b></div><span class="L">${fmt(CFG.target - b)} $ до цел</span>`
+    + `<p class="note" style="grid-column:1/-1;margin:0">Акаунт ${fmt(200000 + b)} $ · опитът е ${b >= 0 ? '+' : ''}${fmt(b)} $ · провал при 180 000, цел 220 000.</p>`;
+}
+
+function renderPos() {
+  const p = bot && bot.res.pos, el = $('pos');
+  if (!p) { el.hidden = true; return; }
+  const live = mark || bot.res.last.c, pts = p.side === 'short' ? p.entry - live : live - p.entry, usd = pts * p.units;
+  el.hidden = false;
+  el.innerHTML = [['Вход', `${fmt(p.entry)} · ${bg(p.entryT)}`], ['Стоп', `${fmt(p.sl)} (${fmt(p.dist)} п.)`], ['Лот', `${fmt(p.units, 2)} BTC`], ['Сега', `<span class="${usd >= 0 ? 'L' : 'S'}">${usd >= 0 ? '+' : ''}${fmt(usd)} $</span>`]]
+    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+}
+
+// verdict dial: outer ring = the 8 rules, inner arc = market balance for the candidate direction
+function drawDial() {
+  if (!rulesOk) return;
+  const C = 92, R1 = 84, R2 = 66, gap = 4, seg = 360 / rulesOk.length;
+  const pt = (r, a) => [C + r * Math.sin(a * Math.PI / 180), C - r * Math.cos(a * Math.PI / 180)];
+  const arc = (r, a0, a1) => { const [x0, y0] = pt(r, a0), [x1, y1] = pt(r, a1); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  let out = rulesOk.map((ok, i) => `<path d="${arc(R1, i * seg + gap / 2, (i + 1) * seg - gap / 2)}" stroke="${ok ? '#0ecb81' : '#3a2226'}" stroke-width="7" fill="none" stroke-linecap="round"/>`).join('');
+  out += `<circle cx="${C}" cy="${C}" r="${R2}" fill="none" stroke="#1b1d21" stroke-width="5"/>`;
+  const cand = bot.cand, l = factors.filter(f => f.f === 'long').length, s = factors.filter(f => f.f === 'short').length;
+  if (cand && l + s) {
+    const forN = cand === 'long' ? l : s, agN = cand === 'long' ? s : l, bal = (forN - agN) / (l + s), deg = Math.max(6, Math.abs(bal) * 180);
+    const col = bal >= 0 ? '#0ecb81' : '#f6465d';
+    out += `<g class="sweep"><path d="${bal >= 0 ? arc(R2, 0, deg) : arc(R2, 360 - deg, 359.9)}" stroke="${col}" stroke-width="5" fill="none" stroke-linecap="round"/></g>`;
+  }
+  out += `<path d="M${C} ${C - R1 - 7}v10" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/>`;
+  $('dial').innerHTML = out;
+}
+
+// ---------- market context ----------
+function factorHTML(f, cand) {
+  const c = f.f === 'long' ? 'L' : f.f === 'short' ? 'S' : 'N', tag = f.f === 'long' ? 'ЛОНГ' : f.f === 'short' ? 'ШОРТ' : 'неутр.';
+  const st = clamp(f.s || 0), w = Math.abs(st) * 50, side = st >= 0 ? `left:50%;width:${w}%;background:var(--up)` : `right:50%;width:${w}%;background:var(--dn)`;
+  const vs = cand && (f.f === 'long' || f.f === 'short') ? (f.f === cand ? ' · с теб' : ' · срещу теб') : '';
+  return `<div class="f"><div class="n">${esc(f.n)}<span class="tag ${c}">${tag}${vs}</span></div><div class="v">${esc(f.v)}</div><div class="bar"><div style="${side}"></div></div><div class="w">${esc(f.w)}</div></div>`;
+}
+function renderFactors() {
+  const cand = bot && bot.cand, l = factors.filter(f => f.f === 'long').length, s = factors.filter(f => f.f === 'short').length, tot = Math.max(1, l + s);
+  $('nL').textContent = `${l} лонг`; $('nS').textContent = `${s} шорт`;
+  $('track').innerHTML = `<div style="left:0;width:${100 * l / tot}%;background:var(--up);color:var(--up)"></div><div style="right:0;width:${100 * s / tot}%;background:var(--dn);color:var(--dn)"></div>`;
+  $('candtxt').textContent = `Всички нива заедно: ${l} за лонг, ${s} за шорт` + (cand ? ` · за ${SIDE[cand]} на бота: ${cand === 'long' ? l : s} за, ${cand === 'long' ? s : l} против` : '') + '.';
+  for (const k of Object.keys(FS)) {
+    const el = $('f-' + k); if (!el) continue;
+    if (FS[k].length) el.innerHTML = FS[k].map(f => factorHTML(f, cand)).join('');
+    const lk = FS[k].filter(f => f.f === 'long').length, sk = FS[k].filter(f => f.f === 'short').length;
+    $('cnt-' + k).innerHTML = FS[k].length ? `<b class="L">${lk}</b>·<b class="S">${sk}</b>` : '';
+  }
+  drawDial();
+}
+
+function ols(y, X) {   // least squares y ~ 1 + X, returns residuals
+  const k = X[0].length + 1, A = y.map((_, i) => [1, ...X[i]]);
+  const M = Array.from({ length: k }, (_, a) => Array.from({ length: k }, (_, b) => A.reduce((s, r) => s + r[a] * r[b], 0)));
+  const v = Array.from({ length: k }, (_, a) => A.reduce((s, r, i) => s + r[a] * y[i], 0));
+  for (let i = 0; i < k; i++) { let p = i; for (let j = i + 1; j < k; j++) if (Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j; [M[i], M[p]] = [M[p], M[i]]; [v[i], v[p]] = [v[p], v[i]];
+    for (let j = 0; j < k; j++) if (j !== i) { const f = M[j][i] / M[i][i]; for (let c = i; c < k; c++) M[j][c] -= f * M[i][c]; v[j] -= f * v[i]; } }
+  const b = v.map((x, i) => x / M[i][i]); return A.map((r, i) => y[i] - r.reduce((s, x, j) => s + x * b[j], 0));
+}
+
+async function loadContext() {
+  const S = 'BTCUSDT';
+  const [prem, t24, oiH, lsA, lsT, tk, depth, dB, dE, dS] = await Promise.all([
+    api('fapi', `/fapi/v1/premiumIndex?symbol=${S}`), api('fapi', `/fapi/v1/ticker/24hr?symbol=${S}`),
+    api('fapi', `/futures/data/openInterestHist?symbol=${S}&period=4h&limit=7`), api('fapi', `/futures/data/globalLongShortAccountRatio?symbol=${S}&period=4h&limit=1`),
+    api('fapi', `/futures/data/topLongShortPositionRatio?symbol=${S}&period=4h&limit=1`), api('fapi', `/futures/data/takerlongshortRatio?symbol=${S}&period=4h&limit=2`),
+    api('fapi', `/fapi/v1/depth?symbol=${S}&limit=1000`),
+    api('fapi', '/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=121'), api('fapi', '/fapi/v1/klines?symbol=ETHUSDT&interval=1d&limit=121'), api('fapi', '/fapi/v1/klines?symbol=SOLUSDT&interval=1d&limit=121')]);
+  const F = [];
+  const fr = +prem.lastFundingRate * 100, pCh = +t24.priceChangePercent;
+  bot && (bot.nextFunding = prem.nextFundingTime);
+  $('fund').textContent = pct(fr, 4); $('chg').textContent = pct(pCh); $('chg').style.color = pCh >= 0 ? 'var(--up)' : 'var(--dn)';
+  F.push({ n: 'Funding', v: pct(fr, 4) + ' / 8ч', f: fr > 0.03 ? 'short' : fr < -0.01 ? 'long' : 'n', s: -fr / 0.05,
+    w: fr > 0.03 ? 'лонговете плащат много: тълпата е в лонг' : fr < -0.01 ? 'шортовете плащат: тълпата е в шорт' : 'нормално ниво, тълпата не е претоварена' });
+  const oiNow = +oiH[oiH.length - 1].sumOpenInterestValue, oiCh = (oiNow / +oiH[0].sumOpenInterestValue - 1) * 100;
+  $('oi').textContent = `${fmt(oiNow / 1e9, 2)} млрд $ · ${pct(oiCh, 1)}`;
+  const oiF = oiCh > 2 && pCh < -1 ? 'long' : oiCh > 2 && pCh > 1 ? 'short' : 'n';
+  F.push({ n: 'Отворени позиции за 24ч', v: pct(oiCh, 1), f: oiF, s: oiF === 'long' ? 0.6 : oiF === 'short' ? -0.6 : 0,
+    w: oiF === 'long' ? 'цената пада, а шортовете се трупат: гориво за отскок нагоре' : oiF === 'short' ? 'цената расте, а лонговете се трупат: гориво за срив' : oiCh < -2 ? 'позициите се затварят: движението губи сила' : `без силна промяна (цената ${pct(pCh, 1)})` });
+  const lsa = +lsA[0].longShortRatio;
+  F.push({ n: 'Лонг/шорт сметки', v: fmt(lsa, 2), f: lsa > 2 ? 'short' : lsa < 0.9 ? 'long' : 'n', s: -(lsa - 1.4) / 1.2,
+    w: `${fmt(+lsA[0].longAccount * 100)}% от сметките са в лонг` + (lsa > 2 ? '; тълпата е претоварена в лонг' : lsa < 0.9 ? '; тълпата е в шорт' : '') });
+  const lst = +lsT[0].longShortRatio;
+  F.push({ n: 'Големите играчи', v: fmt(lst, 2), f: lst > 1.3 ? 'long' : lst < 0.8 ? 'short' : 'n', s: (lst - 1) / 0.8, w: 'лонг/шорт позициите на топ трейдърите в Binance; тях следваме' });
+  const tkr = +tk[tk.length - 1].buySellRatio;
+  F.push({ n: 'Агресивни купувачи/продавачи', v: fmt(tkr, 2), f: tkr > 1.1 ? 'long' : tkr < 0.9 ? 'short' : 'n', s: (tkr - 1) / 0.2, w: tkr > 1.1 ? 'пазарните покупки водят последните 4 часа' : tkr < 0.9 ? 'пазарните продажби водят последните 4 часа' : 'равенство през последните 4 часа' });
+  const mid = (+depth.bids[0][0] + +depth.asks[0][0]) / 2, band = mid * 0.005;
+  const bidV = depth.bids.filter(x => +x[0] >= mid - band).reduce((s, x) => s + +x[1], 0), askV = depth.asks.filter(x => +x[0] <= mid + band).reduce((s, x) => s + +x[1], 0), imb = bidV / (askV || 1);
+  F.push({ n: 'Книга с поръчки ±0,5%', v: `${fmt(bidV)} / ${fmt(askV)} BTC`, f: imb > 1.3 ? 'long' : imb < 0.77 ? 'short' : 'n', s: Math.log(imb) / 0.6, w: imb > 1.3 ? 'повече купувачи чакат под цената' : imb < 0.77 ? 'повече продавачи чакат над цената' : 'балансирана' });
+  const cl = a => a.slice(0, -1).map(x => Math.log(+x[4]));
+  const yb = cl(dB), ye = cl(dE), ys = cl(dS), i0 = yb.length - 90;
+  const res = ols(yb.slice(i0), ye.slice(i0).map((v, i) => [v, ys[i0 + i]])), sd = Math.sqrt(res.reduce((s, x) => s + x * x, 0) / res.length), z = res[res.length - 1] / sd;
+  const Q = [];
+  Q.push({ n: 'BTC спрямо ETH и SOL', v: (z > 0 ? '+' : '') + fmt(z, 2) + ' σ', f: z > 1.5 ? 'short' : z < -1.5 ? 'long' : 'n', s: -z / 2.5,
+    w: z > 1.5 ? 'BTC е скъп спрямо ETH и SOL (90 дни): склонен да се върне надолу' : z < -1.5 ? 'BTC е евтин спрямо ETH и SOL (90 дни): склонен да се върне нагоре' : 'в нормалната си връзка с ETH и SOL (90 дни)' });
+  const rets = dB.slice(-31, -1).map((x, i, a) => i ? Math.log(+x[4] / +a[i - 1][4]) : null).filter(x => x != null);
+  const rv = Math.sqrt(rets.reduce((s, x) => s + x * x, 0) / rets.length * 365) * 100;
+  window.amsQuantCtx = Q; setLayer('quant', [...(window.amsQuantBot || []), ...Q]);
+  setLayer('of', F);
+  try { setLayer('opt', await loadOptions(+prem.markPrice, rv)); }
+  catch (e) { $('ladder').innerHTML = ''; $('optkv').innerHTML = `<p class="err">Опциите не са достъпни: ${esc(e.message)}.${local ? '' : ' На сайта Binance не дава опциите; виждат се в терминала на компютъра (START_TERMINAL.bat).'}</p>`; }
+}
+
+async function loadOptions(S, rv) {
+  const info = await api('eapi', '/eapi/v1/exchangeInfo'), now = Date.now();
+  const exps = [...new Set(info.optionSymbols.filter(s => s.underlying === 'BTCUSDT').map(s => s.symbol.split('-')[1]))].sort();
+  const toT = e => Date.UTC(2000 + +e.slice(0, 2), +e.slice(2, 4) - 1, +e.slice(4, 6), 8);
+  const near = exps.filter(e => toT(e) - now > 864e5).slice(0, 6);
+  const [marks, ...ois] = await Promise.all([api('eapi', '/eapi/v1/mark?underlying=BTCUSDT'), ...near.map(e => api('eapi', `/eapi/v1/openInterest?underlyingAsset=BTC&expiration=${e}`))]);
+  const mk = new Map(marks.map(m => [m.symbol, m]));
+  const all = ois.flat().map(o => { const [, e, k, t] = o.symbol.split('-'); return { e, k: +k, t, oi: +o.sumOpenInterest, m: mk.get(o.symbol) }; }).filter(o => o.oi > 0);
+  const calls = all.filter(o => o.t === 'C'), puts = all.filter(o => o.t === 'P');
+  const pcr = puts.reduce((s, o) => s + o.oi, 0) / (calls.reduce((s, o) => s + o.oi, 0) || 1);
+  const e1 = near.find(e => toT(e) - now < 8 * 864e5) || near[0], x1 = all.filter(o => o.e === e1);
+  const strikes = [...new Set(x1.map(o => o.k))].sort((a, b) => a - b);
+  const pain = strikes.map(K => [K, x1.reduce((s, o) => s + o.oi * (o.t === 'C' ? Math.max(0, K - o.k) : Math.max(0, o.k - K)), 0)]).sort((a, b) => a[1] - b[1])[0];
+  const byK = arr => { const m = new Map(); for (const o of arr) m.set(o.k, (m.get(o.k) || 0) + o.oi); return m; };
+  const cM = byK(calls), pM = byK(puts);
+  const cWall = [...cM].filter(([k]) => k > S).sort((a, b) => b[1] - a[1])[0], pWall = [...pM].filter(([k]) => k < S).sort((a, b) => b[1] - a[1])[0];
+  walls = { c: cWall && cWall[0], p: pWall && pWall[0], pain: pain && pain[0] }; setLines();
+  const gex = all.reduce((s, o) => s + (o.m ? +o.m.gamma * o.oi * S * S * 0.01 * (o.t === 'C' ? 1 : -1) : 0), 0);
+  const eIV = near.find(e => toT(e) - now > 6 * 864e5) || near[near.length - 1];
+  const atm = all.filter(o => o.e === eIV && o.m).sort((a, b) => Math.abs(a.k - S) - Math.abs(b.k - S))[0];
+  const iv = atm ? +atm.m.markIV * 100 : null;
+  const dPain = pain ? (S / pain[0] - 1) * 100 : 0, days = Math.max(0, Math.round((toT(e1) - now) / 864e5));
+  drawLadder(S, cM, pM, pain && pain[0]);
+  const gv = gexVanna(all, S, toT, now);
+  $('optsub').textContent = `${near.length} падежа до ${near[near.length - 1].slice(4, 6)}.${near[near.length - 1].slice(2, 4)}`;
+  $('optkv').innerHTML = [['Max pain (' + e1.slice(4, 6) + '.' + e1.slice(2, 4) + ', след ' + days + ' д.)', pain ? fmt(pain[0]) : '–'], ['Пут/кол', fmt(pcr, 2)],
+    ['Стена кол (над цената)', cWall ? `${fmt(cWall[0])} · ${fmt(cWall[1], 0)} BTC` : '–'], ['Стена пут (под цената)', pWall ? `${fmt(pWall[0])} · ${fmt(pWall[1], 0)} BTC` : '–'],
+    ['Гама на дилърите', `${gex >= 0 ? '+' : ''}${fmt(gex / 1e6, 1)} млн $ / 1%`], ['Очаквана / реална волат.', `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`]]
+    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  return [...gv.factors,
+    { n: 'Max pain на опциите', v: pain ? fmt(pain[0]) : '–', f: days <= 7 && dPain > 2 ? 'short' : days <= 7 && dPain < -2 ? 'long' : 'n', s: days <= 7 ? -dPain / 5 : 0,
+      w: days <= 7 && Math.abs(dPain) > 2 ? `цената е ${pct(dPain, 1)} от max pain; до падежа често се дърпа към нея` : `цената е ${pct(dPain, 1)} от max pain; близо е или падежът е далеч` },
+    { n: 'Пут/кол съотношение', v: fmt(pcr, 2), f: pcr > 1.2 ? 'long' : pcr < 0.6 ? 'short' : 'n', s: (pcr - 0.9) / 0.6, w: pcr > 1.2 ? 'много защити срещу срив: страх, често близо до дъно' : pcr < 0.6 ? 'много залози нагоре: алчност, често близо до връх' : 'нормален баланс между страх и алчност' },
+    { n: 'Гама на дилърите', v: gex >= 0 ? 'положителна' : 'отрицателна', f: 'n', s: 0, w: gex >= 0 ? 'дилърите успокояват пазара: по-малки движения' : 'дилърите усилват движенията: стопът се удря по-лесно' },
+    { n: 'Очакван срещу реален ход', v: `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`, f: 'n', s: 0, w: iv && iv > rv * 1.25 ? 'опциите чакат по-голямо движение от досегашното' : iv && iv < rv * 0.8 ? 'опциите са спокойни спрямо реалния ход' : 'очакваното и реалното движение са близки' },
+  ];
+}
+
+// GEX and vanna per strike (dealers assumed long calls, short puts, the usual convention)
+const Ninv = p => { p = Math.min(0.999, Math.max(0.001, p)); const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924],
+  b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857], c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878],
+  d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742], pl = 0.02425;
+  if (p < pl) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  if (p > 1 - pl) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  const q = p - 0.5, r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); };
+function gexVanna(all, S, toT, now) {
+  const G = new Map(), Vn = new Map(); let vexT = 0, gexT = 0;
+  for (const o of all) {
+    if (!o.m) continue;
+    const sg = o.t === 'C' ? 1 : -1, gx = +o.m.gamma * o.oi * S * S * 0.01 * sg; G.set(o.k, (G.get(o.k) || 0) + gx); gexT += gx;
+    const iv = +o.m.markIV, T = Math.max(1 / 365, (toT(o.e) - now) / 365 / 864e5), dl = +o.m.delta;
+    if (!(iv > 0) || !isFinite(dl)) continue;
+    const d1 = Ninv(o.t === 'C' ? dl : dl + 1), d2 = d1 - iv * Math.sqrt(T), vanna = -Math.exp(-d1 * d1 / 2) / Math.sqrt(2 * Math.PI) * d2 / iv;
+    const vx = sg * vanna / 100 * o.oi; Vn.set(o.k, (Vn.get(o.k) || 0) + vx); vexT += vx;   // BTC dealers buy if IV falls 1 point
+  }
+  const ks = [...G.keys()].sort((a, b) => a - b); let cum = 0, flip = null;
+  for (let i = 0; i < ks.length; i++) { const p = cum; cum += G.get(ks[i]); if (i && p < 0 && cum >= 0 && flip == null) flip = ks[i]; }
+  drawGex(S, G, Vn, flip);
+  const hasV = Vn.size > 0, vTop = [...Vn].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+  $('gexsub').textContent = flip ? `гама сменя знака около ${fmt(flip)}` : '';
+  $('gexkv').innerHTML = [['Обща гама', `${gexT >= 0 ? '+' : '−'}${fmt(Math.abs(gexT) / 1e6, Math.abs(gexT) < 1e6 ? 2 : 1)} млн $ / 1%`], ['Гама обръщане', flip ? fmt(flip) : 'няма в обхвата'],
+    ['Vanna: IV пада 1 пункт', hasV ? `дилърите ${vexT >= 0 ? 'купуват' : 'продават'} ≈ ${fmt(Math.abs(vexT), 1)} BTC` : 'няма делта от Binance'], ['Най-силна vanna', vTop ? `${fmt(vTop[0])} · ${fmt(vTop[1], 1)} BTC` : '–']]
+    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  const F = [];
+  if (flip) F.push({ n: 'Гама обръщане', v: fmt(flip), f: 'n', s: 0, w: S > flip ? 'цената е над нивото: дилърите гасят движенията, по-спокойно' : 'цената е под нивото: дилърите усилват движенията, стопът се удря по-лесно' });
+  if (hasV) F.push({ n: 'Vanna на дилърите', v: `${vexT >= 0 ? '+' : ''}${fmt(vexT, 1)} BTC / пункт IV`, f: Math.abs(vexT) < 5 ? 'n' : vexT > 0 ? 'long' : 'short', s: clamp(vexT / 40) * 0.5,
+    w: vexT > 0 ? 'ако волатилността спада, дилърите купуват (vanna поддръжка)' : 'ако волатилността спада, дилърите продават; ако расте, купуват' });
+  return { factors: F };
+}
+function drawGex(S, G, Vn, flip) {
+  const svg = $('gexsvg'), W = Math.max(280, svg.clientWidth || 380);
+  const ks = [...G.keys()].filter(k => Math.abs(k / S - 1) <= 0.12).sort((a, b) => b - a);
+  if (!ks.length) { svg.innerHTML = ''; return; }
+  const row = 15, H = ks.length * row + 22, mid = W / 2, half = mid - 40, mx = Math.max(...ks.map(k => Math.abs(G.get(k))), 1), vm = Math.max(...ks.map(k => Math.abs(Vn.get(k) || 0)), 1e-9);
+  let out = `<line x1="${mid}" y1="14" x2="${mid}" y2="${H}" stroke="#2c2f34"/><text x="2" y="10" font-size="10" fill="#7d8187">− гама (усилва)</text><text x="${W - 2}" y="10" text-anchor="end" font-size="10" fill="#7d8187">+ гама (гаси)</text>`;
+  ks.forEach((k, i) => {
+    const y = 18 + i * row, g = G.get(k), w = Math.max(1, Math.abs(g) / mx * half), v = Vn.get(k) || 0, vw = Math.abs(v) / vm * half;
+    out += `<rect x="${g >= 0 ? mid : mid - w}" y="${y + 2}" width="${w}" height="${row - 6}" rx="2" fill="${g >= 0 ? '#0ecb81' : '#f6465d'}" opacity=".75"/>`;
+    if (v) out += `<rect x="${v >= 0 ? mid : mid - vw}" y="${y + row - 4}" width="${Math.max(1, vw)}" height="2" fill="#ff7a17"/>`;
+    out += `<text x="4" y="${y + row - 4}" font-size="9.5" fill="${k === flip ? '#ffc285' : '#7d8187'}" font-family="JetBrains Mono, monospace">${k % 1000 ? (k / 1000).toFixed(1) : k / 1000}k</text>`;
+  });
+  const yP = 18 + ks.findIndex(k => k <= S) * row - 1;
+  if (yP > 18) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="#ff7a17" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="#ff7a17" font-family="JetBrains Mono, monospace">цена ${fmt(S)}</text>`;
+  out += `<text x="${W - 2}" y="${H - 2}" text-anchor="end" font-size="9.5" fill="#ff7a17">оранжева черта = vanna</text>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = out;
+}
+function drawLadder(S, cM, pM, pain) {
+  const svg = $('ladder'), W = Math.max(280, svg.clientWidth || 380);
+  const ks = [...new Set([...cM.keys(), ...pM.keys()])].filter(k => Math.abs(k / S - 1) <= 0.12).sort((a, b) => b - a);
+  if (!ks.length) { svg.innerHTML = ''; return; }
+  const row = 15, H = ks.length * row + 8, mid = W / 2, max = Math.max(...ks.map(k => Math.max(cM.get(k) || 0, pM.get(k) || 0)), 1), half = mid - 58;
+  let out = `<line x1="${mid}" y1="0" x2="${mid}" y2="${H}" stroke="#2c2f34"/>`;
+  ks.forEach((k, i) => {
+    const y = 4 + i * row, c = cM.get(k) || 0, p = pM.get(k) || 0;
+    out += `<rect x="${mid + 26}" y="${y + 2}" width="${Math.max(1, c / max * half)}" height="${row - 5}" rx="2" fill="#0ecb81" opacity=".75"/>`;
+    out += `<rect x="${mid - 26 - Math.max(1, p / max * half)}" y="${y + 2}" width="${Math.max(1, p / max * half)}" height="${row - 5}" rx="2" fill="#f6465d" opacity=".75"/>`;
+    out += `<text x="${mid}" y="${y + row - 4}" text-anchor="middle" font-size="9.5" fill="${k === pain ? '#ffc285' : '#7d8187'}" font-family="JetBrains Mono, monospace">${k % 1000 ? (k / 1000).toFixed(1) : k / 1000}k</text>`;
+  });
+  const yP = 4 + ks.findIndex(k => k <= S) * row - 1;
+  if (yP > 0) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="#ff7a17" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="#ff7a17" font-family="JetBrains Mono, monospace">цена ${fmt(S)}</text>`;
+  out += `<text x="2" y="10" font-size="10" fill="#7d8187">пут</text><text x="${W - 2}" y="10" text-anchor="end" font-size="10" fill="#7d8187">кол</text>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = out;
+}
+
+// ---------- loops ----------
+async function tickPrice() {
+  try {
+    const p = await api('fapi', '/fapi/v1/premiumIndex?symbol=BTCUSDT'); prevMark = mark; mark = +p.markPrice;
+    const el = $('px'); if (!forming) el.textContent = fmt(mark, 1);
+    if (!forming && prevMark != null && mark !== prevMark) { el.classList.remove('up', 'dn'); el.classList.add(mark > prevMark ? 'up' : 'dn'); setTimeout(() => el.classList.remove('up', 'dn'), 900); }
+    const left = +p.nextFundingTime - Date.now(); $('fundt').textContent = left > 0 ? `funding · след ${Math.floor(left / 3600e3)}ч ${Math.floor(left % 3600e3 / 60e3)}м` : 'funding';
+    $('upd').textContent = 'на живо · ' + new Date().toLocaleTimeString('bg-BG'); $('dot').className = 'dot';
+    if (bot && bot.res.pos) renderPos();
+  } catch (e) { $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; }
+}
+// ---------- macro: FRED (Fed balance sheet, TGA, reverse repo, dollar, yields, Fed funds) and CFTC COT for CME bitcoin ----------
+async function fredS(id) {
+  const t = await fetch(local ? `/m/fred?id=${id}` : `data/fred_${id}.csv`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('FRED ' + id); return r.text(); });
+  return t.trim().split('\n').slice(1).map(l => { const [d, v] = l.split(','); return [Date.parse(d), +v]; }).filter(x => isFinite(x[0]) && isFinite(x[1]));
+}
+const asOf = (s, t) => { let v = null; for (const [d, x] of s) { if (d > t) break; v = x; } return v; };
+const ago = (s, days) => asOf(s, s[s.length - 1][0] - days * 864e5);
+function spark(pts, color) {   // pts: [t, v] for the last 12 months
+  if (pts.length < 2) return '';
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys) || 1;
+  const d = pts.map(([t, v], i) => `${i ? 'L' : 'M'}${((t - x0) / (x1 - x0 || 1) * 200).toFixed(1)} ${(36 - (v - y0) / (y1 - y0 || 1) * 32).toFixed(1)}`).join('');
+  return `<svg viewBox="0 0 200 38" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+async function loadMacro() {
+  const ids = ['WALCL', 'WTREGEN', 'RRPONTSYD', 'DTWEXBGS', 'DGS10', 'T10Y2Y', 'DFF', 'T5YIE', 'DCOILWTICO'];
+  const got = await Promise.allSettled([...ids.map(fredS), fetch(local ? '/m/cot' : 'data/cot.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('COT'); return r.json(); })]);
+  const S = {}; ids.forEach((id, i) => { if (got[i].status === 'fulfilled' && got[i].value.length) S[id] = got[i].value; });
+  const cot = got[ids.length].status === 'fulfilled' ? got[ids.length].value : null;
+  const F = [], cards = [], yr = Date.now() - 365 * 864e5, last12 = s => s.filter(p => p[0] >= yr);
+  if (S.WALCL && S.WTREGEN && S.RRPONTSYD) {
+    const nl = S.WALCL.filter(p => p[0] >= yr - 120 * 864e5).map(([t, w]) => [t, w / 1000 - asOf(S.WTREGEN, t) - asOf(S.RRPONTSYD, t)]).filter(p => isFinite(p[1]));
+    const v = nl[nl.length - 1][1], c4 = (v / ago(nl, 28) - 1) * 100, c13 = (v / ago(nl, 91) - 1) * 100;
+    F.push({ n: 'Ликвидност на Фед', v: `${fmt(v / 1000, 2)} трлн $ · ${pct(c4, 1)} за 4 седм.`, f: c4 > 1 ? 'long' : c4 < -1 ? 'short' : 'n', s: c4 / 2,
+      w: `баланс на Фед минус сметката на хазната и обратното репо; за 3 месеца ${pct(c13, 1)}. ` + (c4 > 1 ? 'повече пари в системата: попътен вятър за BTC' : c4 < -1 ? 'парите се изтеглят: насрещен вятър' : 'без голяма промяна') });
+    cards.push(['Ликвидност на Фед', `${fmt(v / 1000, 2)} трлн $`, last12(nl), '#ff7a17']);
+  }
+  if (S.DTWEXBGS) { const s = S.DTWEXBGS, v = s[s.length - 1][1], c = (v / ago(s, 30) - 1) * 100;
+    F.push({ n: 'Доларът (широк индекс)', v: `${fmt(v, 1)} · ${pct(c, 1)} за месец`, f: c > 1 ? 'short' : c < -1 ? 'long' : 'n', s: -c / 2, w: c > 1 ? 'силен долар обикновено натиска BTC надолу' : c < -1 ? 'слаб долар обикновено помага на BTC' : 'доларът е стабилен' });
+    cards.push(['Долар', fmt(v, 1), last12(s), '#c3c6cb']); }
+  if (S.DGS10) { const s = S.DGS10, v = s[s.length - 1][1], bp = (v - ago(s, 30)) * 100;
+    F.push({ n: '10-годишна доходност (САЩ)', v: `${fmt(v, 2)}% · ${bp >= 0 ? '+' : ''}${fmt(bp)} б.т. за месец`, f: bp > 15 ? 'short' : bp < -15 ? 'long' : 'n', s: -bp / 30, w: bp > 15 ? 'лихвите растат: парите стават по-скъпи, лошо за риска' : bp < -15 ? 'лихвите падат: добре за риска' : 'без голяма промяна' });
+    cards.push(['10г доходност', fmt(v, 2) + '%', last12(s), '#4c8dff']); }
+  if (S.T10Y2Y) { const s = S.T10Y2Y, v = s[s.length - 1][1];
+    F.push({ n: 'Крива 10г − 2г', v: `${v >= 0 ? '+' : ''}${fmt(v, 2)} п.п.`, f: 'n', s: 0, w: v < 0 ? 'обърната крива: пазарът чака забавяне на икономиката' : 'нормална крива' + (v - ago(s, 90) > 0.25 ? '; бързо се изправя, често преди спад на акциите' : '') });
+    cards.push(['Крива 10г−2г', fmt(v, 2), last12(s), '#8b8f96']); }
+  if (S.DFF) { const s = S.DFF, v = s[s.length - 1][1], c = v - ago(s, 90);
+    F.push({ n: 'Лихва на Фед', v: `${fmt(v, 2)}% · ${c >= 0 ? '+' : ''}${fmt(c, 2)} за 3 мес.`, f: c < -0.2 ? 'long' : c > 0.2 ? 'short' : 'n', s: -c, w: c < -0.2 ? 'Фед намалява лихвите: повече ликвидност' : c > 0.2 ? 'Фед вдига лихвите' : 'Фед не мърда' });
+    cards.push(['Лихва на Фед', fmt(v, 2) + '%', last12(s), '#c3c6cb']); }
+  if (S.T5YIE) { const s = S.T5YIE, v = s[s.length - 1][1], c = v - ago(s, 30);   // what the bond market prices for inflation (close cousin of the inflation swap in the video)
+    F.push({ n: 'Очаквана инфлация (пазарът)', v: `${fmt(v, 2)}% · ${c >= 0 ? '+' : ''}${fmt(c, 2)} за месец`, f: c > 0.15 ? 'short' : c < -0.15 ? 'long' : 'n', s: -c / 0.3,
+      w: '5-годишна инфлация, заложена в облигациите. ' + (c > 0.15 ? 'расте: Фед по-трудно ще сваля лихви, лошо за риска' : c < -0.15 ? 'пада: място за по-ниски лихви, добре за риска' : 'без голяма промяна') });
+    cards.push(['Очаквана инфлация', fmt(v, 2) + '%', last12(s), '#ffc285']); }
+  if (S.DCOILWTICO) { const s = S.DCOILWTICO, v = s[s.length - 1][1], c = (v / ago(s, 30) - 1) * 100;
+    F.push({ n: 'Петрол (WTI)', v: `${fmt(v, 1)} $ · ${pct(c, 1)} за месец`, f: c > 12 ? 'short' : c < -12 ? 'long' : 'n', s: -c / 25,
+      w: c > 12 ? 'скок на петрола вдига инфлацията и натиска риска' : c < -12 ? 'евтин петрол сваля инфлацията: добре за риска' : 'петролът е стабилен' });
+    cards.push(['Петрол WTI', fmt(v, 1) + ' $', last12(s), '#c3c6cb']); }
+  if (cot && cot.length >= 5) {
+    const r = cot.map(x => ({ t: Date.parse(x.report_date_as_yyyy_mm_dd), lev: +x.lev_money_positions_long - +x.lev_money_positions_short, am: +x.asset_mgr_positions_long - +x.asset_mgr_positions_short })).sort((a, b) => a.t - b.t);
+    const L = r[r.length - 1], P4 = r[r.length - 5], dAm = L.am - P4.am;
+    F.push({ n: 'COT: CME биткойн фючърси', v: `фондове ${L.am >= 0 ? '+' : ''}${fmt(L.am)} · хедж фондове ${L.lev >= 0 ? '+' : ''}${fmt(L.lev)}`, f: dAm > 500 ? 'long' : dAm < -500 ? 'short' : 'n', s: clamp(dAm / 1500),
+      w: `нетни договори (1 = 5 BTC) към ${new Date(L.t).toLocaleDateString('bg-BG', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\s*г\.?$/, '')}. Големите фондове за 4 седм.: ${dAm >= 0 ? '+' : ''}${fmt(dAm)}, ` + (dAm > 500 ? 'добавят лонгове' : dAm < -500 ? 'намаляват' : 'без голяма промяна') + '. Хедж фондовете често са в шорт заради арбитраж, не залагат срещу BTC.' });
+    cards.push(['COT: фондове нето', fmt(L.am), r.filter(x => x.t >= yr).map(x => [x.t, x.am]), '#0ecb81']);
+  }
+  setLayer('macro', F.length ? F : []);
+  if (!F.length) $('f-macro').innerHTML = '<p class="err">Макро данните не се заредиха. Пробвам пак след час.</p>';
+  $('macrocharts').innerHTML = cards.map(([n, v, pts, c]) => `<div class="mcc"><span>${n}</span><b>${v}</b>${spark(pts, c)}</div>`).join('');
+}
+async function tickMacro() { try { await loadMacro(); } catch (e) { $('f-macro').innerHTML = `<p class="err">Макро: ${esc(e.message)}</p>`; } }
+async function tickBot() {
+  try { if (!bot || Date.now() > bot.lastClose + 4 * 3600e3 + 20e3) await loadBot();
+    if (CTF !== '4h' && (!ALT || ALT.tf !== CTF || Date.now() > ALT.bars[ALT.bars.length - 1].t + 2 * TFMS[CTF] + 20e3)) { await loadAlt(); drawCurrent(); } }
+  catch (e) { $('state').textContent = 'Няма данни от Binance'; $('statewhy').textContent = e.message + '. Проверявам пак след 30 секунди.'; }
+}
+async function tickCtx() { try { await loadContext(); } catch (e) { $('f-of').innerHTML = `<p class="err">Пазарните данни не се заредиха (${esc(e.message)}). Пробвам пак след минута.</p>`; } }
+(async () => { await tickPrice(); await tickBot(); await tickCtx(); tickMacro(); setInterval(tickMacro, 3600e3); setInterval(tickPrice, 5000); setInterval(tickBot, 30000); setInterval(tickCtx, 60000); })();
+}

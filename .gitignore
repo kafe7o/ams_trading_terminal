@@ -1,0 +1,7 @@
+node_modules/
+live_cache.json
+journal.json
+data/
+*.png
+.DS_Store
+Thumbs.db
