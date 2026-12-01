@@ -47,7 +47,7 @@ function hud(i) {
   for (let j = 1; j <= i; j++) { a = X[j].c * k + a * (1 - k); b2 = X[j].c * k2 + b2 * (1 - k2); }
   $('hud').innerHTML = `<span class="t">BTCUSDT.P · ${CTF === '1d' ? '1D' : CTF}</span> <span class="m">${bg(x.t)}${live ? ' · на живо' : ''}</span><br>`
     + `O <b>${fmt(x.o)}</b> H <b>${fmt(x.h)}</b> L <b>${fmt(x.l)}</b> C <b class="${ch >= 0 ? 'L' : 'S'}">${fmt(x.c)}</b> <span class="${ch >= 0 ? 'L' : 'S'}">${pct(ch)}</span><br>`
-    + `<span class="e1">EMA 24 ${fmt(a)}</span> · <span class="e2">EMA 39 ${fmt(b2)}</span><br><span class="m">↓↑ стрелки = твоят код · ● сделки на бота</span>`;
+    + `<span class="e1">EMA 24 ${fmt(a)}</span> · <span class="e2">EMA 39 ${fmt(b2)}</span><br><span class="m">↓↑ стрелки = твоят код · ┄ сделки на бота (посочи ги)</span>`;
   const h2 = $('hud2'); h2.style.top = (chart.panes()[0].getHeight() + 8) + 'px';
   h2.innerHTML = `<span class="t">WINDOW</span> <span class="k">%K ${x.k == null ? '–' : fmt(x.k, 1)}</span> · <span class="d">%D ${x.d == null ? '–' : fmt(x.d, 1)}</span> <span class="m">· зони 77 / 25</span>`;
 }
@@ -67,7 +67,7 @@ const showLayer = k => { for (const b of document.querySelectorAll('.ly')) { b.c
   if (typeof setLines === 'function' && ovX) { setLines(); drawOv(); } window.dispatchEvent(new CustomEvent('amslayer', { detail: k })); };
 document.querySelectorAll('.ly').forEach(b => b.addEventListener('click', () => showLayer(b.dataset.l)));
 queueMicrotask(() => showLayer((() => { try { return localStorage.getItem('ams_layer') || 'bot'; } catch { return 'bot'; } })()));   // after the whole script is set up window.amsDebug = { swings: (...a) => swings(ovX, ...a), stopAdvice: (...a) => stopAdvice(...a) };
-let ovX = null, ovLines = [], walls = null, botStop = null, raf = 0;
+let ovX = null, botTr = [], ovLines = [], walls = null, botStop = null, raf = 0;
 const drawOv = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paintOv); };
 let userMoved = false;   // until you scroll or zoom yourself, keep the last ~140 candles in view
 for (const ev of ['wheel', 'mousedown', 'touchstart']) $('chart').addEventListener(ev, () => { userMoved = true; }, { passive: true });
@@ -254,6 +254,22 @@ function paintOv() {
   }
   { const yl = Y(forming && forming.t > X[X.length - 1].t ? forming.c : X[X.length - 1].c); if (yl != null) { const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, 'rgba(255,122,23,0)'); gr.addColorStop(0.7, 'rgba(255,122,23,.18)'); gr.addColorStop(1, 'rgba(255,122,23,.55)');
     g.fillStyle = gr; g.fillRect(0, yl - 1, W, 2); g.fillStyle = 'rgba(255,122,23,.08)'; g.fillRect(W * 0.6, yl - 6, W * 0.4, 12); } }   // glowing last price
+  if (botTr.length) {   // the bot's trades: a thin dotted line from entry to exit, small dots, the numbers only when you point at it
+    const find = t => { if (t < X[0].t) return null; let lo = 0, hi = X.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (X[m].t <= t) lo = m; else hi = m - 1; } return lo; };
+    const xs = i => chart.timeScale().logicalToCoordinate(i);
+    for (const tr of botTr) {
+      const i0 = find(tr.entryT - 1), i1 = tr.exitT ? find(tr.exitT - 1) : X.length - 1; if (i0 == null || i1 < a - 2 || i0 > b + 2) continue;
+      const x0 = xs(i0), x1 = xs(i1), y0 = Y(tr.entry), y1 = Y(tr.exitT ? tr.exit : X[X.length - 1].c); if (x0 == null || x1 == null || y0 == null || y1 == null) continue;
+      const col = !tr.exitT ? '#ff7a17' : tr.pnl > 0 ? '#0ecb81' : '#f6465d', on = hudI != null && hudI >= i0 && hudI <= i1;
+      g.strokeStyle = col; g.lineWidth = on ? 1.6 : 1; g.globalAlpha = on ? 1 : 0.55; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]);
+      g.globalAlpha = 1; g.lineWidth = 1.6; g.fillStyle = '#0a0a0a'; g.strokeStyle = '#ff7a17'; g.beginPath(); g.arc(x0, y0, on ? 4.5 : 3.5, 0, 7); g.fill(); g.stroke();
+      if (tr.exitT) { g.fillStyle = col; g.beginPath(); g.arc(x1, y1, on ? 4.5 : 3.5, 0, 7); g.fill(); }
+      if (on) { const t = `${SIDE[tr.side]} ${fmt(tr.entry)} → ${tr.exitT ? (tr.pnl > 0 ? '+' : '') + fmt(tr.pnl) + ' $' : 'отворена'}`;
+        g.font = '600 10.5px JetBrains Mono, monospace'; const w = g.measureText(t).width + 12, lx = Math.min(W - w - 4, Math.max(4, x1 + 8)), ly = y1 + (tr.side === 'short' ? 8 : -26);
+        g.fillStyle = 'rgba(14,15,17,.92)'; g.fillRect(lx, ly, w, 18); g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(lx + 0.5, ly + 0.5, w - 1, 17); g.fillStyle = col; g.textBaseline = 'middle'; g.fillText(t, lx + 6, ly + 9.5); }
+    }
+    g.globalAlpha = 1;
+  }
   if (snsMarks.length) {   // weekly SNS arrows, drawn like hand-drawn TradingView arrows: up at 45°, down at -45°, above the candles with their label
     const idx = new Map(X.map((x, i) => [x.t, i])), L = 44;
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.font = '600 11px JetBrains Mono, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'bottom';
@@ -318,12 +334,7 @@ function drawChart(X, res, allow) {
       const a = sns[mon.toISOString().slice(0, 10)]; if (!a) continue;
       const up = a.dir === 'up', both = a.size === 2;   // up arrow: market up this week; green = long+short, red = long only. Down arrow: red = long+short, green = short only
       snsMarks.push({ t: x.t, up, color: up === both ? '#0ecb81' : '#f6465d', text: both ? 'SNS LONG+SHORT' : up ? 'SNS LONG' : 'SNS SHORT' }); } }
-  const at = t => Math.floor((t - 4 * 3600e3) / 1000);
-  for (const tr of res.trades.concat(res.pos ? [res.pos] : [])) {
-    const sh = tr.side === 'short';
-    mk.push({ time: at(tr.entryT), position: sh ? 'aboveBar' : 'belowBar', color: '#ff7a17', shape: 'circle', size: 1.1, text: SIDE[tr.side] + ' ' + Math.round(tr.entry) });
-    if (tr.exitT) mk.push({ time: at(tr.exitT), position: sh ? 'belowBar' : 'aboveBar', color: tr.pnl > 0 ? '#0ecb81' : '#f6465d', shape: 'square', size: 0.9, text: (tr.pnl > 0 ? '+' : '') + Math.round(tr.pnl) + '$' });
-  }
+  botTr = res.trades.concat(res.pos ? [res.pos] : []);   // drawn quietly on the overlay; the numbers show when you point at the trade
   mk.sort((a, b) => a.time - b.time); markers.setMarkers(mk);
   if (stopLine) { candles.removePriceLine(stopLine); stopLine = null; }
   if (res.pos) stopLine = candles.createPriceLine({ price: res.pos.sl, color: '#f6465d', lineStyle: 0, lineWidth: 1, axisLabelVisible: true, title: 'стоп' });
