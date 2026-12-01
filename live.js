@@ -2,7 +2,7 @@
 // и ликвидациите от Binance, за да се виждат на графиката "Снопове на живо". Binance не дава история на книгата,
 // затова сноповете се трупат от момента, в който е пуснат терминалът (и се пазят във файл при рестарт).
 'use strict';
-const fs = require('fs'), path = require('path');
+const fs = typeof require === 'function' ? require('fs') : null;   // in the browser (the website) there is no file: it records only while the page is open
 const STEP = 10;                 // $ per price bucket
 const KEEP = 6 * 3600e3;         // order book + candles history
 const KEEP_LIQ = 24 * 3600e3;    // liquidations history
@@ -97,11 +97,11 @@ function createRecorder(opts = {}) {
     };
   }
   function save() {
-    if (!file) return;
+    if (!file || !fs) return;
     try { const s = snapshot(0); fs.writeFileSync(file, JSON.stringify({ saved: now(), heat: s.heat, candles: s.candles, liq: s.liq, ev: s.ev })); } catch (e) { /* disk full or locked: keep running */ }
   }
   function load() {
-    if (!file || !fs.existsSync(file)) return;
+    if (!file || !fs || !fs.existsSync(file)) return;
     try {
       const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (now() - d.saved > KEEP) return;
       for (const c of d.heat) heat.set(c.t, { n: 1, b: new Map(c.b), a: new Map(c.a) });
@@ -113,14 +113,14 @@ function createRecorder(opts = {}) {
 }
 
 // Live feed from Binance USDT-M futures: websocket for trades + liquidations, REST for the order book every 5 s.
-function start(rec, log = console.log) {
+function start(rec, log = console.log, opt = {}) {   // opt.light: the website on a phone, a smaller spot book less often
   const SYM = 'BTCUSDT', getJ = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
   getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(rec.seedKlines).catch(() => {});
   // order book = Binance futures (1000 levels, about ±0.2%) + Binance spot (5000 levels, much wider), summed per $10
   let spot = { bids: [], asks: [] }, spotAt = 0;
   const depth = async () => {
     try {
-      if (Date.now() - spotAt > 10e3) { spotAt = Date.now(); getJ(`https://api.binance.com/api/v3/depth?symbol=${SYM}&limit=5000`).then(d => { spot = d; }).catch(() => {}); }
+      if (Date.now() - spotAt > (opt.light ? 15e3 : 10e3)) { spotAt = Date.now(); getJ(`https://api.binance.com/api/v3/depth?symbol=${SYM}&limit=${opt.light ? 1000 : 5000}`).then(d => { spot = d; }).catch(() => {}); }
       const f = await getJ(`https://fapi.binance.com/fapi/v1/depth?symbol=${SYM}&limit=1000`);
       rec.onDepth({ bids: f.bids.concat(spot.bids), asks: f.asks.concat(spot.asks) });
     } catch (e) { rec.status.depth = 'няма връзка'; }
@@ -143,4 +143,5 @@ function start(rec, log = console.log) {
   setInterval(() => { rec.prune(); rec.save(); }, 60e3);
 }
 
-module.exports = { createRecorder, start, STEP };
+if (typeof module !== 'undefined' && module.exports) module.exports = { createRecorder, start, STEP };
+else window.AMSLive = { createRecorder, start, STEP };
