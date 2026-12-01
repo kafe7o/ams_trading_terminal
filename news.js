@@ -33,7 +33,13 @@ function render() {
 }
 async function load() {
   if (base == null) return render();
-  try { const r = await fetch(base + '/news', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); N = await r.json(); } catch (e) { if (!N || N.down) N = { cal: [], news: [], down: true }; }   // keep the last list
+  try {
+    const r = await fetch(base + '/news', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status);
+    N = await r.json();
+    if (!N.cal.length && !local) {   // the website: if the cloud could not get the calendar, use the GitHub robot's copy
+      try { const c = await fetch('data/cal.json', { cache: 'no-store' }); if (c.ok) N.cal = await c.json(); } catch (e) { /* no copy yet */ }
+    }
+  } catch (e) { if (!N || N.down) N = { cal: [], news: [], down: true }; }   /* keep the last list */
   render();
 }
 load(); setInterval(load, 5 * 60e3); setInterval(render, 30e3);

@@ -34,12 +34,12 @@ const ncache = { cal: null, calT: 0, rss: null, rssT: 0 };
 const unx = t => t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
 async function news(res) {
   const ua = { headers: { 'user-agent': 'AMS-terminal/1.0' } }, now = Date.now();
-  if (now - ncache.calT > 30 * 60e3) { ncache.calT = now;
-    try { const r = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', ua); if (r.ok) ncache.cal = (await r.json()).filter(e => e.country === 'USD' && (e.impact === 'High' || e.impact === 'Medium')).map(e => ({ t: Date.parse(e.date), title: e.title, impact: e.impact, forecast: e.forecast || '', previous: e.previous || '' })); } catch (e) {} }
+  if (now - ncache.calT > (ncache.cal ? 30 : 5) * 60e3) { ncache.calT = now;   // failed last time: try again sooner
+    try { const r = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', ua); ncache.calErr = r.ok ? '' : 'ForexFactory ' + r.status; if (r.ok) ncache.cal = (await r.json()).filter(e => e.country === 'USD' && (e.impact === 'High' || e.impact === 'Medium')).map(e => ({ t: Date.parse(e.date), title: e.title, impact: e.impact, forecast: e.forecast || '', previous: e.previous || '' })); } catch (e) { ncache.calErr = String(e.message || e); } }
   if (now - ncache.rssT > 10 * 60e3) { ncache.rssT = now;
     try { const r = await fetch('https://www.coindesk.com/arc/outboundfeeds/rss/', ua); if (r.ok) { const x = await r.text();
       ncache.rss = [...x.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 15).map(([, it]) => ({ title: unx((it.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''), link: unx((it.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || ''), t: Date.parse(unx((it.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '')) })).filter(n => n.title); } } catch (e) {} }
-  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cal: ncache.cal || [], news: ncache.rss || [] }));
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cal: ncache.cal || [], news: ncache.rss || [], calErr: ncache.calErr || '' }));
 }
 const server = http.createServer((req, res) => {
   const o = req.headers.origin; if (o && ORIGINS.test(o)) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); }

@@ -14,4 +14,9 @@ for (const id of IDS) {
 }
 try { const t = await get(COT); JSON.parse(t); await writeFile('data/cot.json', t); console.log('ok COT'); }
 catch (e) { bad++; console.log('грешка COT', e.message); }
+try {   // the week's economic calendar for the news section (USD, high and medium impact)
+  const j = JSON.parse(await get('https://nfs.faireconomy.media/ff_calendar_thisweek.json'));
+  await writeFile('data/cal.json', JSON.stringify(j.filter(e => e.country === 'USD' && (e.impact === 'High' || e.impact === 'Medium')).map(e => ({ t: Date.parse(e.date), title: e.title, impact: e.impact, forecast: e.forecast || '', previous: e.previous || '' }))));
+  console.log('ok календар');
+} catch (e) { console.log('грешка календар', e.message); }
 if (bad === IDS.length + 1) process.exit(1);   // nothing came: fail so it shows up in Actions
