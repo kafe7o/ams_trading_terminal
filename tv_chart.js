@@ -2678,8 +2678,8 @@ plot(barstate.isconfirmed ? e1 : e1[1], color=color.orange, title="EMA 24")
 plot(barstate.isconfirmed ? e2 : e2[1], color=color.gray, title="EMA 39")
 exitLongConditions = ta.crossunder(ma1, ma2) or (k > OverBought) or (rsi > rsiOverBought)
 exitShortConditions = ta.crossover(ma1, ma2) or (k < OverSold) or (rsi < rsiOverSold)
-plotshape(barstate.isconfirmed and exitLongConditions ? 1 : na, title="Exit Long", style=shape.arrowdown, location=location.abovebar, color=color.red)
-plotshape(barstate.isconfirmed and exitShortConditions ? 1 : na, title="Exit Short", style=shape.arrowup, location=location.belowbar, color=color.green)
+plotshape(barstate.isconfirmed and exitLongConditions ? 1 : na, title="Exit Long", style=shape.arrowdown, location=location.abovebar, color=color.red, size=size.tiny)
+plotshape(barstate.isconfirmed and exitShortConditions ? 1 : na, title="Exit Short", style=shape.arrowup, location=location.belowbar, color=color.green, size=size.tiny)
 `;var s8=`//@version=5
 // WINDOW-AMS(H3, H4): v5 copy of his v4 strategy (original untouched).
 indicator("WINDOW-AMS(H3, H4)", overlay=false)
@@ -2702,6 +2702,6 @@ hline(OverBought, "77", color=color.new(color.gray, 40), linestyle=hline.style_d
 hline(OverSold, "25", color=color.new(color.gray, 40), linestyle=hline.style_dashed)
 exitLongConditions = ta.crossunder(ma1, ma2) or (k > OverBought) or (rsi > rsiOverBought)
 exitShortConditions = ta.crossover(ma1, ma2) or (k < OverSold) or (rsi < rsiOverSold)
-plotshape(barstate.isconfirmed and exitLongConditions ? 1 : na, title="Exit Long", style=shape.arrowdown, location=location.top, color=color.red)
-plotshape(barstate.isconfirmed and exitShortConditions ? 1 : na, title="Exit Short", style=shape.arrowup, location=location.bottom, color=color.green)
+plotshape(barstate.isconfirmed and exitLongConditions ? 1 : na, title="Exit Long", style=shape.arrowdown, location=location.top, color=color.red, size=size.tiny)
+plotshape(barstate.isconfirmed and exitShortConditions ? 1 : na, title="Exit Short", style=shape.arrowup, location=location.bottom, color=color.green, size=size.tiny)
 `;var yCe=new Kk("#app",{layout:!1,symbol:"BTCUSDT.P",timeframe:"240",timeframes:["60","240","1D"],timezone:"Europe/Sofia",providers:{binance:()=>new O5},engines:{pine:()=>new n8},indicators:[{name:"AMS(H3, H4)",script:r8,enabled:!0},{name:"WINDOW-AMS(H3, H4)",script:s8,enabled:!0}],live:!0,theme:"dark",persist:"ams-vela"});window.ws=yCe;})();
