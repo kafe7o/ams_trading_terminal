@@ -14,12 +14,12 @@ const D = { ev: [], evKey: new Set(), pull: null, heat: new Map(), candles: new 
 let dirty = true;
 const LOCAL = /localhost|127\.0\.0\.1/.test(location.hostname);
 let REC = null;   // on the website the recorder runs right here in the browser, from the moment you open "Книга на живо"
-function ensureRec() { if (REC || LOCAL || !window.AMSLive) return; REC = AMSLive.createRecorder(); AMSLive.start(REC, () => {}, { light: true }); }
+function ensureRec() { if (REC || LOCAL || !window.AMSLive) return; REC = AMSLive.createRecorder(); REC.t0 = Date.now(); AMSLive.start(REC, () => {}, { light: true }); }
 async function pull() {
   try {
     let s;
     if (LOCAL) { const r = await fetch('/live?since=' + D.since, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); s = await r.json(); }
-    else { if (!REC) return; s = JSON.parse(JSON.stringify(REC.snapshot(D.since))); }
+    else { if (!REC) return; s = JSON.parse(JSON.stringify(REC.snapshot(Date.now() - REC.t0 < 20e3 ? 0 : D.since))); /* first 20 s: everything, so the 6 h of 1m candles fetched at start come in */ }
     for (const c of s.heat) D.heat.set(c.t, { b: new Map(c.b), a: new Map(c.a) });
     for (const c of s.candles) D.candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, x]) => [k, [b, x]])) });
     for (const x of s.liq) { const k = x.t + ':' + x.p + ':' + x.q; if (!D.liqKey.has(k)) { D.liqKey.add(k); D.liq.push(x); } }
