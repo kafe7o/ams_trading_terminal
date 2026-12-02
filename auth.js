@@ -96,7 +96,7 @@ function logoutRoute(res) { setCookie(res, '', 0); send(res, 302, '', { location
 
 // ---------- per-account data ----------
 const KV = process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN ? { url: process.env.UPSTASH_REDIS_REST_URL.replace(/\/+$/, ''), head: { authorization: 'Bearer ' + process.env.UPSTASH_REDIS_REST_TOKEN } } : null;
-const KEYS = ['ams_pos', 'ams_draw', 'ams_draw_opts', 'ams_set', 'ams_ov', 'ams_journal', 'ams_ivref', 'ams-vela'];   // what belongs to the account; the rest stays per device
+const KEYS = ['ams_pos', 'ams_draw', 'ams_draw_opts', 'ams_set', 'ams_ov', 'ams_journal', 'ams_ivref', 'ams-vela', 'ams_alerts', 'ams_whale'];   // what belongs to the account; the rest stays per device
 const mem = new Map();
 async function loadState(user) {
   if (mem.has(user)) return mem.get(user);
