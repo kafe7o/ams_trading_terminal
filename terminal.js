@@ -660,6 +660,17 @@ async function loadOptions(S, rv) {
   const near = exps.filter(e => toT(e) - now > 864e5).slice(0, 6);
   const [marks, ...ois] = await Promise.all([api('eapi', '/eapi/v1/mark?underlying=BTCUSDT'), ...near.map(e => api('eapi', `/eapi/v1/openInterest?underlyingAsset=BTC&expiration=${e}`))]);
   const mk = new Map(marks.map(m => [m.symbol, m]));
+  { // IV surface (surface.js): every expiry's implied volatility by delta, out-of-the-money puts on the left and calls on the right
+    const xs = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90], z = [], yl = [];
+    for (const e of exps) { if (toT(e) - now < 6 * 3600e3) continue;
+      const pt = marks.filter(m => m.symbol.startsWith('BTC-') && m.symbol.split('-')[1] === e && +m.markIV > 0).map(m => { const d = +m.delta, v = +m.markIV * 100;
+        return m.symbol.endsWith('-C') ? (d > 0.03 && d <= 0.5 ? [100 - d * 100, v] : null) : (d < -0.03 && d >= -0.5 ? [-d * 100, v] : null); }).filter(Boolean).sort((p, q) => p[0] - q[0]);
+      if (pt.length < 5 || pt[0][0] > 30 || pt.at(-1)[0] < 70) continue;   // an expiry with too few quotes would draw a made-up shape
+      z.push(xs.map(x => { const i = pt.findIndex(q => q[0] >= x); if (i <= 0) return (i === 0 ? pt[0] : pt.at(-1))[1]; const p = pt[i - 1], q = pt[i]; return p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0] || 1); }));
+      yl.push(e.slice(4, 6) + '.' + e.slice(2, 4)); }
+    const fl = z.flat(), lo = fl.length ? Math.floor(Math.min(...fl) / 5) * 5 : 0, hi = fl.length ? Math.max(lo + 5, Math.ceil(Math.max(...fl) / 5) * 5) : 5;
+    if (window.amsSurface) window.amsSurface.set({ xs, z, yl, lo, hi, xl: xs.map(x => ({ 10: '10Δ пут', 25: '25Δ пут', 50: 'ATM', 75: '25Δ кол', 90: '10Δ кол' })[x] || ''), xn: xs.map(x => x === 50 ? 'ATM' : x < 50 ? x + 'Δ пут' : (100 - x) + 'Δ кол') });
+    const ss = $('surfsub'); if (ss) ss.textContent = z.length ? `${z.length} падежа · Binance опции · на минута` : 'няма данни'; }
   const all = ois.flat().map(o => { const [, e, k, t] = o.symbol.split('-'); return { e, k: +k, t, oi: +o.sumOpenInterest, m: mk.get(o.symbol) }; }).filter(o => o.oi > 0);
   const calls = all.filter(o => o.t === 'C'), puts = all.filter(o => o.t === 'P');
   const pcr = puts.reduce((s, o) => s + o.oi, 0) / (calls.reduce((s, o) => s + o.oi, 0) || 1);
