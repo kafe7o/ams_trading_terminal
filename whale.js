@@ -52,7 +52,7 @@ if (root && cv) {
       for (const x of d.whale) { const k = x.t + '|' + x.p + '|' + x.q; if (fresh && !W.has(k) && x.t > d.now - 60e3) dispatchEvent(new CustomEvent('ams-whale', { detail: x })); W.set(k, x); } last = d.now;   // new orders also go to the alerts (alerts.js)
       full = d.nc > C.size || d.nw > W.size; since = full ? 0 : d.now - 90e3;   // the server got older data after this page opened: take everything again
       const cut = d.now - 6.5 * 3600e3; for (const [k, c] of C) if (c[0] < cut) C.delete(k); for (const [k, x] of W) if (x.t < cut) W.delete(k);
-      $('whsince').textContent = d.filled <= d.now - 5.9 * 3600e3 ? 'записва се денонощно · последните 6 часа' : `записва се денонощно · след рестарт дочитам миналото, готово от ${hm(d.filled)}`;
+      $('whsince').textContent = d.since <= d.now - 5.9 * 3600e3 ? 'записва се денонощно · последните 6 часа' : `записва се денонощно · сървърът е рестартиран в ${hm(d.since)}, отпреди това няма запис`;
     } catch (e) { err = 'Няма връзка със сървъра, който записва сделките.'; }
     if (window.amsShown ? window.amsShown('whale') : root.classList.contains('on')) draw();
   }

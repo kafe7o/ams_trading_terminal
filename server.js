@@ -7,11 +7,14 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const auth = require('./auth.js');   // login for the cloud site; on your PC there is no login
 const live = require('./live.js'), rec = live.createRecorder({ file: path.join(__dirname, 'live_cache.json') });
 const cache = new Map();   // short cache so many panels do not hammer Binance
+const paused = new Map();   // host -> until when Binance told this address to stop asking (418/429)
 async function proxy(host, rest, res) {
   const url = `https://${HOSTS[host]}${rest}`, hit = cache.get(url);
+  if (Date.now() < (paused.get(host) || 0)) { res.writeHead(503, { 'content-type': 'application/json' }); return res.end('{"error":"paused"}'); }
   if (hit && Date.now() - hit.t < 4000) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(hit.body); }
   try {
     const r = await fetch(url), body = await r.text();
+    if (r.status === 418 || r.status === 429) paused.set(host, Date.now() + Math.max((+r.headers.get('retry-after') || 0) * 1000 + 5000, 5 * 60e3));
     if (r.ok) cache.set(url, { t: Date.now(), body });
     res.writeHead(r.status, { 'content-type': 'application/json' }); res.end(body);
   } catch (e) { res.writeHead(502, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message || e) })); }

@@ -4,7 +4,7 @@
 const root = document.querySelector('.layer[data-l="vol"]');
 if (root) {
   const $ = id => document.getElementById(id), num = (v, d = 1) => v.toLocaleString('bg-BG', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const get = (h, p) => fetch(`/p/${h}${p}`).then(r => { if (!r.ok) throw new Error(h + ' ' + r.status); return r.json(); });
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname), get = (h, p) => fetch(h === 'fapi' && !local ? 'https://fapi.binance.com' + p : `/p/${h}${p}`).then(r => { if (!r.ok) throw new Error(h + ' ' + r.status); return r.json(); });
   const MON = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'], day = t => { const d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; };
   let DV = [], RV = [], range = 365, PC = null;
   // a line chart drawn to the width it has, with a crosshair that reads the values under the pointer
