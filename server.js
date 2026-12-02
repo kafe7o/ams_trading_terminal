@@ -32,14 +32,32 @@ const ORIGINS = /^https:\/\/kafe7o\.github\.io$|^http:\/\/(localhost|127\.0\.0\.
 // news: the week's economic calendar (ForexFactory) and crypto headlines (CoinDesk), kept a while so we do not hammer them
 const ncache = { cal: null, calT: 0, rss: null, rssT: 0 };
 const unx = t => t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+// actual values after release: Myfxbook's calendar feed (only the current day), kept for 9 days in memory
+const mfx = new Map(); let mfxT = 0;
+const dec = t => t.replace(/&#60;/g, '<').replace(/&#62;/g, '>').replace(/&#39;/g, "'").replace(/&#34;/g, '"').replace(/&amp;/g, '&');
+async function pullActuals(ua) {
+  if (Date.now() - mfxT < 5 * 60e3) return; mfxT = Date.now();
+  try {
+    const r = await fetch('https://www.myfxbook.com/rss/forex-economic-calendar-events', ua); if (!r.ok) { ncache.actErr = 'Myfxbook ' + r.status; return; }
+    for (const [, it] of (await r.text()).matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+      const title = ((it.match(/<title>([^<]*)/) || [])[1] || '').trim(); if (!/^United States /.test(title)) continue;
+      const t = Date.parse((it.match(/<pubDate>([^<]*)/) || [])[1] || ''), td = [...dec((it.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '').matchAll(/<td>([\s\S]*?)<\/td>/g)].map(m => m[1].replace(/<[^>]*>/g, '').trim());
+      if (!isFinite(t) || td.length < 5) continue;
+      mfx.set(t + '|' + title, { t, title: title.replace(/^United States /, ''), previous: td[2], consensus: td[3], actual: td[4] });
+    }
+    for (const [k, v] of mfx) if (v.t < Date.now() - 9 * 864e5) mfx.delete(k);
+    ncache.actErr = '';
+  } catch (e) { ncache.actErr = String(e.message || e); }
+}
 async function news(res) {
   const ua = { headers: { 'user-agent': 'AMS-terminal/1.0' } }, now = Date.now();
   if (now - ncache.calT > (ncache.cal ? 30 : 5) * 60e3) { ncache.calT = now;   // failed last time: try again sooner
     try { const r = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', ua); ncache.calErr = r.ok ? '' : 'ForexFactory ' + r.status; if (r.ok) ncache.cal = (await r.json()).filter(e => e.country === 'USD' && (e.impact === 'High' || e.impact === 'Medium')).map(e => ({ t: Date.parse(e.date), title: e.title, impact: e.impact, forecast: e.forecast || '', previous: e.previous || '' })); } catch (e) { ncache.calErr = String(e.message || e); } }
+  await pullActuals(ua);
   if (now - ncache.rssT > 10 * 60e3) { ncache.rssT = now;
     try { const r = await fetch('https://www.coindesk.com/arc/outboundfeeds/rss/', ua); if (r.ok) { const x = await r.text();
       ncache.rss = [...x.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 15).map(([, it]) => ({ title: unx((it.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''), link: unx((it.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || ''), t: Date.parse(unx((it.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '')) })).filter(n => n.title); } } catch (e) {} }
-  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cal: ncache.cal || [], news: ncache.rss || [], calErr: ncache.calErr || '' }));
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cal: ncache.cal || [], news: ncache.rss || [], calErr: ncache.calErr || '', act: [...mfx.values()].filter(v => v.actual), actErr: ncache.actErr || '' }));
 }
 const server = http.createServer((req, res) => {
   const o = req.headers.origin; if (o && ORIGINS.test(o)) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); }
