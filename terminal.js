@@ -58,7 +58,7 @@ const markers = LW.createSeriesMarkers(candles, []);
 const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true, ivw: true, ams: false }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
 const cv = document.createElement('canvas'); cv.className = 'ov'; $('chart').appendChild(cv);
 window.amsSetLines = () => setLines();
-window.ams = { get mark() { return mark; }, get tf() { return CTF; }, chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
+window.ams = { get mark() { return mark; }, get tf() { return CTF; }, setTF: tf => TFMS[tf] ? setCTF(tf) : null, tfs: () => Object.keys(TFMS), chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
 const showLayer = k => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
   for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); try { localStorage.setItem('ams_layer', k); } catch {} requestAnimationFrame(() => window.amsRedraw && window.amsRedraw());
   const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'ivw', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
@@ -395,11 +395,11 @@ const FS = { ict: [], of: [], opt: [], macro: [], quant: [] };   // for/against 
 const setLayer = (k, list) => { FS[k] = list; factors = Object.values(FS).flat(); renderFactors(); };
 
 // ---------- chart timeframe: 1h / 4h / 1D. The bot, its trades and SNS stay on 4h; on 1h and 1D the chart shows your indicators on those candles ----------
-const TFMS = { '1h': 3600e3, '4h': 4 * 3600e3, '1d': 864e5 };
+const TFMS = { '1m': 60e3, '3m': 180e3, '5m': 300e3, '15m': 900e3, '30m': 1800e3, '1h': 3600e3, '2h': 7200e3, '4h': 4 * 3600e3, '6h': 6 * 3600e3, '8h': 8 * 3600e3, '12h': 12 * 3600e3, '1d': 864e5, '3d': 3 * 864e5, '1w': 7 * 864e5, '1M': 30 * 864e5 };   // every Binance interval; the month's length is only used for timing the refresh
 let CTF = (() => { try { const v = localStorage.getItem('ams_ctf'); return TFMS[v] ? v : '4h'; } catch { return '4h'; } })(), ALT = null;
 async function loadAlt() {
   const tf = CTF, B = await klinesN('BTCUSDT', tf, tf === '1h' ? 1500 : 1000), now = Date.now();
-  if (tf === CTF) ALT = { tf, bars: indicators(B.filter(b => b.t + TFMS[tf] <= now)) };   // closed candles only, like the 4h chart
+  if (tf === CTF) ALT = { tf, bars: indicators(B.filter(b => (b.closeT || b.t + TFMS[tf]) < now)) };   // closed candles only, like the 4h chart
 }
 function drawCurrent() {
   if (!bot || !bot.res) return;

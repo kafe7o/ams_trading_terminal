@@ -8,7 +8,7 @@ const ALIAS = { live: 'book книга стени heatmap', bot: 'бот пра�
 function build() {
   const out = [], tx = el => (el.querySelector('span,b') || el).textContent.trim();
   for (const t of document.querySelectorAll('.wt')) out.push({ g: 'Таб', n: tx(t), k: ALIAS[t.dataset.w] || '', run: () => t.click() });
-  for (const b of document.querySelectorAll('.tf[data-ctf]')) out.push({ g: 'Графика', n: 'Таймфрейм ' + b.textContent.trim(), k: 'tf ' + b.dataset.ctf, run: () => { document.querySelector('.wt[data-w=chart]').click(); b.click(); } });
+  if (window.amsTF) for (const t of window.amsTF.all) out.push({ g: 'Графика', n: 'Таймфрейм ' + window.amsTF.short(t) + ' (' + window.amsTF.name(t) + ')', k: 'tf ' + t, run: () => { document.querySelector('.wt[data-w=chart]').click(); window.amsTF.go(t); } });
   for (const b of document.querySelectorAll('#toolsmenu .tg')) out.push({ g: 'Инструмент', n: (b.classList.contains('on') ? 'Изключи: ' : 'Включи: ') + tx(b), k: 'слой layer', run: () => { document.querySelector('.wt[data-w=chart]').click(); b.click(); } });
   const menu = a => () => { const b = document.querySelector('#bmenu [data-a="' + a + '"]'); if (b) b.click(); };
   if (window.amsInd) out.push({ g: 'Графика', n: 'Индикатори', k: 'indicator rsi macd ema sma bollinger', run: () => { document.querySelector('.wt[data-w=chart]').click(); window.amsInd.open(); } });
