@@ -83,6 +83,7 @@ function send(res, code, body, headers) { res.writeHead(code, Object.assign({ 'c
 function readBody(req, max) { return new Promise((ok, bad) => { let b = ''; req.on('data', c => { b += c; if (b.length > max) { req.destroy(); bad(new Error('too big')); } }); req.on('end', () => ok(b)); req.on('error', bad); }); }
 
 async function loginRoute(req, res) {
+  if (!enabled) return send(res, 503, PAGE('Входът още не е настроен. Акаунтите се задават в настройките на сървъра (Render → Environment: AMS_USER1 и AMS_USER2).'));   // locked for everyone until the owner sets the accounts
   const ip = ipOf(req);
   if (req.method !== 'POST') { if (who(req)) return send(res, 302, '', { location: '/' }); return send(res, 200, PAGE(locked(ip) ? `Твърде много грешни опити. Пробвай пак след ${locked(ip)} мин.` : '')); }
   const wait = locked(ip); if (wait) return send(res, 429, PAGE(`Твърде много грешни опити. Пробвай пак след ${wait} мин.`));

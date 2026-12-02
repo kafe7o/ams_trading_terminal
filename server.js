@@ -60,7 +60,7 @@ async function news(res) {
       ncache.rss = [...x.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 15).map(([, it]) => ({ title: unx((it.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''), link: unx((it.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || ''), t: Date.parse(unx((it.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '')) })).filter(n => n.title); } } catch (e) {} }
   res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cal: ncache.cal || [], news: ncache.rss || [], calErr: ncache.calErr || '', act: [...mfx.values()].filter(v => v.actual), actErr: ncache.actErr || '' }));
 }
-const AUTH = CLOUD && auth.enabled;   // accounts set in Render: nothing is served without signing in
+const AUTH = CLOUD;   // the website never opens without signing in; with no accounts set in Render yet, nobody gets past the sign-in page
 async function indexFor(user, res) {   // the page with the account's own data (positions, drawings, settings) put in before the scripts start
   let st = { rev: 0, k: {} }; try { st = await auth.loadState(user); } catch (e) { /* storage down: the browser's copy is used */ }
   const me = JSON.stringify({ user, name: auth.nameOf(user), persist: auth.persist, state: st }).replace(/</g, '\\u003c');
