@@ -47,22 +47,22 @@ function hud(i) {
   for (let j = 1; j <= i; j++) { a = X[j].c * k + a * (1 - k); b2 = X[j].c * k2 + b2 * (1 - k2); }
   $('hud').innerHTML = `<span class="t">BTCUSDT.P · ${CTF === '1d' ? '1D' : CTF}</span> <span class="m">${bg(x.t)}${live ? ' · на живо' : ''}</span><br>`
     + `O <b>${fmt(x.o)}</b> H <b>${fmt(x.h)}</b> L <b>${fmt(x.l)}</b> C <b class="${ch >= 0 ? 'L' : 'S'}">${fmt(x.c)}</b> <span class="${ch >= 0 ? 'L' : 'S'}">${pct(ch)}</span><br>`
-    + `<span class="e1">EMA 24 ${fmt(a)}</span> · <span class="e2">EMA 39 ${fmt(b2)}</span><br><span class="m">↓↑ стрелки = твоят код · ┄ сделки на бота (посочи ги)</span>`;
-  const h2 = $('hud2'); h2.style.top = (chart.panes()[0].getHeight() + 8) + 'px';
+    + (OV.ams ? `<span class="e1">EMA 24 ${fmt(a)}</span> · <span class="e2">EMA 39 ${fmt(b2)}</span><br><span class="m">↓↑ стрелки = твоят код · ┄ сделки на бота (посочи ги)</span>` : '<span class="m">┄ сделки на бота (посочи ги) · стратегията се пуска от Инструменти</span>');
+  const h2 = $('hud2'); if (!OV.ams) return; h2.style.top = (chart.panes()[0].getHeight() + 8) + 'px';
   h2.innerHTML = `<span class="t">WINDOW</span> <span class="k">%K ${x.k == null ? '–' : fmt(x.k, 1)}</span> · <span class="d">%D ${x.d == null ? '–' : fmt(x.d, 1)}</span> <span class="m">· зони 77 / 25</span>`;
 }
 chart.subscribeCrosshairMove(p => { const i = p && p.logical != null ? Math.round(p.logical) : null; if (i !== hudI) hud(i); });
 const markers = LW.createSeriesMarkers(candles, []);
 
 // ---------- overlays: volume profile, liquidation heat, liquidity (stop pools), walls, bot stop ----------
-const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true, ivw: true }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
+const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true, ivw: true, ams: false }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
 const cv = document.createElement('canvas'); cv.className = 'ov'; $('chart').appendChild(cv);
 window.amsSetLines = () => setLines();
 window.ams = { get mark() { return mark; }, get tf() { return CTF; }, chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
 const showLayer = k => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
   for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); try { localStorage.setItem('ams_layer', k); } catch {}
   const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'ivw', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
-  for (const key of Object.keys(OV)) OV[key] = P.includes(key);   // the chart shows what the open level talks about
+  for (const key of Object.keys(OV)) if (key !== 'ams') OV[key] = P.includes(key);   // the chart shows what the open level talks about (the strategy add-on is yours to switch)
   document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]); });
   if (typeof setLines === 'function' && ovX) { setLines(); drawOv(); } window.dispatchEvent(new CustomEvent('amslayer', { detail: k })); };
 document.querySelectorAll('.ly').forEach(b => b.addEventListener('click', () => showLayer(b.dataset.l)));
@@ -75,7 +75,21 @@ const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLog
 chart.timeScale().subscribeVisibleLogicalRangeChange(drawOv); chart.subscribeCrosshairMove(drawOv); new ResizeObserver(() => { fitRecent(); drawOv(); if (ovX) hud(hudI); }).observe($("chart"));
 document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]);
   b.addEventListener('click', () => { OV[b.dataset.k] = !OV[b.dataset.k]; b.classList.toggle('on', OV[b.dataset.k]); b.setAttribute('aria-pressed', OV[b.dataset.k]);
-    try { localStorage.setItem('ams_ov', JSON.stringify(OV)); } catch {} setLines(); drawOv(); }); });
+    try { localStorage.setItem('ams_ov', JSON.stringify(OV)); } catch {} if (b.dataset.k === 'ams') applyStrat(); setLines(); drawOv(); }); });
+// "AMS стратегия" add-on (Инструменти): the arrows and EMA lines on top, the WINDOW pane below and the weekly SNS arrows, all at once.
+// Off = a clean chart; the bot keeps working either way.
+let lastMk = [];
+function applyStrat() {
+  const on = !!OV.ams, inMain = kS.getPane().paneIndex() === 0;
+  for (const s of [e24, e39, kS, dS]) s.applyOptions({ visible: on });
+  if (on && inMain) { kS.moveToPane(1); dS.moveToPane(1); chart.panes()[1].setHeight(120); lockOsc(); }
+  if (!on && !inMain) { kS.moveToPane(0); dS.moveToPane(0); }   // an empty pane goes away by itself
+  markers.setMarkers(on ? lastMk : []);
+  $('hud2').style.display = on ? '' : 'none';
+  if (ovX) { hud(hudI); drawOv(); }
+  setTimeout(() => window.amsDrawFit && window.amsDrawFit(), 60);   // the drawing bar must end above the WINDOW pane
+}
+applyStrat();
 
 function swings(X, n = 3, keep = 3) {   // swing highs/lows that price has not run through yet = where the crowd's stops sit
   const hi = [], lo = [], N = X.length;
@@ -271,7 +285,7 @@ function paintOv() {
     }
     g.globalAlpha = 1;
   }
-  if (snsMarks.length) {   // weekly SNS arrows, drawn like hand-drawn TradingView arrows: up at 45°, down at -45°, above the candles with their label
+  if (OV.ams && snsMarks.length) {   // weekly SNS arrows, drawn like hand-drawn TradingView arrows: up at 45°, down at -45°, above the candles with their label
     const idx = new Map(X.map((x, i) => [x.t, i])), L = 44;
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.font = '600 11px JetBrains Mono, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'bottom';
     for (const m of snsMarks) {
@@ -336,7 +350,7 @@ function drawChart(X, res, allow) {
       const up = a.dir === 'up', both = a.size === 2;   // up arrow: market up this week; green = long+short, red = long only. Down arrow: red = long+short, green = short only
       snsMarks.push({ t: x.t, up, color: up === both ? '#0ecb81' : '#f6465d', text: both ? 'SNS LONG+SHORT' : up ? 'SNS LONG' : 'SNS SHORT' }); } }
   botTr = res.trades.concat(res.pos ? [res.pos] : []);   // drawn quietly on the overlay; the numbers show when you point at the trade
-  mk.sort((a, b) => a.time - b.time); markers.setMarkers(mk);
+  mk.sort((a, b) => a.time - b.time); lastMk = mk; markers.setMarkers(OV.ams ? mk : []);
   if (stopLine) { candles.removePriceLine(stopLine); stopLine = null; }
   if (res.pos) stopLine = candles.createPriceLine({ price: res.pos.sl, color: '#f6465d', lineStyle: 0, lineWidth: 1, axisLabelVisible: true, title: 'стоп' });
   ovX = X; if (forming) candles.update({ time: forming.t / 1000, open: forming.o, high: forming.h, low: forming.l, close: forming.c });

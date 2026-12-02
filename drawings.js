@@ -386,5 +386,5 @@ setTool(pointer === 'arrow' ? 'arrow' : 'cross');
 const fit = () => { if (matchMedia('(max-width:700px)').matches) { bar.style.removeProperty('--bh'); return; }
   const n = bar.querySelectorAll(':scope > .dgb:not(.drawtoggle), :scope > .dg').length, pane = (() => { try { return A().chart.panes()[0].getHeight(); } catch { return host.clientHeight; } })(), free = Math.min(host.clientHeight, pane) - bar.offsetTop - 10 - 8 - 2 * 9;   // stay above the WINDOW pane
   bar.style.setProperty('--bh', Math.max(20, Math.min(32, Math.floor(free / n) - 1)) + 'px'); };
-new ResizeObserver(fit).observe(host); fit();
+new ResizeObserver(fit).observe(host); fit(); window.amsDrawFit = fit;
 }
