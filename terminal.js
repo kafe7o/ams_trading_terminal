@@ -66,6 +66,7 @@ const showLayer = k => { for (const b of document.querySelectorAll('.ly')) { b.c
   document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]); });
   if (typeof setLines === 'function' && ovX) { setLines(); drawOv(); } window.dispatchEvent(new CustomEvent('amslayer', { detail: k })); };
 document.querySelectorAll('.ly').forEach(b => b.addEventListener('click', () => showLayer(b.dataset.l)));
+window.amsShowLayer = k => showLayer(k);   // the tabs on top (index.html)
 queueMicrotask(() => showLayer((() => { try { return localStorage.getItem('ams_layer') || 'bot'; } catch { return 'bot'; } })()));   // after the whole script is set up window.amsDebug = { swings: (...a) => swings(ovX, ...a), stopAdvice: (...a) => stopAdvice(...a) };
 let ovX = null, botTr = [], ovLines = [], walls = null, botStop = null, raf = 0;
 const drawOv = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paintOv); };
@@ -673,6 +674,7 @@ async function loadOptions(S, rv) {
     const ss = $('surfsub'); if (ss) ss.textContent = z.length ? `${z.length} падежа · Binance опции · на минута` : 'няма данни'; }
   const all = ois.flat().map(o => { const [, e, k, t] = o.symbol.split('-'); return { e, k: +k, t, oi: +o.sumOpenInterest, m: mk.get(o.symbol) }; }).filter(o => o.oi > 0);
   const calls = all.filter(o => o.t === 'C'), puts = all.filter(o => o.t === 'P');
+  dispatchEvent(new CustomEvent('ams-opt', { detail: near.map(e => ({ e, c: calls.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0), p: puts.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0) })).filter(r => r.c + r.p > 0) }));   // put/call by expiry for the Volatility tab (vol.js)
   const pcr = puts.reduce((s, o) => s + o.oi, 0) / (calls.reduce((s, o) => s + o.oi, 0) || 1);
   const e1 = near.find(e => toT(e) - now < 8 * 864e5) || near[0], x1 = all.filter(o => o.e === e1);
   const strikes = [...new Set(x1.map(o => o.k))].sort((a, b) => a - b);
@@ -811,15 +813,18 @@ function drawLadder(S, cM, pM, pain) {
 }
 
 // ---------- loops ----------
+let liveAt = 0;   // when the price last arrived; the clock in the header ticks every second but says "live" only while data keeps coming
+const clock = () => { if (liveAt && Date.now() - liveAt < 20000) $('upd').textContent = 'на живо · ' + new Date().toLocaleTimeString('bg-BG'); else if (liveAt) { $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; } };
+setInterval(clock, 1000);
 async function tickPrice() {
   try {
     const p = await api('fapi', '/fapi/v1/premiumIndex?symbol=BTCUSDT'); prevMark = mark; mark = +p.markPrice;
     const el = $('px'); if (!forming) el.textContent = fmt(mark, 1);
     if (!forming && prevMark != null && mark !== prevMark) { el.classList.remove('up', 'dn'); el.classList.add(mark > prevMark ? 'up' : 'dn'); setTimeout(() => el.classList.remove('up', 'dn'), 900); }
     const left = +p.nextFundingTime - Date.now(); $('fundt').textContent = left > 0 ? `funding · след ${Math.floor(left / 3600e3)}ч ${Math.floor(left % 3600e3 / 60e3)}м` : 'funding';
-    $('upd').textContent = 'на живо · ' + new Date().toLocaleTimeString('bg-BG'); $('dot').className = 'dot';
+    liveAt = Date.now(); clock(); $('dot').className = 'dot';
     if (bot && bot.res.pos) renderPos();
-  } catch (e) { $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; }
+  } catch (e) { liveAt = 0; $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; }
 }
 // ---------- macro: FRED (Fed balance sheet, TGA, reverse repo, dollar, yields, Fed funds) and CFTC COT for CME bitcoin ----------
 async function fredS(id) {

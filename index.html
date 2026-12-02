@@ -233,6 +233,15 @@ body.panels .chartwrap,body.panels .sidetab,body.panels .layers{display:none}
 .surfwrap{position:relative}#surf{display:block;width:100%;height:clamp(320px,46vh,520px);cursor:grab;touch-action:none;border-radius:8px;background:radial-gradient(120% 90% at 50% 40%,#101216,#0a0b0d)}#surf.grab{cursor:grabbing}
 .surftip{position:absolute;pointer-events:none;padding:5px 9px;border:1px solid var(--line2);border-radius:7px;background:rgba(12,13,15,.94);font:11.5px var(--mono);color:var(--body);white-space:nowrap}.surftip b{color:var(--ink);font-size:13px;margin-right:4px}.surftip[hidden]{display:none}
 .surfbtn{position:absolute;right:8px;top:8px;display:flex;gap:4px}.surfbtn button{width:30px;height:30px;border:1px solid var(--line2);border-radius:7px;background:rgba(12,13,15,.8);color:var(--body);font:600 14px var(--mono);cursor:pointer}.surfbtn button:hover{border-color:var(--acc);color:var(--ink)}
+.vtop{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}.vnow{font:700 30px/1 var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}.vchg{font:12px var(--mono);color:var(--mute)}.vchg.L{color:var(--up)}.vchg.S{color:var(--dn)}.vr{margin-left:auto}
+.vwrap{position:relative}.vwrap svg{display:block;width:100%;touch-action:pan-y}.vx{font:10px var(--mono);fill:var(--mute)}
+.vtip{position:absolute;top:4px;pointer-events:none;display:grid;gap:2px;padding:6px 9px;border:1px solid var(--line2);border-radius:7px;background:rgba(12,13,15,.94);font:11.5px var(--mono);color:var(--body);white-space:nowrap}.vtip[hidden]{display:none}.vtip span{color:var(--mute)}.vtip b{color:var(--ink)}.vtip i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px}
+.vsay{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--body)}.vsay b{color:var(--ink);font-family:var(--mono)}
+.vbig{display:flex;align-items:baseline;gap:10px}.vbig b{font:700 44px/1 var(--mono);color:var(--ink)}.vbig span{font-size:12px;color:var(--mute)}
+.vbar{position:relative;height:8px;margin:16px 0 8px;border-radius:4px;background:linear-gradient(90deg,#0ecb81,#ffd23f 55%,#f6465d)}.vbar i{position:absolute;top:-5px;width:4px;height:18px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px #0a0a0a}
+#ivrank .kv b.L{color:var(--up)}#ivrank .kv b.S{color:var(--dn)}
+.vends{display:flex;justify-content:space-between;gap:10px;font:11px var(--mono);color:var(--mute)}.vends b{color:var(--body)}
+.pcr{display:grid;grid-template-columns:44px minmax(0,1fr) 40px;gap:10px;align-items:center;margin-top:9px;font:12px var(--mono);color:var(--mute)}.pcr b{text-align:right;color:var(--ink);font-weight:600}.pcb{height:12px;border-radius:3px;background:var(--up);overflow:hidden}.pcb i{display:block;height:100%;background:var(--dn)}
 /* табове като в браузър, под шапката: Графика + шестте изгледа на цял екран */
 .wtabs{flex:none;display:flex;align-items:flex-end;gap:3px;padding:7px 16px 0;background:#060607;border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}.wtabs::-webkit-scrollbar{display:none}
 .wt{position:relative;flex:none;display:inline-flex;align-items:center;gap:9px;height:36px;padding:0 18px;margin-bottom:-1px;border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;background:transparent;color:var(--mute);font:600 13px var(--sans);white-space:nowrap;cursor:pointer;transition:color .15s,background .15s}
@@ -260,6 +269,7 @@ body.panels #sec-verdict .dial{width:160px;height:160px}body.panels #sec-verdict
 body.panels #sec-verdict .state{font-size:20px}body.panels #sec-verdict .why{font-size:12.5px;line-height:1.5;text-align:left}
 body.panels .layer.on{grid-column:2;grid-row:1;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:max-content;gap:14px;align-content:start;padding:4px 22px 30px 20px}
 body.panels .lhead{grid-column:1/-1;padding:16px 2px 4px}
+body.panels .layer>.err{grid-column:1/-1;margin:0}
 body.panels .layer section{grid-column:span 6;margin:0;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#121316,#0d0e10);animation:none;overflow:hidden}
 body.panels .layer section h2{margin:-16px -18px 14px;padding:11px 18px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
 body.panels .layer section.c4{grid-column:span 4}body.panels .layer section.c5{grid-column:span 5}body.panels .layer section.c7{grid-column:span 7}body.panels .layer section.c8{grid-column:span 8}body.panels .layer section.c12{grid-column:1/-1}
@@ -269,7 +279,7 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
 @media(min-width:901px) and (max-width:1560px){body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:span 6}body.panels .layer section.c4:last-child:nth-child(even){grid-column:1/-1}}
 @media(min-width:901px) and (max-width:1220px){body.panels aside,body.panels main.closed aside{grid-template-columns:264px minmax(0,1fr)}body.panels #sec-verdict{margin:14px 0 14px 14px}body.panels .layer.on{padding:4px 14px 24px}body.panels .layer section,body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:1/-1}}
 </style></head><body>
-<script>if(/[?&]panels\b/.test(location.search)||/^#(bot|ict|of|opt|macro|quant|terminal)$/.test(location.hash))document.body.classList.add('panels')</script>
+<script>if(/[?&]panels\b/.test(location.search)||/^#(bot|ict|of|opt|vol|macro|quant|terminal)$/.test(location.hash))document.body.classList.add('panels')</script>
 <header>
   <div class="bwrap"><button type="button" class="brand" id="brandbtn" aria-haspopup="menu" aria-expanded="false" aria-controls="bmenu" title="Акаунт, настройки, изход"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>
     <span class="bt">AMS терминал<small>BTCUSDT.P · 4h · Binance</small></span><svg class="bchev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -286,7 +296,7 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
   <div class="stat"><b id="volh">…</b><span>волатилност (90 дни)</span></div>
   <div class="live"><span class="dot" id="dot"></span><span id="upd">свързване…</span></div>
 </header>
-<nav class="wtabs" id="wtabs" role="tablist" aria-label="Изгледи"><button type="button" class="wt on" role="tab" data-w="chart" aria-selected="true" title="Графиката със сбития панел"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 11V7M8 11V3.5M11.5 11V8.5"/></svg><span>Графика</span></button><button type="button" class="wt" role="tab" data-w="bot" aria-selected="false"><span>Бот</span><i></i></button><button type="button" class="wt" role="tab" data-w="ict" aria-selected="false"><span>ICT</span><i></i></button><button type="button" class="wt" role="tab" data-w="of" aria-selected="false"><span>Orderflow</span><i></i></button><button type="button" class="wt" role="tab" data-w="opt" aria-selected="false"><span>Опции</span><i></i></button><button type="button" class="wt" role="tab" data-w="macro" aria-selected="false"><span>Макро</span><i></i></button><button type="button" class="wt" role="tab" data-w="quant" aria-selected="false"><span>Quant</span><i></i></button></nav>
+<nav class="wtabs" id="wtabs" role="tablist" aria-label="Изгледи"><button type="button" class="wt on" role="tab" data-w="chart" aria-selected="true" title="Графиката със сбития панел"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 11V7M8 11V3.5M11.5 11V8.5"/></svg><span>Графика</span></button><button type="button" class="wt" role="tab" data-w="bot" aria-selected="false"><span>Бот</span><i></i></button><button type="button" class="wt" role="tab" data-w="ict" aria-selected="false"><span>ICT</span><i></i></button><button type="button" class="wt" role="tab" data-w="of" aria-selected="false"><span>Orderflow</span><i></i></button><button type="button" class="wt" role="tab" data-w="opt" aria-selected="false"><span>Опции</span><i></i></button><button type="button" class="wt" role="tab" data-w="vol" aria-selected="false"><span>Волатилност</span></button><button type="button" class="wt" role="tab" data-w="macro" aria-selected="false"><span>Макро</span><i></i></button><button type="button" class="wt" role="tab" data-w="quant" aria-selected="false"><span>Quant</span><i></i></button></nav>
 <main>
   <div class="chartwrap">
     <div class="chartbar">
@@ -356,6 +366,20 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
     <section id="sec-mc" class="c4"><h2>Монте Карло за акаунта<span class="sub">10 000 опита</span></h2><div id="mc"></div></section>
     <section id="sec-idea" class="c4"><h2>Провери идея<span class="sub">щеше ли да печели от 2019 насам</span></h2><div id="idea"></div></section>
     </div>
+      <div class="layer" data-l="vol" role="tabpanel">
+    <div class="lhead"><b>Волатилност</b><span>колко движение залагат опциите и колко е имало наистина</span><em>индексът на 5 минути, опциите на минута</em></div>
+    <p class="err c12" id="volerr" hidden></p>
+    <section class="c7"><h2>Индекс на волатилността<span class="sub">DVOL на Deribit, за 30 дни напред</span></h2>
+      <div class="vtop"><b class="vnow" id="dvnow">…</b><span class="vchg" id="dvchg"></span><span class="tfs vr" role="group" aria-label="Период"><button type="button" class="tf" data-vr="30">1М</button><button type="button" class="tf" data-vr="90">3М</button><button type="button" class="tf on" data-vr="365">1Г</button></span></div>
+      <div class="vwrap"><svg id="dvsvg" role="img" aria-label="DVOL във времето"></svg><div class="vtip" hidden></div></div>
+      <p class="vsay" id="dvmove"></p></section>
+    <section class="c5"><h2>IV ранг<span class="sub">спрямо последните 52 седмици</span></h2><div id="ivrank"><span class="skel">Зареждане…</span></div></section>
+    <section class="c7"><h2>Очаквана срещу реална<span class="sub">последните 6 месеца</span></h2>
+      <div class="vtop"><b class="vnow" id="ivrvnow">…</b><span class="vchg" id="ivrvsub"></span></div>
+      <div class="vwrap"><svg id="ivrvsvg" role="img" aria-label="Очаквана и реална волатилност"></svg><div class="vtip" hidden></div></div>
+      <p class="vsay" id="ivrvsay"></p></section>
+    <section class="c5"><h2>Пут/кол по падежи<span class="sub">отворени опции на Binance</span></h2><div id="pcx"><span class="skel">Зареждане…</span></div></section>
+    </div>
   </aside>
 </main>
 <script src="cloud.js"></script>
@@ -378,9 +402,12 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
   const L = ['bot', 'ict', 'of', 'opt', 'macro', 'quant'], tabs = [...document.querySelectorAll('.wt')], base = () => location.pathname;
   const saved = () => { try { const v = localStorage.getItem('ams_layer'); return L.includes(v) ? v : 'bot'; } catch (e) { return 'bot'; } };
   if (/[?&]panels\b/.test(location.search) || location.hash === '#terminal') history.replaceState(null, '', base() + '#' + saved());   // старите адреси
-  const cur = () => { const h = location.hash.slice(1); return L.includes(h) ? h : null; };
+  const X = ['vol'], cur = () => { const h = location.hash.slice(1); return L.includes(h) || X.includes(h) ? h : null; };   // X: изгледи, които са само горе, без сбит вариант до графиката
   const set = () => { const k = cur(); document.body.classList.toggle('panels', !!k);
-    if (k) { const b = document.querySelector('.ly[data-l="' + k + '"]'); if (b && !b.classList.contains('on')) b.click(); const d = document.querySelector('.layer[data-l="' + k + '"]'); if (d) d.scrollTop = 0; }
+    const shown = (document.querySelector('.layer.on') || {}).dataset;
+    if (X.includes(k)) for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k);
+    else if (window.amsShowLayer && (k ? !shown || shown.l !== k : shown && X.includes(shown.l))) window.amsShowLayer(k || saved());   // след изглед само-горе панелът до графиката се връща на последния си таб
+    if (k) { const d = document.querySelector('.layer[data-l="' + k + '"]'); if (d) d.scrollTop = 0; }
     for (const t of tabs) { const on = t.dataset.w === (k || 'chart'); t.classList.toggle('on', on); t.setAttribute('aria-selected', on); if (on) setTimeout(() => t.scrollIntoView({ block: 'nearest', inline: 'center' }), 60); }
     document.title = (k ? tabs.find(t => t.dataset.w === k).querySelector('span').textContent + ' · ' : '') + 'AMS терминал · BTCUSDT.P';
     requestAnimationFrame(() => { dispatchEvent(new Event('resize')); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsRedraw) window.amsRedraw(); }); };   // графиките се мерят по ширината си
@@ -417,5 +444,6 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
     const d = dlg('sdlg', X); d.appendChild(sec); d.addEventListener('close', () => mark.replaceWith(sec)); };
   menu.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return; open(false); (b.dataset.a === 'acct' ? account : settings)(); });
 }</script>
+<script src="vol.js"></script>
 <script src="tools.js"></script>
 </body></html>

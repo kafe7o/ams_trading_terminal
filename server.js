@@ -2,7 +2,7 @@
 // Пуска се с START_TERMINAL.bat или: node server.js   -> отваря http://localhost:8787
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
-const PORT = 8787, HOSTS = { fapi: 'fapi.binance.com', eapi: 'eapi.binance.com' };
+const PORT = 8787, HOSTS = { fapi: 'fapi.binance.com', eapi: 'eapi.binance.com', drb: 'www.deribit.com' };   // drb: Deribit's public volatility index (DVOL)
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json' };
 const auth = require('./auth.js');   // login for the cloud site; on your PC there is no login
 const live = require('./live.js'), rec = live.createRecorder({ file: path.join(__dirname, 'live_cache.json') });
@@ -96,7 +96,7 @@ const server = http.createServer((req, res) => {
   }
   const mm = req.url.match(/^\/m\/(fred|cot)(?:\?id=([A-Z0-9]+))?$/);   // macro: FRED series (csv) and CFTC COT for CME bitcoin
   if (mm) return macro(mm[1], mm[2], res);
-  const m = req.url.match(/^\/p\/(fapi|eapi)(\/.*)$/);
+  const m = req.url.match(/^\/p\/(fapi|eapi)(\/.*)$/) || req.url.match(/^\/p\/(drb)(\/api\/v2\/public\/get_volatility_index_data\?.*)$/);
   if (m) return proxy(m[1], m[2], res);
   const f = path.join(__dirname, pathOnly === '/' ? 'index.html' : path.basename(pathOnly));
   if (!f.startsWith(__dirname) || !fs.existsSync(f) || /^(auth|server)\.js$|^\.|\.(bat|yaml|yml|md)$|^package\.json$/.test(path.basename(f))) { res.writeHead(404); return res.end('not found'); }
