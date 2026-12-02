@@ -83,7 +83,8 @@ async function indexFor(user, res) {   // the page with the account's own data (
 const server = http.createServer((req, res) => {
   const o = req.headers.origin, pathOnly = req.url.split('?')[0];
   if (req.url === '/ping') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return res.end('ok ' + (process.env.RENDER_GIT_COMMIT || '').slice(0, 7)); }   // which version is running, to check a deploy from outside
-  if (pathOnly === '/favicon.png' || pathOnly === '/logo.png') { res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=3600' }); return fs.createReadStream(path.join(__dirname, pathOnly.slice(1))).pipe(res); }   // the logo is not a secret: the sign-in page shows it in the browser tab too
+  if (pathOnly === '/favicon.png' || pathOnly === '/logo.png') { let img; try { img = fs.readFileSync(path.join(__dirname, pathOnly.slice(1))); } catch (e) { res.writeHead(404); return res.end(); }   /* a missing picture must never take the server down */
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=3600' }); return res.end(img); }   // the logo is not a secret: the sign-in page shows it in the browser tab too
   if (pathOnly === '/health') {   // how the recorder is doing, without signing in: nothing private, only counts and states
     const w = rec.whales(Date.now()); res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return res.end(JSON.stringify({ ver: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7), now: w.now, since: w.since, filled: w.filled, candles: w.nc, whales: w.nw, status: rec.status }));
@@ -123,7 +124,7 @@ const server = http.createServer((req, res) => {
   if (m) return proxy(m[1], m[2], res);
   const f = path.join(__dirname, pathOnly === '/' ? 'index.html' : path.basename(pathOnly));
   if (!f.startsWith(__dirname) || !fs.existsSync(f) || /^(auth|server)\.js$|^\.|\.(bat|yaml|yml|md)$|^package\.json$/.test(path.basename(f))) { res.writeHead(404); return res.end('not found'); }
-  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); fs.createReadStream(f).pipe(res);
+  res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); fs.createReadStream(f).on('error', () => { try { res.destroy(); } catch (e) {} }).pipe(res);
 });
 server.on('error', e => { if (e.code === 'EADDRINUSE') { console.log('Терминалът вече върви в друг прозорец. Този може да го затвориш.'); process.exit(0); } throw e; });
 if (require.main === module) {
