@@ -56,6 +56,11 @@ function createRecorder(opts = {}) {
   // big market orders ("whales"): one order that sweeps several prices arrives as several aggTrades with the same time; they are joined into one
   let whale = [], wcur = null; const WMIN = 250e3;   // kept from 250 000 $ up
   const wflush = () => { if (wcur && wcur.n >= WMIN) whale.push({ t: wcur.t, p: +(wcur.n / wcur.q).toFixed(1), q: +wcur.q.toFixed(3), u: Math.round(wcur.n), side: wcur.side }); wcur = null; };
+  function backfill(rows) {      // trades from before this start (read again from Binance after a restart), oldest first: only the whales are taken from them
+    let g = null; const out = [], done = () => { if (g && g.n >= WMIN) out.push({ t: g.t, p: +(g.n / g.q).toFixed(1), q: +g.q.toFixed(3), u: Math.round(g.n), side: g.side }); g = null; };
+    for (const x of rows) { const T = +x.T, sd = x.m ? 'sell' : 'buy'; if (g && (g.side !== sd || Math.abs(T - g.t) > 2)) done(); if (!g) g = { t: T, side: sd, q: 0, n: 0 }; g.q += +x.q; g.n += +x.p * +x.q; } done();
+    const have = new Set(whale.map(x => x.t + x.side)); for (const w of out) if (!have.has(w.t + w.side)) whale.push(w);
+  }
   function onTrade(x) {          // x: { p, q, m (buyer is maker -> taker sold), T }
     const p = +x.p, q = +x.q, t = minute(+x.T || now());
     { const T = +x.T || now(), sd = x.m ? 'sell' : 'buy'; if (wcur && (wcur.side !== sd || Math.abs(T - wcur.t) > 2)) wflush();
@@ -103,7 +108,7 @@ function createRecorder(opts = {}) {
   }
   function whales(since = 0) {   // the Whales tab: 1m candles and the big orders since `since`
     prune(); const s = minute(since) - 60e3;
-    return { now: now(), since: status.since, min: WMIN, candles: [...candles.values()].filter(c => c.t >= s).sort((x, y) => x.t - y.t).map(c => [c.t, c.o, c.h, c.l, c.c]), whale: whale.filter(x => x.t >= since - 5e3) };
+    return { now: now(), since: status.since, filled: status.filled || status.since, min: WMIN, candles: [...candles.values()].filter(c => c.t >= s).sort((x, y) => x.t - y.t).map(c => [c.t, c.o, c.h, c.l, c.c]), whale: whale.filter(x => x.t >= since - 5e3) };
   }
   function save() {
     if (!file || !fs) return;
@@ -118,7 +123,7 @@ function createRecorder(opts = {}) {
       liq = d.liq || []; ev = d.ev || []; whale = d.whale || [];
     } catch (e) { /* broken file: start fresh */ }
   }
-  return { onDepth, onTrade, onLiq, seedKlines, snapshot, whales, save, load, prune, status };
+  return { onDepth, onTrade, onLiq, backfill, seedKlines, snapshot, whales, save, load, prune, status };
 }
 
 // Live feed from Binance USDT-M futures: websocket for trades + liquidations, REST for the order book every 5 s.
@@ -126,6 +131,20 @@ function start(rec, log = console.log, opt = {}) {   // opt.light: the website o
   const SYM = 'BTCUSDT', getJ = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
   const seed = () => getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(rec.seedKlines).catch(() => setTimeout(seed, 30e3));   // the cloud server may start before its network is up: try again
   seed();
+  // after a restart the whales of the last 6 hours are read again from Binance, newest first, slowly enough to stay far under its limits
+  const sleep = ms => new Promise(r => setTimeout(r, ms)), CH = 45 * 60e3;   // Binance gives trades by time only in windows under an hour
+  const fillPast = async () => {
+    const end = rec.status.since;
+    for (let i = 0; i < 8; i++) { const b = end - i * CH, a = b - CH; let rows = [], from = null, fails = 0;
+      for (;;) {
+        let d; try { d = await getJ(`https://fapi.binance.com/fapi/v1/aggTrades?symbol=${SYM}&limit=1000&` + (from == null ? `startTime=${a}&endTime=${b - 1}` : `fromId=${from}`)); } catch (e) { if (++fails > 20) return; await sleep(30e3); continue; }
+        const inw = d.filter(x => x.T < b); for (const x of inw) rows.push({ p: x.p, q: x.q, T: x.T, m: x.m });
+        if (d.length < 1000 || inw.length < d.length) break; from = d[d.length - 1].a + 1; await sleep(900);
+      }
+      rec.backfill(rows); rec.status.filled = a; await sleep(900);
+    }
+  };
+  if (typeof window === 'undefined' && !opt.light) setTimeout(fillPast, 5000);   // the server only; a browser tab does not need it
   // order book = Binance futures (1000 levels, about ±0.2%) + Binance spot (5000 levels, much wider), summed per $10
   let spot = { bids: [], asks: [] }, spotAt = 0;
   const depth = async () => {

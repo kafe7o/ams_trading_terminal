@@ -50,7 +50,7 @@ if (root && cv) {
     try { const r = await fetch('/whale?since=' + since, { cache: 'no-store' }); if (r.status === 401) return; if (!r.ok) throw new Error('сървър ' + r.status); const d = await r.json(); err = '';
       for (const c of d.candles) C.set(c[0], c); for (const x of d.whale) W.set(x.t + '|' + x.p + '|' + x.q, x); last = d.now; since = d.now - 90e3;
       const cut = d.now - 6.2 * 3600e3; for (const [k, c] of C) if (c[0] < cut) C.delete(k); for (const [k, x] of W) if (x.t < cut) W.delete(k);
-      const el = $('whsince'), mins = Math.round((d.now - d.since) / 60e3); el.textContent = mins < 360 ? `записът тече от ${hm(d.since)} (${mins < 60 ? mins + ' мин' : Math.floor(mins / 60) + ' ч ' + mins % 60 + ' мин'})` : 'запис за последните 6 часа';
+      $('whsince').textContent = d.filled <= d.now - 5.9 * 3600e3 ? 'записва се денонощно · последните 6 часа' : `записва се денонощно · след рестарт дочитам миналото, готово от ${hm(d.filled)}`;
     } catch (e) { err = 'Няма връзка със сървъра, който записва сделките.'; }
     if (root.classList.contains('on')) draw();
   }
