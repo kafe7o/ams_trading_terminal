@@ -87,6 +87,10 @@ const server = http.createServer((req, res) => {
     const since = +(new URL(req.url, 'http://x').searchParams.get('since') || 0);
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(rec.snapshot(since)));
   }
+  if (/^\/whale(\?|$)/.test(req.url)) {   // the Whales tab: big market orders recorded by live.js, with the 1m candles under them
+    const since = +(new URL(req.url, 'http://x').searchParams.get('since') || 0);
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(rec.whales(since)));
+  }
   if (req.url === '/journal' && req.method === 'POST' && !CLOUD) {   // the trade journal (journal.js) is saved next to the terminal as journal.json
     let body = ''; req.on('data', c => { body += c; if (body.length > 4e6) req.destroy(); });
     req.on('end', () => { try { const j = JSON.parse(body); if (!Array.isArray(j)) throw new Error('not a list');

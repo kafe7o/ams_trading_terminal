@@ -53,8 +53,13 @@ function createRecorder(opts = {}) {
     }
     prev = { b: B, a: A }; seg = new Map(); segLo = Infinity; segHi = -Infinity;
   }
+  // big market orders ("whales"): one order that sweeps several prices arrives as several aggTrades with the same time; they are joined into one
+  let whale = [], wcur = null; const WMIN = 250e3;   // kept from 250 000 $ up
+  const wflush = () => { if (wcur && wcur.n >= WMIN) whale.push({ t: wcur.t, p: +(wcur.n / wcur.q).toFixed(1), q: +wcur.q.toFixed(3), u: Math.round(wcur.n), side: wcur.side }); wcur = null; };
   function onTrade(x) {          // x: { p, q, m (buyer is maker -> taker sold), T }
     const p = +x.p, q = +x.q, t = minute(+x.T || now());
+    { const T = +x.T || now(), sd = x.m ? 'sell' : 'buy'; if (wcur && (wcur.side !== sd || Math.abs(T - wcur.t) > 2)) wflush();
+      if (!wcur) wcur = { t: T, side: sd, q: 0, n: 0 }; wcur.q += q; wcur.n += p * q; }
     let c = candles.get(t);
     if (!c) { c = { t, o: p, h: p, l: p, c: p, v: 0, fp: new Map() }; candles.set(t, c); }
     c.h = Math.max(c.h, p); c.l = Math.min(c.l, p); c.c = p; c.v += q;
@@ -74,7 +79,7 @@ function createRecorder(opts = {}) {
     const cut = now() - KEEP;
     for (const t of heat.keys()) if (t < cut) heat.delete(t);
     for (const t of candles.keys()) if (t < cut) candles.delete(t);
-    liq = liq.filter(x => x.t >= now() - KEEP_LIQ); ev = ev.filter(x => x.t >= now() - KEEP_LIQ);
+    liq = liq.filter(x => x.t >= now() - KEEP_LIQ); ev = ev.filter(x => x.t >= now() - KEEP_LIQ); whale = whale.filter(x => x.t >= cut);
     for (const m of pulled.keys()) if (m < now() - 3600e3) pulled.delete(m);
   }
   const colOut = (t, c) => {     // averaged per minute; levels under MIN_QTY are left out
@@ -96,9 +101,13 @@ function createRecorder(opts = {}) {
         return { now: +(pulled.get(m) || 0).toFixed(1), med: +(v.length ? v[Math.floor(v.length / 2)] : 0).toFixed(1), n }; })(),
     };
   }
+  function whales(since = 0) {   // the Whales tab: 1m candles and the big orders since `since`
+    prune(); const s = minute(since) - 60e3;
+    return { now: now(), since: status.since, min: WMIN, candles: [...candles.values()].filter(c => c.t >= s).sort((x, y) => x.t - y.t).map(c => [c.t, c.o, c.h, c.l, c.c]), whale: whale.filter(x => x.t >= since - 5e3) };
+  }
   function save() {
     if (!file || !fs) return;
-    try { const s = snapshot(0); fs.writeFileSync(file, JSON.stringify({ saved: now(), heat: s.heat, candles: s.candles, liq: s.liq, ev: s.ev })); } catch (e) { /* disk full or locked: keep running */ }
+    try { const s = snapshot(0); fs.writeFileSync(file, JSON.stringify({ saved: now(), heat: s.heat, candles: s.candles, liq: s.liq, ev: s.ev, whale })); } catch (e) { /* disk full or locked: keep running */ }
   }
   function load() {
     if (!file || !fs || !fs.existsSync(file)) return;
@@ -106,10 +115,10 @@ function createRecorder(opts = {}) {
       const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (now() - d.saved > KEEP) return;
       for (const c of d.heat) heat.set(c.t, { n: 1, b: new Map(c.b), a: new Map(c.a) });
       for (const c of d.candles) candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, s]) => [k, [b, s]])) });
-      liq = d.liq || []; ev = d.ev || [];
+      liq = d.liq || []; ev = d.ev || []; whale = d.whale || [];
     } catch (e) { /* broken file: start fresh */ }
   }
-  return { onDepth, onTrade, onLiq, seedKlines, snapshot, save, load, prune, status };
+  return { onDepth, onTrade, onLiq, seedKlines, snapshot, whales, save, load, prune, status };
 }
 
 // Live feed from Binance USDT-M futures: websocket for trades + liquidations, REST for the order book every 5 s.
