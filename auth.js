@@ -1,14 +1,14 @@
 // AMS терминал - логин за облачния сайт и данните на всеки акаунт.
-// Акаунтите идват от настройките на Render (Environment): AMS_USER1 = име:парола, AMS_USER2 = име:парола. Не стоят в кода.
+// Акаунтите идват от настройките на Render (Environment): AMS_USER1 = имейл_или_име:парола, AMS_USER2 = също. Не стоят в кода.
 // Данните на акаунта (позиции, рисунки, настройки, дневник) се пазят в Upstash Redis, ако са зададени
 // UPSTASH_REDIS_REST_URL и UPSTASH_REDIS_REST_TOKEN; иначе само в паметта на сървъра (до рестарт).
 'use strict';
 const crypto = require('crypto');
 
-const USERS = new Map();
+const USERS = new Map(), NAMES = new Map();
 for (const k of ['AMS_USER1', 'AMS_USER2']) {
   const s = (process.env[k] || '').trim(), i = s.indexOf(':');
-  if (i > 0 && s.length > i + 1) USERS.set(s.slice(0, i).trim().toLowerCase(), s.slice(i + 1));
+  if (i > 0 && s.length > i + 1) { USERS.set(s.slice(0, i).trim().toLowerCase(), s.slice(i + 1)); NAMES.set(s.slice(0, i).trim().toLowerCase(), s.slice(0, i).trim()); }   // the name may be an e-mail or a username; capital letters do not matter when signing in
 }
 const enabled = USERS.size > 0;
 const SECRET = crypto.createHash('sha256').update('ams|' + (process.env.AMS_SECRET || '') + '|' + [...USERS].map(u => u.join(':')).join('|')).digest();   // a new password signs everyone out
@@ -70,10 +70,10 @@ button:hover{filter:brightness(1.08)}button:active{transform:translateY(1px)}but
 <div class="tag"><b>AMS терминал</b>BTCUSDT.P · бот · книга на живо · опции · макро</div></div>
 <main>
 <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>AMS терминал</div>
-<h1>Вход</h1><p class="sub">Влез с името и паролата на акаунта си.</p>
+<h1>Вход</h1><p class="sub">Влез с имейла или потребителското име и паролата си.</p>
 ${msg ? `<p class="err" role="alert">${msg}</p>` : ''}
 <form method="post" action="/login" autocomplete="on">
-<label for="u">Име</label><input id="u" name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+<label for="u">Имейл или потребителско име</label><input id="u" name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
 <label for="p">Парола</label><input id="p" name="pass" type="password" autocomplete="current-password" required>
 <button type="submit">Влез</button></form>
 <p class="foot">Достъпът е само за поканени акаунти.</p>
@@ -88,7 +88,7 @@ async function loginRoute(req, res) {
   const wait = locked(ip); if (wait) return send(res, 429, PAGE(`Твърде много грешни опити. Пробвай пак след ${wait} мин.`));
   let q; try { q = new URLSearchParams(await readBody(req, 4000)); } catch (e) { return send(res, 400, PAGE('Нещо се обърка. Пробвай пак.')); }
   const user = check(q.get('user'), q.get('pass'));
-  if (!user) { fail(ip); await new Promise(r => setTimeout(r, 500)); const w = locked(ip); return send(res, 401, PAGE(w ? `Твърде много грешни опити. Пробвай пак след ${w} мин.` : 'Грешно име или парола.')); }
+  if (!user) { fail(ip); await new Promise(r => setTimeout(r, 500)); const w = locked(ip); return send(res, 401, PAGE(w ? `Твърде много грешни опити. Пробвай пак след ${w} мин.` : 'Грешен имейл, име или парола.')); }
   tries.delete(ip); setCookie(res, token(user), DAYS * 86400); send(res, 302, '', { location: '/' });
 }
 function logoutRoute(res) { setCookie(res, '', 0); send(res, 302, '', { location: '/login' }); }
@@ -123,4 +123,4 @@ async function stateRoute(req, res, user) {
   } catch (e) { json(500, { error: String(e.message || e) }); }
 }
 
-module.exports = { enabled, who, loginRoute, logoutRoute, stateRoute, loadState, persist: !!KV, KEYS };
+module.exports = { enabled, who, loginRoute, logoutRoute, stateRoute, loadState, persist: !!KV, KEYS, nameOf: u => NAMES.get(u) || u };

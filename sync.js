@@ -45,7 +45,7 @@ if (ME) {
       const hd = document.querySelector('header'); if (!hd) return;
       const el = document.createElement('div'); el.className = 'me';
       el.innerHTML = `<span title="${ME.persist ? 'Данните се пазят към акаунта' : 'Данните се пазят само в този браузър (хранилището не е настроено)'}"><i></i></span><a href="/logout" title="Изход от акаунта">Изход</a>`;
-      el.querySelector('span').appendChild(document.createTextNode(ME.user)); el.querySelector('i').className = ME.persist ? 'ok' : '';
+      el.querySelector('span').appendChild(document.createTextNode(ME.name || ME.user)); el.querySelector('i').className = ME.persist ? 'ok' : '';
       el.querySelector('a').addEventListener('click', () => { push(true); });
       hd.appendChild(el);
     });

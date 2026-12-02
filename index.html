@@ -215,7 +215,24 @@ select{color-scheme:dark}select option,select optgroup{background:#141518;color:
 .pgrp .pbtn{display:none}.pgrp{padding-right:0!important;border-right:0!important}
 #skewsvg{display:block;width:100%;height:auto;margin:8px 0 4px}.sk-t{font:9px var(--mono);fill:var(--mute)}.sk-s{fill:var(--body)}.ivref{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--mute)}
 .me{display:flex;align-items:center;gap:10px;font:12px var(--mono);color:var(--body)}.me span{display:inline-flex;align-items:center;gap:6px}.me i{width:7px;height:7px;border-radius:50%;background:var(--mute)}.me i.ok{background:var(--up)}.me a{color:var(--mute);text-decoration:none;border:1px solid var(--line2);border-radius:6px;padding:3px 8px}.me a:hover{color:var(--ink);border-color:var(--acc)}.me a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pfull{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:2px;padding:6px 10px;border:1px dashed var(--line2);border-radius:8px;background:transparent;color:var(--mute);font:500 11.5px var(--sans);cursor:pointer;transition:color .15s,border-color .15s}.pfull svg{width:12px;height:12px}.pfull:hover{color:var(--ink);border-color:var(--acc)}.pfull:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+body.panels .chartwrap,body.panels .sidetab{display:none}
+body.panels .pfull{margin:0 0 0 auto;border-style:solid;flex:none}
+@media(min-width:901px){
+body.panels main{display:block}
+body.panels aside,body.panels main.closed aside{display:grid;grid-template-columns:minmax(330px,390px) minmax(0,1fr);grid-template-rows:max-content max-content;align-content:start;height:100%;overflow-y:auto;visibility:visible}
+body.panels .layers{grid-column:1/-1;grid-row:1;display:flex;align-items:stretch;gap:2px;padding:0 16px;background:#0c0d0f;border-bottom:1px solid var(--line2)}
+body.panels .ly{flex:none;padding:14px 22px 12px;font-size:13.5px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none}
+body.panels .ly:hover{background:rgba(255,255,255,.03)}
+body.panels .ly.on{border-bottom-color:var(--acc);background:linear-gradient(180deg,transparent,rgba(255,122,23,.08));color:var(--ink)}
+body.panels .pfull{align-self:center}
+body.panels #sec-verdict{grid-column:1;grid-row:2;align-self:start;position:sticky;top:60px;margin:14px 0 14px 14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#121316,#0d0e10)}
+body.panels .layer.on{grid-column:2;grid-row:2;columns:3 400px;column-gap:14px;padding:14px}
+body.panels .layer section{break-inside:avoid;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#121316,#0d0e10);animation:none;overflow:hidden}
+body.panels .layer section h2{margin:-16px -18px 14px;padding:11px 18px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
+}
 </style></head><body>
+<script>if(/[?&]panels\b/.test(location.search))document.body.classList.add('panels')</script>
 <header>
   <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>
     <div>AMS терминал<small>BTCUSDT.P · 4h · Binance</small></div></div>
@@ -248,7 +265,7 @@ select{color-scheme:dark}select option,select optgroup{background:#141518;color:
       <div class="sumbar"><span class="L" id="nL">0 лонг</span><div class="track" id="track"></div><span class="S" id="nS">0 шорт</span></div>
       <p class="note" id="candtxt"></p>
     </section>
-    <nav class="layers" role="tablist" aria-label="Нива на анализа"><button class="ly" role="tab" data-l="bot"><span>Бот</span><i id="cnt-bot"></i></button><button class="ly" role="tab" data-l="ict"><span>ICT</span><i id="cnt-ict"></i></button><button class="ly" role="tab" data-l="of"><span>Orderflow</span><i id="cnt-of"></i></button><button class="ly" role="tab" data-l="opt"><span>Опции</span><i id="cnt-opt"></i></button><button class="ly" role="tab" data-l="macro"><span>Макро</span><i id="cnt-macro"></i></button><button class="ly" role="tab" data-l="quant"><span>Quant</span><i id="cnt-quant"></i></button></nav>
+    <nav class="layers" role="tablist" aria-label="Нива на анализа"><button class="ly" role="tab" data-l="bot"><span>Бот</span><i id="cnt-bot"></i></button><button class="ly" role="tab" data-l="ict"><span>ICT</span><i id="cnt-ict"></i></button><button class="ly" role="tab" data-l="of"><span>Orderflow</span><i id="cnt-of"></i></button><button class="ly" role="tab" data-l="opt"><span>Опции</span><i id="cnt-opt"></i></button><button class="ly" role="tab" data-l="macro"><span>Макро</span><i id="cnt-macro"></i></button><button class="ly" role="tab" data-l="quant"><span>Quant</span><i id="cnt-quant"></i></button><button type="button" class="pfull" id="pfull" title="Отваря всички добавки в отделен прозорец на цял екран, с табове отгоре"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 2H2v3M9 2h3v3M5 12H2V9M9 12h3V9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>На цял екран в нов прозорец</span></button></nav>
     <div class="layer" data-l="bot" role="tabpanel">
     <section id="sec-set"><h2>Настройки<span class="sub">пазят се в този браузър</span></h2>
       <div class="set">
@@ -305,5 +322,9 @@ select{color-scheme:dark}select option,select optgroup{background:#141518;color:
   const set = c => { m.classList.toggle('closed', c); b.setAttribute('aria-expanded', String(!c)); b.title = b.ariaLabel = c ? 'Покажи панела' : 'Скрий панела'; try { localStorage.setItem('ams_side', c ? '0' : '1'); } catch {} };
   try { if (localStorage.getItem('ams_side') === '0') set(true); } catch {}
   b.addEventListener('click', () => set(!m.classList.contains('closed'))); }</script>
+<script>{ const P = document.body.classList.contains('panels'), b = document.getElementById('pfull'), url = location.pathname + '?panels=1';   // всички добавки на цял екран, в отделен прозорец
+  if (P) { document.title = 'Панели · AMS терминал'; b.querySelector('span').textContent = window.opener ? 'Затвори прозореца' : 'Към графиката'; }
+  b.addEventListener('click', () => { if (P) { if (window.opener) window.close(); else location.href = location.pathname; return; }
+    const w = window.open(url, 'ams_panels', 'popup,width=' + Math.min(1700, screen.availWidth) + ',height=' + Math.min(1000, screen.availHeight)); if (!w) location.href = url; }); }</script>
 <script src="tools.js"></script>
 </body></html>
