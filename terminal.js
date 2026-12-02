@@ -79,7 +79,7 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(drawOv); chart.subscribeCro
 { let sig = '', hs = '', rows = 0;
   const check = () => { if (!ovX || document.body.classList.contains('panels')) return; let h, s;
     try { h = chart.panes().map(x => x.getHeight()).join(','); s = h + '|' + chart.timeScale().width() + '|' + candles.priceToCoordinate(1e4) + '|' + candles.priceToCoordinate(1e5); } catch (e) { return; }
-    if (s === sig) return; sig = s; cancelAnimationFrame(raf); paintOv(); if (h !== hs) { hs = h; hud(hudI); if (window.amsDrawFit) window.amsDrawFit(); } };
+    if (s === sig) return; sig = s; cancelAnimationFrame(raf); paintOv(); if (h !== hs) { hs = h; hud(hudI); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsInd) window.amsInd.fit(); } };
   const ro = new ResizeObserver(check);   // fires after the chart has resized its panes and before the browser paints: the same frame, no catching up
   const watch = () => { requestAnimationFrame(watch); const tr = document.querySelectorAll('#chart tr'); if (tr.length !== rows) { rows = tr.length; ro.disconnect(); tr.forEach(r => ro.observe(r)); } check(); };
   requestAnimationFrame(watch); }
@@ -92,7 +92,8 @@ let lastMk = [];
 function applyStrat() {
   const on = !!OV.ams, inMain = kS.getPane().paneIndex() === 0;
   for (const s of [e24, e39, kS, dS]) s.applyOptions({ visible: on });
-  if (on && inMain) { kS.moveToPane(1); dS.moveToPane(1); chart.panes()[1].setHeight(120); lockOsc(); }
+  if (on && inMain) { const n = chart.panes().length; kS.moveToPane(n); dS.moveToPane(n); const wp = chart.panes()[n]; if (n > 1 && wp && wp.moveTo) wp.moveTo(1);   /* indicators may already have panes: WINDOW gets its own, right under the price */
+    chart.panes()[1].setHeight(120); lockOsc(); }
   if (!on && !inMain) { kS.moveToPane(0); dS.moveToPane(0); }   // an empty pane goes away by itself
   markers.setMarkers(on ? lastMk : []);
   $('hud2').style.display = on ? '' : 'none';

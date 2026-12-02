@@ -11,6 +11,7 @@ function build() {
   for (const b of document.querySelectorAll('.tf[data-ctf]')) out.push({ g: 'Графика', n: 'Таймфрейм ' + b.textContent.trim(), k: 'tf ' + b.dataset.ctf, run: () => { document.querySelector('.wt[data-w=chart]').click(); b.click(); } });
   for (const b of document.querySelectorAll('#toolsmenu .tg')) out.push({ g: 'Инструмент', n: (b.classList.contains('on') ? 'Изключи: ' : 'Включи: ') + tx(b), k: 'слой layer', run: () => { document.querySelector('.wt[data-w=chart]').click(); b.click(); } });
   const menu = a => () => { const b = document.querySelector('#bmenu [data-a="' + a + '"]'); if (b) b.click(); };
+  if (window.amsInd) out.push({ g: 'Графика', n: 'Индикатори', k: 'indicator rsi macd ema sma bollinger', run: () => { document.querySelector('.wt[data-w=chart]').click(); window.amsInd.open(); } });
   out.push({ g: 'Терминал', n: 'Аларми', k: 'alert alarm известия', run: menu('alerts') }, { g: 'Терминал', n: 'Настройки', k: 'settings режим варчев', run: menu('set') }, { g: 'Терминал', n: 'Акаунт', k: 'account профил', run: menu('acct') });
   const o = document.getElementById('bout'); if (o && !o.hidden) out.push({ g: 'Терминал', n: o.textContent.trim(), k: 'logout login', run: () => o.click() });
   return out;
