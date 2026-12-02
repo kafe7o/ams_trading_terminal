@@ -28,6 +28,15 @@ async function macro(kind, id, res) {
     mcache.set(url, { t: Date.now(), body }); res.writeHead(200, { 'content-type': type }); res.end(body);
   } catch (e) { if (hit) { res.writeHead(200, { 'content-type': type }); return res.end(hit.body); } res.writeHead(502, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message || e) })); }
 }
+// currencies of the world against the euro, daily, from the European Central Bank (free reference rates, last 90 days)
+let fxc = { t: 0, body: '' };
+async function fx(res) {
+  if (!fxc.body || Date.now() - fxc.t > 3 * 3600e3) { try { const r = await fetch('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml'); if (r.ok) { const x = await r.text(), days = [];
+        for (const m of x.matchAll(/<Cube time=['"]([\d-]+)['"]>([\s\S]*?)<\/Cube>/g)) { const r2 = {}; for (const c of m[2].matchAll(/currency=['"]([A-Z]{3})['"] rate=['"]([\d.]+)['"]/g)) r2[c[1]] = +c[2]; days.push({ d: m[1], r: r2 }); }
+        if (days.length) fxc = { t: Date.now(), body: JSON.stringify({ days }) }; } } catch (e) { /* keep the last good copy */ } }
+  if (!fxc.body) { res.writeHead(502, { 'content-type': 'application/json' }); return res.end('{"error":"ECB"}'); }
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(fxc.body);
+}
 const CLOUD = !!process.env.PORT;   // on Render (the cloud server for the website) PORT is given; on your PC it is not
 const ORIGINS = /^https:\/\/kafe7o\.github\.io$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;   // who may read the data from the browser
 // news: the week's economic calendar (ForexFactory) and crypto headlines (CoinDesk), kept a while so we do not hammer them
@@ -53,12 +62,13 @@ async function pullActuals(ua) {
 async function news(res) {
   const ua = { headers: { 'user-agent': 'AMS-terminal/1.0' } }, now = Date.now();
   if (now - ncache.calT > (ncache.cal ? 30 : 5) * 60e3) { ncache.calT = now;   // failed last time: try again sooner
-    try { const r = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', ua); ncache.calErr = r.ok ? '' : 'ForexFactory ' + r.status; if (r.ok) ncache.cal = (await r.json()).filter(e => e.country === 'USD' && (e.impact === 'High' || e.impact === 'Medium')).map(e => ({ t: Date.parse(e.date), title: e.title, impact: e.impact, forecast: e.forecast || '', previous: e.previous || '' })); } catch (e) { ncache.calErr = String(e.message || e); } }
+    try { const r = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', ua); ncache.calErr = r.ok ? '' : 'ForexFactory ' + r.status; if (r.ok) { const all = await r.json(); ncache.cal = all.filter(e => e.country === 'USD' && (e.impact === 'High' || e.impact === 'Medium')).map(e => ({ t: Date.parse(e.date), title: e.title, impact: e.impact, forecast: e.forecast || '', previous: e.previous || '' }));
+      ncache.world = all.filter(e => e.impact === 'High' && e.country && e.country !== 'All').map(e => ({ t: Date.parse(e.date), title: e.title, cur: e.country, forecast: e.forecast || '', previous: e.previous || '' })); }   /* world: the strong releases of every currency, for the World tab */ } catch (e) { ncache.calErr = String(e.message || e); } }
   await pullActuals(ua);
   if (now - ncache.rssT > 10 * 60e3) { ncache.rssT = now;
     try { const r = await fetch('https://www.coindesk.com/arc/outboundfeeds/rss/', ua); if (r.ok) { const x = await r.text();
       ncache.rss = [...x.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 15).map(([, it]) => ({ title: unx((it.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''), link: unx((it.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || ''), t: Date.parse(unx((it.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '')) })).filter(n => n.title); } } catch (e) {} }
-  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cal: ncache.cal || [], news: ncache.rss || [], calErr: ncache.calErr || '', act: [...mfx.values()].filter(v => v.actual), actErr: ncache.actErr || '' }));
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cal: ncache.cal || [], world: ncache.world || [], news: ncache.rss || [], calErr: ncache.calErr || '', act: [...mfx.values()].filter(v => v.actual), actErr: ncache.actErr || '' }));
 }
 const AUTH = CLOUD;   // the website never opens without signing in; with no accounts set in Render yet, nobody gets past the sign-in page
 async function indexFor(user, res) {   // the page with the account's own data (positions, drawings, settings) put in before the scripts start
@@ -87,6 +97,7 @@ const server = http.createServer((req, res) => {
     if (pathOnly === '/' || pathOnly === '/index.html') return indexFor(user, res);
   } else if (o && ORIGINS.test(o)) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); }
   if (req.url === '/news') return news(res);
+  if (req.url === '/m/fx') return fx(res);
   if (/^\/live(\?|$)/.test(req.url)) {   // order book heatmap, 1m footprint candles and liquidations recorded by live.js
     const since = +(new URL(req.url, 'http://x').searchParams.get('since') || 0);
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(rec.snapshot(since)));
