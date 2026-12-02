@@ -60,7 +60,7 @@ const cv = document.createElement('canvas'); cv.className = 'ov'; $('chart').app
 window.amsSetLines = () => setLines();
 window.ams = { get mark() { return mark; }, get tf() { return CTF; }, chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
 const showLayer = k => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
-  for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); try { localStorage.setItem('ams_layer', k); } catch {}
+  for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); try { localStorage.setItem('ams_layer', k); } catch {} requestAnimationFrame(() => window.amsRedraw && window.amsRedraw());
   const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'ivw', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
   for (const key of Object.keys(OV)) if (key !== 'ams') OV[key] = P.includes(key);   // the chart shows what the open level talks about (the strategy add-on is yours to switch)
   document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]); });
@@ -759,7 +759,11 @@ function gexVanna(all, S, toT, now) {
     w: vexT > 0 ? 'ако волатилността спада, дилърите купуват (vanna поддръжка)' : 'ако волатилността спада, дилърите продават; ако расте, купуват' });
   return { factors: F };
 }
+const last = {};   // the options charts are drawn to their own width: draw them again when the layout changes or their tab is shown
+window.amsRedraw = () => { if (last.drawLadder) drawLadder(...last.drawLadder); if (last.drawGex) drawGex(...last.drawGex); };
+addEventListener('resize', () => { clearTimeout(last.t); last.t = setTimeout(window.amsRedraw, 200); });
 function drawGex(S, G, Vn, flip) {
+  last.drawGex = [S, G, Vn, flip];
   const svg = $('gexsvg'), W = Math.max(280, svg.clientWidth || 380);
   const ks = [...G.keys()].filter(k => Math.abs(k / S - 1) <= 0.12).sort((a, b) => b - a);
   if (!ks.length) { svg.innerHTML = ''; return; }
@@ -777,6 +781,7 @@ function drawGex(S, G, Vn, flip) {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = out;
 }
 function drawLadder(S, cM, pM, pain) {
+  last.drawLadder = [S, cM, pM, pain];
   const svg = $('ladder'), W = Math.max(280, svg.clientWidth || 380);
   const ks = [...new Set([...cM.keys(), ...pM.keys()])].filter(k => Math.abs(k / S - 1) <= 0.12).sort((a, b) => b - a);
   if (!ks.length) { svg.innerHTML = ''; return; }

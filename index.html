@@ -101,7 +101,8 @@ h2 .sub{color:var(--mute);font-weight:400;margin-left:6px}
 .f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .f:first-of-type{border-top:0}
 .f .n{color:var(--body);font-weight:500;font-size:13px}
-.f .v{text-align:right;font:500 13px/1.4 var(--mono);color:var(--ink);white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.f .v{text-align:right;font:500 13px/1.4 var(--mono);color:var(--ink);max-width:190px;overflow-wrap:anywhere}
+body.panels .f .v{max-width:none;white-space:nowrap}
 .f .w{grid-column:1/-1;color:var(--mute);font-size:12px;line-height:1.4}
 .f .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--line);position:relative}
 .f .bar::before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--line2)}
@@ -229,22 +230,38 @@ select{color-scheme:dark}select option,select optgroup{background:#141518;color:
 #skewsvg{display:block;width:100%;height:auto;margin:8px 0 4px}.sk-t{font:9px var(--mono);fill:var(--mute)}.sk-s{fill:var(--body)}.ivref{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--mute)}
 .pfull{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:2px;padding:6px 10px;border:1px dashed var(--line2);border-radius:8px;background:transparent;color:var(--mute);font:500 11.5px var(--sans);cursor:pointer;transition:color .15s,border-color .15s}.pfull svg{width:12px;height:12px}.pfull:hover{color:var(--ink);border-color:var(--acc)}.pfull:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 body.panels .chartwrap,body.panels .sidetab{display:none}
-body.panels .pfull{margin:0 0 0 auto;border-style:solid;flex:none}
+/* до графиката панелът е сбит: само най-важното от всеки таб; всичко останало е в терминала */
+body:not(.panels) .layer section:not(.key),body:not(.panels) .layer .note{display:none}
+.lhead{display:none}
+body.panels .lhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:16px 18px 4px}
+.lhead b{font:600 20px/1.2 var(--sans);color:var(--ink);letter-spacing:-.01em}.lhead span{font-size:13px;color:var(--mute)}.lhead em{margin-left:auto;font:11px var(--mono);font-style:normal;color:var(--mute);white-space:nowrap}.lhead em::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--up);margin-right:7px;vertical-align:1px}
 @media(min-width:901px){
 body.panels main{display:block}
-body.panels aside,body.panels main.closed aside{display:grid;grid-template-columns:minmax(330px,390px) minmax(0,1fr);grid-template-rows:max-content max-content;align-content:start;height:100%;overflow-y:auto;visibility:visible}
-body.panels .layers{grid-column:1/-1;grid-row:1;display:flex;align-items:stretch;gap:2px;padding:0 16px;background:#0c0d0f;border-bottom:1px solid var(--line2)}
-body.panels .ly{flex:none;padding:14px 22px 12px;font-size:13.5px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none}
-body.panels .ly:hover{background:rgba(255,255,255,.03)}
-body.panels .ly.on{border-bottom-color:var(--acc);background:linear-gradient(180deg,transparent,rgba(255,122,23,.08));color:var(--ink)}
-body.panels .pfull{align-self:center}
-body.panels #sec-verdict{grid-column:1;grid-row:2;align-self:start;position:sticky;top:60px;margin:14px 0 14px 14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#121316,#0d0e10)}
-body.panels .layer.on{grid-column:2;grid-row:2;columns:3 400px;column-gap:14px;padding:14px}
-body.panels .layer section{break-inside:avoid;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#121316,#0d0e10);animation:none;overflow:hidden}
+body.panels aside,body.panels main.closed aside{display:grid;grid-template-columns:252px minmax(0,1fr);grid-template-rows:max-content minmax(0,1fr);height:100%;overflow:hidden;visibility:visible;background:#0a0a0b}
+body.panels .layers{grid-column:1;grid-row:1;position:static;display:flex;flex-direction:column;gap:2px;padding:14px 12px 14px 0;background:#0c0d0f;border:0;border-right:1px solid var(--line);backdrop-filter:none;overflow:visible;counter-reset:ly}
+body.panels .ly{counter-increment:ly;justify-content:flex-start;gap:12px;min-height:42px;padding:9px 12px 9px 16px;font:600 13.5px var(--sans);border:0;border-left:2px solid transparent;border-radius:0 9px 9px 0;background:transparent;box-shadow:none;color:var(--body)}
+body.panels .ly::before{content:counter(ly,decimal-leading-zero);font:500 10.5px var(--mono);color:var(--mute);letter-spacing:.04em}
+body.panels .ly i{margin-left:auto}
+body.panels .ly:hover{background:rgba(255,255,255,.04);color:var(--ink)}
+body.panels .ly.on{border-left-color:var(--acc);background:linear-gradient(90deg,rgba(255,122,23,.16),rgba(255,122,23,.02));color:var(--ink)}
+body.panels .ly.on::before{color:var(--acc)}
+body.panels .pfull{order:-1;justify-content:flex-start;gap:10px;margin:0 0 14px 14px;padding:9px 12px;border-style:solid;border-radius:9px;color:var(--body);font-size:12.5px}
+body.panels #sec-verdict{grid-column:1;grid-row:2;overflow-y:auto;padding:16px 16px 20px;background:#0c0d0f;border:0;border-top:1px solid var(--line);border-right:1px solid var(--line);animation:none}
+body.panels #sec-verdict .verdict{grid-template-columns:1fr;justify-items:center;text-align:center;gap:12px}
+body.panels #sec-verdict .dial{width:150px;height:150px}body.panels #sec-verdict .dial .center b{font-size:30px}body.panels #sec-verdict .dial .center span{font-size:10px}
+body.panels #sec-verdict .state{font-size:19px}body.panels #sec-verdict .why{font-size:12.5px;line-height:1.5;text-align:left}
+body.panels .layer.on{grid-column:2;grid-row:1/-1;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:max-content;gap:14px;align-content:start;padding:6px 22px 30px}
+body.panels .lhead{grid-column:1/-1;padding:16px 2px 4px}
+body.panels .layer section{grid-column:span 6;margin:0;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#121316,#0d0e10);animation:none;overflow:hidden}
 body.panels .layer section h2{margin:-16px -18px 14px;padding:11px 18px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
+body.panels .layer section.c4{grid-column:span 4}body.panels .layer section.c5{grid-column:span 5}body.panels .layer section.c7{grid-column:span 7}body.panels .layer section.c8{grid-column:span 8}body.panels .layer section.c12{grid-column:1/-1}
+body.panels .ncal{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:8px}body.panels .nnext{max-width:440px}
+body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr));column-gap:24px}
 }
+@media(min-width:901px) and (max-width:1500px){body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:span 6}body.panels .layer section.c4:last-child:nth-child(even){grid-column:1/-1}}
+@media(min-width:901px) and (max-width:1180px){body.panels aside,body.panels main.closed aside{grid-template-columns:212px minmax(0,1fr)}body.panels .layer.on{padding:6px 14px 24px}body.panels .layer section,body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:1/-1}}
 </style></head><body>
-<script>if(/[?&]panels\b/.test(location.search))document.body.classList.add('panels')</script>
+<script>if(/[?&]panels\b/.test(location.search)||location.hash==='#terminal')document.body.classList.add('panels')</script>
 <header>
   <div class="bwrap"><button type="button" class="brand" id="brandbtn" aria-haspopup="menu" aria-expanded="false" aria-controls="bmenu" title="Акаунт, настройки, изход"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>
     <span class="bt">AMS терминал<small>BTCUSDT.P · 4h · Binance</small></span><svg class="bchev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -283,9 +300,15 @@ body.panels .layer section h2{margin:-16px -18px 14px;padding:11px 18px;border-b
       <div class="sumbar"><span class="L" id="nL">0 лонг</span><div class="track" id="track"></div><span class="S" id="nS">0 шорт</span></div>
       <p class="note" id="candtxt"></p>
     </section>
-    <nav class="layers" role="tablist" aria-label="Нива на анализа"><button class="ly" role="tab" data-l="bot"><span>Бот</span><i id="cnt-bot"></i></button><button class="ly" role="tab" data-l="ict"><span>ICT</span><i id="cnt-ict"></i></button><button class="ly" role="tab" data-l="of"><span>Orderflow</span><i id="cnt-of"></i></button><button class="ly" role="tab" data-l="opt"><span>Опции</span><i id="cnt-opt"></i></button><button class="ly" role="tab" data-l="macro"><span>Макро</span><i id="cnt-macro"></i></button><button class="ly" role="tab" data-l="quant"><span>Quant</span><i id="cnt-quant"></i></button><button type="button" class="pfull" id="pfull" title="Отваря всички добавки в отделен прозорец на цял екран, с табове отгоре"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 2H2v3M9 2h3v3M5 12H2V9M9 12h3V9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>На цял екран в нов прозорец</span></button></nav>
+    <nav class="layers" role="tablist" aria-label="Нива на анализа"><button class="ly" role="tab" data-l="bot"><span>Бот</span><i id="cnt-bot"></i></button><button class="ly" role="tab" data-l="ict"><span>ICT</span><i id="cnt-ict"></i></button><button class="ly" role="tab" data-l="of"><span>Orderflow</span><i id="cnt-of"></i></button><button class="ly" role="tab" data-l="opt"><span>Опции</span><i id="cnt-opt"></i></button><button class="ly" role="tab" data-l="macro"><span>Макро</span><i id="cnt-macro"></i></button><button class="ly" role="tab" data-l="quant"><span>Quant</span><i id="cnt-quant"></i></button><button type="button" class="pfull" id="pfull" title="Всички графики и данни на цял екран, с табове отстрани"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2h4v4H2zM8 2h4v4H8zM2 8h4v4H2zM8 8h4v4H8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Терминал: всички графики и данни</span></button></nav>
     <div class="layer" data-l="bot" role="tabpanel">
-    <section id="sec-set"><h2>Настройки<span class="sub">пазят се в този браузър</span></h2>
+    <div class="lhead"><b>Бот</b><span>правилата на системата, сигналите и сделките</span><em>сигналите се смятат на всеки 30 сек</em></div>
+    <section id="sec-rules" class="key c5"><h2>Правилата на системата<span class="sub">тествани 2020–2026</span></h2><div class="rules" id="rules"><span class="skel">…</span></div></section>
+    <section id="sec-funnel" class="c7"><h2>Фунията на бота<span class="sub">всеки сигнал за последните 400 дни</span></h2><div id="funnel"><span class="skel">…</span></div></section>
+    <section id="sec-sns" class="c5"><h2>SNS: седмичен филтър<span class="sub">1ч свещи, български час</span></h2><div id="sns"><span class="skel">…</span></div></section>
+    <section id="sec-trades" class="c7"><h2>Последни сделки на бота</h2><table id="trades"></table></section>
+    <section id="sec-journal" class="c8"><h2>Дневник<span class="sub">вход, стоп, цел и кое е ударено · journal.json</span></h2><p class="note" id="jsum"></p><div class="jwrap"><table id="journal"></table></div><p class="note" id="jnote"></p></section>
+    <section id="sec-set" class="c4"><h2>Настройки<span class="sub">пазят се в този браузър</span></h2>
       <div class="set">
         <label>Режим<select id="mode"><option value="normal">Нормален</option><option value="safe">Защитен</option></select></label>
         <label title="Като при Бисер Варчев: сигналът се взема само ако има още потвърждение: CCI се връща през ±100, обратна свещ или избит сноп от стопове (последните 3 свещи). Тест 2016–2026: 315 сделки вместо 348, 45,3 R вместо 44,5 R, 0 провала вместо 1.">Потвърждение по Варчев<select id="varchev"><option value="off">Изключено</option><option value="on">Включено</option></select></label><label>Стъпка<select id="stepSel"><option value="auto">Авто</option><option value="0">1 · 2 800 $</option><option value="1">2 · 5 600 $</option><option value="2">3 · 9 200 $</option></select></label>
@@ -293,35 +316,35 @@ body.panels .layer section h2{margin:-16px -18px 14px;padding:11px 18px;border-b
       </div>
       <div class="acct" id="acct" hidden></div>
       <p class="note" id="modenote"></p></section>
-    <section id="sec-funnel"><h2>Фунията на бота<span class="sub">всеки сигнал за последните 400 дни</span></h2><div id="funnel"><span class="skel">…</span></div></section>
-    <section id="sec-rules"><h2>Правилата на системата<span class="sub">тествани 2020–2026</span></h2><div class="rules" id="rules"><span class="skel">…</span></div></section>
-    <section id="sec-sns"><h2>SNS: седмичен филтър<span class="sub">1ч свещи, български час</span></h2><div id="sns"><span class="skel">…</span></div></section>
-    <section id="sec-trades"><h2>Последни сделки на бота</h2><table id="trades"></table></section>
-    <section id="sec-journal"><h2>Дневник<span class="sub">вход, стоп, цел и кое е ударено · journal.json</span></h2><p class="note" id="jsum"></p><div class="jwrap"><table id="journal"></table></div><p class="note" id="jnote"></p></section>
     </div>
     <div class="layer" data-l="ict" role="tabpanel">
-    <section><h2>ICT: зони и ликвидност<span class="sub">4h, от свещите</span></h2><div class="fl" id="f-ict"><span class="skel">Зареждане…</span></div><p class="note">FVG = празнина, която цената често идва да запълни. Order block = последната насрещна свещ преди силен ход. SMT = BTC и ETH не са съгласни за новия връх/дъно. Изметена ликвидност = цената мина зад стоповете на тълпата и се върна. Зоните са на графиката (бутон „ICT зони“).</p></section>
-    <section><h2>Зоните сега<span class="sub">най-близките до цената</span></h2><div class="zl" id="ictzones"></div></section>
+    <div class="lhead"><b>ICT</b><span>зони, ликвидност и структура по 4h свещите</span><em>обновява се на всяка минута</em></div>
+    <section class="key c5"><h2>ICT: зони и ликвидност<span class="sub">4h, от свещите</span></h2><div class="fl" id="f-ict"><span class="skel">Зареждане…</span></div><p class="note">FVG = празнина, която цената често идва да запълни. Order block = последната насрещна свещ преди силен ход. SMT = BTC и ETH не са съгласни за новия връх/дъно. Изметена ликвидност = цената мина зад стоповете на тълпата и се върна. Зоните са на графиката (бутон „ICT зони“).</p></section>
+    <section class="c7"><h2>Зоните сега<span class="sub">най-близките до цената</span></h2><div class="zl" id="ictzones"></div></section>
     </div>
     <div class="layer" data-l="of" role="tabpanel">
-    <section><h2>Orderflow: кой натиска<span class="sub">Binance фючърси</span></h2><div class="fl" id="f-of"><span class="skel">Зареждане…</span></div><p class="note">Данни в реално време, не тествани правила. Funding тествах като правило за 2020–2026 и не подобри бота.</p></section>
-    <section><h2>Събития в книгата<span class="sub" id="evsub">от записа на живо</span></h2><div class="evctl"><label class="sw"><input type="checkbox" id="snd"> Звук при отблъскване</label><span class="note" id="pullrate"></span></div><div id="evlog" class="evlog"><span class="skel">Чакам данни от сървъра…</span></div></section>
+    <div class="lhead"><b>Orderflow</b><span>кой натиска във фючърсите и какво става в книгата</span><em>пазарът на минута, книгата на 2 сек</em></div>
+    <section class="key c5"><h2>Orderflow: кой натиска<span class="sub">Binance фючърси</span></h2><div class="fl" id="f-of"><span class="skel">Зареждане…</span></div><p class="note">Данни в реално време, не тествани правила. Funding тествах като правило за 2020–2026 и не подобри бота.</p></section>
+    <section class="c7"><h2>Събития в книгата<span class="sub" id="evsub">от записа на живо</span></h2><div class="evctl"><label class="sw"><input type="checkbox" id="snd"> Звук при отблъскване</label><span class="note" id="pullrate"></span></div><div id="evlog" class="evlog"><span class="skel">Чакам данни от сървъра…</span></div></section>
     </div>
     <div class="layer" data-l="opt" role="tabpanel">
+    <div class="lhead"><b>Опции</b><span>отворени опции, гама, vanna, IV стени и skew</span><em>обновява се на всяка минута</em></div>
     <section id="sec-options" class="ladder"><h2>Опции на Binance<span class="sub" id="optsub"></span></h2><svg id="ladder" role="img" aria-label="Отворени опции по страйк"></svg><div class="kv" id="optkv"></div></section>
-    <section id="sec-skew"><h2>IV стени и skew<span class="sub" id="skewsub"></span></h2><div class="ivref" id="ivref" role="group" aria-label="Откъде се мерят IV стените"><span>Стени от</span><button type="button" class="tf" data-r="open">отварянето на деня</button><button type="button" class="tf" data-r="now">цената сега</button></div><svg id="skewsvg" role="img" aria-label="Волатилност по страйкове"></svg><div class="kv" id="skewkv"></div><p class="note">Кривата показва колко скъпи са опциите на всяка цена: отляво путове под цената, отдясно колове над нея. Вдигната лява страна = пазарът плаща повече за защита от спад. Стените се местят, когато волатилността се смени.</p></section>
-    <section><h2>Опции: за и против<span class="sub"></span></h2><div class="fl" id="f-opt"><span class="skel">Зареждане…</span></div><p class="note">GEX и vanna са по стандартното допускане, че дилърите са дълги колове и къси путове. Приблизителни са.</p></section>
     <section><h2>GEX и vanna по страйкове<span class="sub" id="gexsub"></span></h2><svg id="gexsvg" role="img" aria-label="Гама и vanna експозиция по страйк"></svg><div class="kv" id="gexkv"></div></section>
+    <section class="key c5"><h2>Опции: за и против<span class="sub"></span></h2><div class="fl" id="f-opt"><span class="skel">Зареждане…</span></div><p class="note">GEX и vanna са по стандартното допускане, че дилърите са дълги колове и къси путове. Приблизителни са.</p></section>
+    <section id="sec-skew" class="c7"><h2>IV стени и skew<span class="sub" id="skewsub"></span></h2><div class="ivref" id="ivref" role="group" aria-label="Откъде се мерят IV стените"><span>Стени от</span><button type="button" class="tf" data-r="open">отварянето на деня</button><button type="button" class="tf" data-r="now">цената сега</button></div><svg id="skewsvg" role="img" aria-label="Волатилност по страйкове"></svg><div class="kv" id="skewkv"></div><p class="note">Кривата показва колко скъпи са опциите на всяка цена: отляво путове под цената, отдясно колове над нея. Вдигната лява страна = пазарът плаща повече за защита от спад. Стените се местят, когато волатилността се смени.</p></section>
     </div>
     <div class="layer" data-l="macro" role="tabpanel">
-    <section><h2>Макро: парите в света<span class="sub">FRED, CFTC</span></h2><div class="fl" id="f-macro"><span class="skel">Зареждане…</span></div><p class="note">Бавни данни (дневни и седмични). Показват посоката на вятъра за месеци, не за следващата 4h свещ.</p></section>
-    <section><h2>Графики<span class="sub">последните 12 месеца</span></h2><div id="macrocharts" class="mc"></div></section>
-    <section id="sec-news"><h2>Новини<span class="sub">силните за долара тази седмица · ForexFactory, CoinDesk</span></h2><div id="cal"><span class="skel">Зареждане…</span></div><div id="news"></div></section>
+    <div class="lhead"><b>Макро</b><span>ликвидност, долар, лихви, позиции на фондовете и новини</span><em>данните са дневни и седмични, проверка на час</em></div>
+    <section class="key c5"><h2>Макро: парите в света<span class="sub">FRED, CFTC</span></h2><div class="fl" id="f-macro"><span class="skel">Зареждане…</span></div><p class="note">Бавни данни (дневни и седмични). Показват посоката на вятъра за месеци, не за следващата 4h свещ.</p></section>
+    <section class="c7"><h2>Графики<span class="sub">последните 12 месеца</span></h2><div id="macrocharts" class="mc"></div></section>
+    <section id="sec-news" class="c12"><h2>Новини<span class="sub">силните за долара тази седмица · ForexFactory, CoinDesk</span></h2><div id="cal"><span class="skel">Зареждане…</span></div><div id="news"></div></section>
     </div>
     <div class="layer" data-l="quant" role="tabpanel">
-    <section><h2>Quant: числата зад бота<span class="sub"></span></h2><div class="fl" id="f-quant"><span class="skel">Зареждане…</span></div><p class="note">Изчислено от сделките на бота и свещите. Монте Карло и „Провери идея“ са по-долу.</p></section>
-    <section id="sec-mc"><h2>Монте Карло за акаунта<span class="sub">10 000 опита</span></h2><div id="mc"></div></section>
-    <section id="sec-idea"><h2>Провери идея<span class="sub">щеше ли да печели от 2019 насам</span></h2><div id="idea"></div></section>
+    <div class="lhead"><b>Quant</b><span>числата зад бота, Монте Карло и проверка на идеи</span><em>смята се от сделките на бота</em></div>
+    <section class="key c4"><h2>Quant: числата зад бота<span class="sub"></span></h2><div class="fl" id="f-quant"><span class="skel">Зареждане…</span></div><p class="note">Изчислено от сделките на бота и свещите. Монте Карло и „Провери идея“ са по-долу.</p></section>
+    <section id="sec-mc" class="c4"><h2>Монте Карло за акаунта<span class="sub">10 000 опита</span></h2><div id="mc"></div></section>
+    <section id="sec-idea" class="c4"><h2>Провери идея<span class="sub">щеше ли да печели от 2019 насам</span></h2><div id="idea"></div></section>
     </div>
   </aside>
 </main>
@@ -340,10 +363,16 @@ body.panels .layer section h2{margin:-16px -18px 14px;padding:11px 18px;border-b
   const set = c => { m.classList.toggle('closed', c); b.setAttribute('aria-expanded', String(!c)); b.title = b.ariaLabel = c ? 'Покажи панела' : 'Скрий панела'; try { localStorage.setItem('ams_side', c ? '0' : '1'); } catch {} };
   try { if (localStorage.getItem('ams_side') === '0') set(true); } catch {}
   b.addEventListener('click', () => set(!m.classList.contains('closed'))); }</script>
-<script>{ const P = document.body.classList.contains('panels'), b = document.getElementById('pfull'), url = location.pathname + '?panels=1';   // всички добавки на цял екран, в отделен прозорец
-  if (P) { document.title = 'Панели · AMS терминал'; b.querySelector('span').textContent = window.opener ? 'Затвори прозореца' : 'Към графиката'; }
-  b.addEventListener('click', () => { if (P) { if (window.opener) window.close(); else location.href = location.pathname; return; }
-    const w = window.open(url, 'ams_panels', 'popup,width=' + Math.min(1700, screen.availWidth) + ',height=' + Math.min(1000, screen.availHeight)); if (!w) location.href = url; }); }</script>
+<script>{ // терминалът: всички добавки на цял екран в същата страница, с табове отстрани; до графиката панелът остава сбит
+  const b = document.getElementById('pfull'), sp = b.querySelector('span'), ic = b.querySelector('path'), grid = ic.getAttribute('d');
+  if (/[?&]panels\b/.test(location.search)) history.replaceState(null, '', location.pathname + '#terminal');   // старият адрес на отделния прозорец
+  const on = () => location.hash === '#terminal';
+  const set = () => { const v = on(); document.body.classList.toggle('panels', v);
+    sp.textContent = v ? 'Към графиката' : 'Терминал: всички графики и данни'; b.title = v ? 'Обратно към графиката' : 'Всички графики и данни на цял екран, с табове отстрани'; ic.setAttribute('d', v ? 'M8.5 3L4.5 7l4 4M4.5 7H12' : grid);
+    document.title = (v ? 'Терминал · ' : '') + 'AMS терминал · BTCUSDT.P';
+    requestAnimationFrame(() => { dispatchEvent(new Event('resize')); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsRedraw) window.amsRedraw(); }); };   // графиките се мерят по ширината си
+  b.addEventListener('click', () => { if (on()) { history.replaceState(null, '', location.pathname + location.search); set(); } else location.hash = 'terminal'; });
+  addEventListener('hashchange', set); set(); }</script>
 <script>{ // логото горе вляво е меню: акаунт, настройки, изход
   const $ = id => document.getElementById(id), btn = $('brandbtn'), menu = $('bmenu'), ME = window.AMS_ME || null, out = $('bout');
   const local = ['localhost', '127.0.0.1'].includes(location.hostname), cloud = window.AMS_CLOUD || '';

@@ -69,7 +69,7 @@ async function indexFor(user, res) {   // the page with the account's own data (
 }
 const server = http.createServer((req, res) => {
   const o = req.headers.origin, pathOnly = req.url.split('?')[0];
-  if (req.url === '/ping') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
+  if (req.url === '/ping') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return res.end('ok ' + (process.env.RENDER_GIT_COMMIT || '').slice(0, 7)); }   // which version is running, to check a deploy from outside
   if (AUTH) {
     if (pathOnly === '/login') return auth.loginRoute(req, res);
     if (pathOnly === '/logout') return auth.logoutRoute(res);
