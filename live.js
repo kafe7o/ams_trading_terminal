@@ -108,7 +108,7 @@ function createRecorder(opts = {}) {
   }
   function whales(since = 0) {   // the Whales tab: 1m candles and the big orders since `since`
     prune(); const s = minute(since) - 60e3;
-    return { now: now(), since: status.since, filled: status.filled || status.since, min: WMIN, candles: [...candles.values()].filter(c => c.t >= s).sort((x, y) => x.t - y.t).map(c => [c.t, c.o, c.h, c.l, c.c]), whale: whale.filter(x => x.t >= since - 5e3) };
+    return { now: now(), since: status.since, filled: status.filled || status.since, min: WMIN, nc: candles.size, nw: whale.length, candles: [...candles.values()].filter(c => c.t >= s).sort((x, y) => x.t - y.t).map(c => [c.t, c.o, c.h, c.l, c.c]), whale: whale.filter(x => x.t >= since - 5e3) };
   }
   function save() {
     if (!file || !fs) return;
