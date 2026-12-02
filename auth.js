@@ -37,7 +37,7 @@ const locked = ip => { const t = tries.get(ip); return t && t.until > Date.now()
 function fail(ip) { const t = tries.get(ip) || { n: 0, until: 0 }; t.n++; if (t.n >= 5) { t.until = Date.now() + 15 * 60e3; t.n = 0; } tries.set(ip, t); if (tries.size > 5000) tries.clear(); }
 
 const PAGE = msg => `<!doctype html><html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Вход · AMS терминал</title>
+<link rel="icon" type="image/png" href="/favicon.png"><title>Вход · AMS терминал</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
