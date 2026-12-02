@@ -34,6 +34,7 @@ function label(g, x, y, text, bg, fg = '#0a0a0a') {
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y + 0.5);
 }
 window.amsPosPaint = (g, W, H) => {
+  { const pd = $('posdel'); if (pd && pd.hidden === !!sel) pd.hidden = !sel; }   // the delete chip shows only while a position is selected
   if (!A() || !A().ovX) return;
   const risk = riskNow(), mark = A().mark; PW = W;
   for (const p of P) {
