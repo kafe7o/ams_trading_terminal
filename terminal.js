@@ -55,13 +55,13 @@ chart.subscribeCrosshairMove(p => { const i = p && p.logical != null ? Math.roun
 const markers = LW.createSeriesMarkers(candles, []);
 
 // ---------- overlays: volume profile, liquidation heat, liquidity (stop pools), walls, bot stop ----------
-const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
+const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true, ivw: true }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
 const cv = document.createElement('canvas'); cv.className = 'ov'; $('chart').appendChild(cv);
 window.amsSetLines = () => setLines();
 window.ams = { get mark() { return mark; }, get tf() { return CTF; }, chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
 const showLayer = k => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
   for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); try { localStorage.setItem('ams_layer', k); } catch {}
-  const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
+  const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'ivw', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
   for (const key of Object.keys(OV)) OV[key] = P.includes(key);   // the chart shows what the open level talks about
   document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]); });
   if (typeof setLines === 'function' && ovX) { setLines(); drawOv(); } window.dispatchEvent(new CustomEvent('amslayer', { detail: k })); };
@@ -178,13 +178,14 @@ function renderICT() {
   $('ictzones').innerHTML = rows.length ? rows.map(z => `<div class="z"><span class="k ${z.dir === 'bull' ? 'L' : 'S'}">${z.kind} ${z.dir === 'bull' ? 'бича' : 'меча'}</span><b>${fmt(z.bot)}–${fmt(z.top)}</b><small>${z.inside ? 'цената е вътре' : pct(((z.dir === 'bull' ? z.top : z.bot) / c - 1) * 100, 1)}</small></div>`).join('')
     : '<p class="note">Няма отворени зони в последните 400 свещи.</p>';
 }
-let linesKey = '';
+let linesKey = '', ivw = null;
 function setLines() {   // horizontal levels as price lines on the candle series; rebuilt only when they change, so the labels never blink
   const want = [];
   const add = (price, color, title, style = 2) => want.push({ price: Math.round(price), color, title, lineStyle: style, lineWidth: 1, axisLabelVisible: true });
   if (!ovX) return;
   if (OV.pool) { const s = swings(ovX, 3, 2); for (const o of s.up) add(o.p, '#8b8f96', `сноп стопове на шортове${o.n > 1 ? ' ×' + o.n : ''}`); for (const o of s.dn) add(o.p, '#8b8f96', `сноп стопове на лонгове${o.n > 1 ? ' ×' + o.n : ''}`); }
   if (OV.wall && walls) { if (walls.c) add(walls.c, '#4c8dff', 'кол стена', 1); if (walls.p) add(walls.p, '#4c8dff', 'пут стена', 1); if (walls.pain) add(walls.pain, '#4c8dff', 'max pain', 3); }
+  if (OV.ivw && ivw) for (const k of [2, 1, -1, -2]) add(ivw.ref + k * ivw.s, '#b388ff', `IV ${k > 0 ? '+' : '−'}${Math.abs(k)}σ днес`, k % 2 ? 2 : 3);   // options-implied move for today, from the day's open
   if (OV.stop && botStop) add(botStop.p, '#f6465d', botStop.t, 2);
   if (OV.stop && stopAdv) add(stopAdv.sl, '#ff7a17', 'стоп зад сноповете', 1);
   if (idea) { add(idea.e, '#e8e9eb', 'идея: вход', 2); add(idea.sl, '#f6465d', 'идея: стоп', 2); add(idea.tp, '#0ecb81', 'идея: цел', 2); }
@@ -654,6 +655,13 @@ async function loadOptions(S, rv) {
   const byK = arr => { const m = new Map(); for (const o of arr) m.set(o.k, (m.get(o.k) || 0) + o.oi); return m; };
   const cM = byK(calls), pM = byK(puts);
   const cWall = [...cM].filter(([k]) => k > S).sort((a, b) => b[1] - a[1])[0], pWall = [...pM].filter(([k]) => k < S).sort((a, b) => b[1] - a[1])[0];
+  // IV walls: today's expected move from the nearest expiry's at-the-money implied volatility, around today's open (00:00 UTC)
+  const e0 = exps.find(e => toT(e) - now > 12 * 3600e3), atm0 = e0 && marks.filter(m => m.symbol.split('-')[1] === e0).map(m => ({ k: +m.symbol.split('-')[2], iv: +m.markIV })).filter(m => m.iv > 0);
+  if (atm0 && atm0.length) {
+    const kN = atm0.reduce((b, m) => Math.abs(m.k - S) < Math.abs(b - S) ? m.k : b, atm0[0].k), ivs = atm0.filter(m => m.k === kN).map(m => m.iv), iv0 = ivs.reduce((a, b) => a + b, 0) / ivs.length;
+    const day0 = Math.floor(now / 864e5) * 864e5, bar = ovX && ovX.find(x => x.t === day0), ref = bar ? bar.o : S;
+    ivw = { ref, s: ref * iv0 * Math.sqrt(1 / 365), iv: iv0 * 100, e: e0 };
+  }
   walls = { c: cWall && cWall[0], p: pWall && pWall[0], pain: pain && pain[0] }; setLines();
   const gex = all.reduce((s, o) => s + (o.m ? +o.m.gamma * o.oi * S * S * 0.01 * (o.t === 'C' ? 1 : -1) : 0), 0);
   const eIV = near.find(e => toT(e) - now > 6 * 864e5) || near[near.length - 1];
@@ -665,7 +673,7 @@ async function loadOptions(S, rv) {
   $('optsub').textContent = `${near.length} падежа до ${near[near.length - 1].slice(4, 6)}.${near[near.length - 1].slice(2, 4)}`;
   $('optkv').innerHTML = [['Max pain (' + e1.slice(4, 6) + '.' + e1.slice(2, 4) + ', след ' + days + ' д.)', pain ? fmt(pain[0]) : '–'], ['Пут/кол', fmt(pcr, 2)],
     ['Стена кол (над цената)', cWall ? `${fmt(cWall[0])} · ${fmt(cWall[1], 0)} BTC` : '–'], ['Стена пут (под цената)', pWall ? `${fmt(pWall[0])} · ${fmt(pWall[1], 0)} BTC` : '–'],
-    ['Гама на дилърите', `${gex >= 0 ? '+' : ''}${fmt(gex / 1e6, 1)} млн $ / 1%`], ['Очаквана / реална волат.', `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`]]
+    ['Гама на дилърите', `${gex >= 0 ? '+' : ''}${fmt(gex / 1e6, 1)} млн $ / 1%`], ['Очаквана / реална волат.', `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`], ...(ivw ? [['IV стени днес ±1σ (от отварянето ' + fmt(ivw.ref) + ')', `${fmt(ivw.ref - ivw.s)} – ${fmt(ivw.ref + ivw.s)}`], ['±2σ · волатилност ' + fmt(ivw.iv, 0) + '% (падеж ' + ivw.e.slice(4, 6) + '.' + ivw.e.slice(2, 4) + ')', `${fmt(ivw.ref - 2 * ivw.s)} – ${fmt(ivw.ref + 2 * ivw.s)}`]] : [])]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   return [...gv.factors,
     { n: 'Max pain на опциите', v: pain ? fmt(pain[0]) : '–', f: days <= 7 && dPain > 2 ? 'short' : days <= 7 && dPain < -2 ? 'long' : 'n', s: days <= 7 ? -dPain / 5 : 0,
