@@ -14,3 +14,13 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # Логин: двата акаунта във вид  име:парола  (задават се в Render → Environment, не тук)
+      - key: AMS_USER1
+        sync: false
+      - key: AMS_USER2
+        sync: false
+      # Данните на акаунтите (позиции, рисунки, настройки): безплатна база от upstash.com
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false

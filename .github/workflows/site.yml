@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ !github.event.repository.private }}   # след като хранилището стане Private, сайтът е само в Render (с логин)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

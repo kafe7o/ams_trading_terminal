@@ -4,6 +4,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = 8787, HOSTS = { fapi: 'fapi.binance.com', eapi: 'eapi.binance.com' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json' };
+const auth = require('./auth.js');   // login for the cloud site; on your PC there is no login
 const live = require('./live.js'), rec = live.createRecorder({ file: path.join(__dirname, 'live_cache.json') });
 const cache = new Map();   // short cache so many panels do not hammer Binance
 async function proxy(host, rest, res) {
@@ -59,10 +60,29 @@ async function news(res) {
       ncache.rss = [...x.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 15).map(([, it]) => ({ title: unx((it.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''), link: unx((it.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || ''), t: Date.parse(unx((it.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '')) })).filter(n => n.title); } } catch (e) {} }
   res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cal: ncache.cal || [], news: ncache.rss || [], calErr: ncache.calErr || '', act: [...mfx.values()].filter(v => v.actual), actErr: ncache.actErr || '' }));
 }
+const AUTH = CLOUD && auth.enabled;   // accounts set in Render: nothing is served without signing in
+async function indexFor(user, res) {   // the page with the account's own data (positions, drawings, settings) put in before the scripts start
+  let st = { rev: 0, k: {} }; try { st = await auth.loadState(user); } catch (e) { /* storage down: the browser's copy is used */ }
+  const me = JSON.stringify({ user, persist: auth.persist, state: st }).replace(/</g, '\\u003c');
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<script src="cloud.js"></script>', `<script>window.AMS_ME=${me}</script>\n<script src="sync.js"></script>\n<script src="cloud.js"></script>`);
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'SAMEORIGIN' }); res.end(html);
+}
 const server = http.createServer((req, res) => {
-  const o = req.headers.origin; if (o && ORIGINS.test(o)) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); }
-  if (req.url === '/news') return news(res);
+  const o = req.headers.origin, pathOnly = req.url.split('?')[0];
   if (req.url === '/ping') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
+  if (AUTH) {
+    if (pathOnly === '/login') return auth.loginRoute(req, res);
+    if (pathOnly === '/logout') return auth.logoutRoute(res);
+    const user = auth.who(req);
+    if (!user) {
+      if (req.method === 'GET' && (pathOnly === '/' || pathOnly.endsWith('.html'))) { res.writeHead(302, { location: '/login', 'cache-control': 'no-store' }); return res.end(); }
+      res.writeHead(401, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end('{"error":"login"}');
+    }
+    if (pathOnly === '/me') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify({ user })); }
+    if (pathOnly === '/me/state') return auth.stateRoute(req, res, user);
+    if (pathOnly === '/' || pathOnly === '/index.html') return indexFor(user, res);
+  } else if (o && ORIGINS.test(o)) { res.setHeader('access-control-allow-origin', o); res.setHeader('vary', 'origin'); }
+  if (req.url === '/news') return news(res);
   if (/^\/live(\?|$)/.test(req.url)) {   // order book heatmap, 1m footprint candles and liquidations recorded by live.js
     const since = +(new URL(req.url, 'http://x').searchParams.get('since') || 0);
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(rec.snapshot(since)));
@@ -79,7 +99,7 @@ const server = http.createServer((req, res) => {
   const m = req.url.match(/^\/p\/(fapi|eapi)(\/.*)$/);
   if (m) return proxy(m[1], m[2], res);
   const f = path.join(__dirname, req.url === '/' ? 'index.html' : path.basename(req.url.split('?')[0]));
-  if (!f.startsWith(__dirname) || !fs.existsSync(f)) { res.writeHead(404); return res.end('not found'); }
+  if (!f.startsWith(__dirname) || !fs.existsSync(f) || /^(auth|server)\.js$|^\.|\.(bat|yaml|yml|md)$|^package\.json$/.test(path.basename(f))) { res.writeHead(404); return res.end('not found'); }
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); fs.createReadStream(f).pipe(res);
 });
 server.on('error', e => { if (e.code === 'EADDRINUSE') { console.log('Терминалът вече върви в друг прозорец. Този може да го затвориш.'); process.exit(0); } throw e; });

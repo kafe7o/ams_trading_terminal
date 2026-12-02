@@ -807,7 +807,7 @@ async function tickPrice() {
 }
 // ---------- macro: FRED (Fed balance sheet, TGA, reverse repo, dollar, yields, Fed funds) and CFTC COT for CME bitcoin ----------
 async function fredS(id) {
-  const t = await fetch(local ? `/m/fred?id=${id}` : `data/fred_${id}.csv`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('FRED ' + id); return r.text(); });
+  const t = await fetch(local || window.AMS_SERVED ? `/m/fred?id=${id}` : `data/fred_${id}.csv`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('FRED ' + id); return r.text(); });
   return t.trim().split('\n').slice(1).map(l => { const [d, v] = l.split(','); return [Date.parse(d), v == null || v.trim() === '' || v.trim() === '.' ? NaN : +v]; })   /* empty = no data that day (holiday), not 0 */.filter(x => isFinite(x[0]) && isFinite(x[1]));
 }
 const asOf = (s, t) => { let v = null; for (const [d, x] of s) { if (d > t) break; v = x; } return v; };
@@ -820,7 +820,7 @@ function spark(pts, color) {   // pts: [t, v] for the last 12 months
 }
 async function loadMacro() {
   const ids = ['WALCL', 'WTREGEN', 'RRPONTSYD', 'DTWEXBGS', 'DGS10', 'T10Y2Y', 'DFF', 'T5YIE', 'DCOILWTICO'];
-  const got = await Promise.allSettled([...ids.map(fredS), fetch(local ? '/m/cot' : 'data/cot.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('COT'); return r.json(); })]);
+  const got = await Promise.allSettled([...ids.map(fredS), fetch(local || window.AMS_SERVED ? '/m/cot' : 'data/cot.json', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('COT'); return r.json(); })]);
   const S = {}; ids.forEach((id, i) => { if (got[i].status === 'fulfilled' && got[i].value.length) S[id] = got[i].value; });
   const cot = got[ids.length].status === 'fulfilled' ? got[ids.length].value : null;
   const F = [], cards = [], yr = Date.now() - 365 * 864e5, last12 = s => s.filter(p => p[0] >= yr);
