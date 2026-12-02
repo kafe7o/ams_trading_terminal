@@ -669,12 +669,16 @@ async function loadOptions(S, rv) {
   const byK = arr => { const m = new Map(); for (const o of arr) m.set(o.k, (m.get(o.k) || 0) + o.oi); return m; };
   const cM = byK(calls), pM = byK(puts);
   const cWall = [...cM].filter(([k]) => k > S).sort((a, b) => b[1] - a[1])[0], pWall = [...pM].filter(([k]) => k < S).sort((a, b) => b[1] - a[1])[0];
-  // IV walls: today's expected move from the nearest expiry's at-the-money implied volatility, around today's open (00:00 UTC)
-  const e0 = exps.find(e => toT(e) - now > 12 * 3600e3), atm0 = e0 && marks.filter(m => m.symbol.split('-')[1] === e0).map(m => ({ k: +m.symbol.split('-')[2], iv: +m.markIV })).filter(m => m.iv > 0);
-  if (atm0 && atm0.length) {
-    const kN = atm0.reduce((b, m) => Math.abs(m.k - S) < Math.abs(b - S) ? m.k : b, atm0[0].k), ivs = atm0.filter(m => m.k === kN).map(m => m.iv), iv0 = ivs.reduce((a, b) => a + b, 0) / ivs.length;
-    const day0 = Math.floor(now / 864e5) * 864e5, bar = ovX && ovX.find(x => x.t === day0), ref = bar ? bar.o : S;
-    ivw = { ref, s: ref * iv0 * Math.sqrt(1 / 365), iv: iv0 * 100, e: e0 };
+  // IV walls + skew monitor: the nearest expiry's implied volatility by strike (puts below the price, calls above), like the Quantpad video
+  const e0 = exps.find(e => toT(e) - now > 12 * 3600e3), m0 = e0 ? marks.filter(m => m.symbol.split('-')[1] === e0 && +m.markIV > 0).map(m => ({ k: +m.symbol.split('-')[2], t: m.symbol.split('-')[3], iv: +m.markIV, d: +m.delta })) : [];
+  if (m0.length) {
+    const kN = m0.reduce((b, m) => Math.abs(m.k - S) < Math.abs(b - S) ? m.k : b, m0[0].k), ivs = m0.filter(m => m.k === kN).map(m => m.iv), iv0 = ivs.reduce((a, b) => a + b, 0) / ivs.length;
+    const day0 = Math.floor(now / 864e5) * 864e5, bar = ovX && ovX.find(x => x.t === day0), byK = new Map();
+    for (const m of m0) { const o = byK.get(m.k) || {}; o[m.t] = m.iv; byK.set(m.k, o); }
+    const pts = [...byK].filter(([k]) => Math.abs(k / S - 1) <= 0.2).map(([k, o]) => [k, (k === kN ? iv0 : k < S ? (o.P || o.C) : (o.C || o.P)) * 100]).sort((a, b) => a[0] - b[0]);
+    const d25 = (t, d) => m0.filter(m => m.t === t && isFinite(m.d)).sort((a, b) => Math.abs(a.d - d) - Math.abs(b.d - d))[0], p25 = d25('P', -0.25), c25 = d25('C', 0.25);
+    skew = { S, open: bar ? bar.o : S, iv0, e: e0, pts, rr: p25 && c25 ? (p25.iv - c25.iv) * 100 : null };
+    renderSkew();
   }
   walls = { c: cWall && cWall[0], p: pWall && pWall[0], pain: pain && pain[0] }; setLines();
   const gex = all.reduce((s, o) => s + (o.m ? +o.m.gamma * o.oi * S * S * 0.01 * (o.t === 'C' ? 1 : -1) : 0), 0);
@@ -687,7 +691,7 @@ async function loadOptions(S, rv) {
   $('optsub').textContent = `${near.length} падежа до ${near[near.length - 1].slice(4, 6)}.${near[near.length - 1].slice(2, 4)}`;
   $('optkv').innerHTML = [['Max pain (' + e1.slice(4, 6) + '.' + e1.slice(2, 4) + ', след ' + days + ' д.)', pain ? fmt(pain[0]) : '–'], ['Пут/кол', fmt(pcr, 2)],
     ['Стена кол (над цената)', cWall ? `${fmt(cWall[0])} · ${fmt(cWall[1], 0)} BTC` : '–'], ['Стена пут (под цената)', pWall ? `${fmt(pWall[0])} · ${fmt(pWall[1], 0)} BTC` : '–'],
-    ['Гама на дилърите', `${gex >= 0 ? '+' : ''}${fmt(gex / 1e6, 1)} млн $ / 1%`], ['Очаквана / реална волат.', `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`], ...(ivw ? [['IV стени днес ±1σ (от отварянето ' + fmt(ivw.ref) + ')', `${fmt(ivw.ref - ivw.s)} – ${fmt(ivw.ref + ivw.s)}`], ['±2σ · волатилност ' + fmt(ivw.iv, 0) + '% (падеж ' + ivw.e.slice(4, 6) + '.' + ivw.e.slice(2, 4) + ')', `${fmt(ivw.ref - 2 * ivw.s)} – ${fmt(ivw.ref + 2 * ivw.s)}`]] : [])]
+    ['Гама на дилърите', `${gex >= 0 ? '+' : ''}${fmt(gex / 1e6, 1)} млн $ / 1%`], ['Очаквана / реална волат.', `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`]]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
   return [...gv.factors,
     { n: 'Max pain на опциите', v: pain ? fmt(pain[0]) : '–', f: days <= 7 && dPain > 2 ? 'short' : days <= 7 && dPain < -2 ? 'long' : 'n', s: days <= 7 ? -dPain / 5 : 0,
@@ -705,6 +709,32 @@ const Ninv = p => { p = Math.min(0.999, Math.max(0.001, p)); const a = [-39.6968
   if (p < pl) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
   if (p > 1 - pl) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
   const q = p - 0.5, r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); };
+let skew = null;
+function renderSkew() {   // sets the IV walls (from the day's open or from the price now) and draws the skew curve
+  if (!skew) return;
+  const useOpen = (() => { try { return localStorage.getItem('ams_ivref') !== 'now'; } catch { return true; } })(), ref = useOpen ? skew.open : skew.S;
+  ivw = { ref, s: ref * skew.iv0 * Math.sqrt(1 / 365), iv: skew.iv0 * 100, e: skew.e };
+  if (!$('skewsvg')) return;
+  for (const b of document.querySelectorAll('#ivref button')) { b.classList.toggle('on', (b.dataset.r === 'open') === useOpen); b.setAttribute('aria-pressed', (b.dataset.r === 'open') === useOpen); }
+  const P = skew.pts, W = 380, H = 150, L = 36, R = 8, T = 12, B = 20;
+  $('skewsub').textContent = `падеж ${skew.e.slice(4, 6)}.${skew.e.slice(2, 4)} · ATM ${fmt(skew.iv0 * 100, 1)}%`;
+  if (P.length >= 3) {
+    const k0 = P[0][0], k1 = P[P.length - 1][0], lo = Math.min(...P.map(p => p[1])), hi = Math.max(...P.map(p => p[1])), pad = (hi - lo) * 0.12 || 1;
+    const X = k => L + (k - k0) / (k1 - k0) * (W - L - R), Y = v => T + (hi + pad - v) / (hi - lo + 2 * pad) * (H - T - B), xs = X(Math.min(k1, Math.max(k0, skew.S)));
+    const d = P.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
+    $('skewsvg').setAttribute('viewBox', `0 0 ${W} ${H}`);
+    $('skewsvg').innerHTML = `<path d="${d}L${X(k1).toFixed(1)} ${H - B}L${L} ${H - B}Z" fill="rgba(179,136,255,.10)"/>`
+      + [hi, (hi + lo) / 2, lo].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.06)"/><text x="${L - 5}" y="${Y(v) + 3}" text-anchor="end" class="sk-t">${fmt(v, 0)}%</text>`).join('')
+      + `<line x1="${xs}" x2="${xs}" y1="${T}" y2="${H - B}" stroke="#8b8f96" stroke-dasharray="3 3"/><text x="${Math.min(W - R - 34, Math.max(L + 34, xs))}" y="8" text-anchor="middle" class="sk-t sk-s">цена ${fmt(skew.S)}</text>`
+      + `<path d="${d}" fill="none" stroke="#b388ff" stroke-width="1.8" stroke-linejoin="round"/>` + P.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="1.8" fill="#b388ff"><title>${fmt(p[0])}: ${fmt(p[1], 1)}%</title></circle>`).join('')
+      + `<text x="${L}" y="${H - 6}" class="sk-t">${fmt(k0)} · путове</text><text x="${W - R}" y="${H - 6}" text-anchor="end" class="sk-t">колове · ${fmt(k1)}</text>`;
+  } else $('skewsvg').innerHTML = '';
+  const rr = skew.rr;
+  $('skewkv').innerHTML = [[`IV стени днес ±1σ (от ${useOpen ? 'отварянето' : 'цената сега'} ${fmt(ref)})`, `${fmt(ref - ivw.s)} – ${fmt(ref + ivw.s)}`], ['±2σ', `${fmt(ref - 2 * ivw.s)} – ${fmt(ref + 2 * ivw.s)}`],
+    ['Наклон (25Δ пут − кол)', rr == null ? 'няма делта от Binance' : `${rr >= 0 ? '+' : '−'}${fmt(Math.abs(rr), 1)} пункта`], ['Какво значи', rr == null ? '–' : rr > 1.5 ? 'путовете са по-скъпи: пазарът се пази от спад' : rr < -1.5 ? 'коловете са по-скъпи: пазарът гони нагоре' : 'балансирано']]
+    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+}
+document.addEventListener('click', e => { const b = e.target.closest('#ivref button'); if (!b) return; try { localStorage.setItem('ams_ivref', b.dataset.r); } catch {} renderSkew(); setLines(); drawOv(); });
 function gexVanna(all, S, toT, now) {
   const G = new Map(), Vn = new Map(); let vexT = 0, gexT = 0;
   for (const o of all) {
