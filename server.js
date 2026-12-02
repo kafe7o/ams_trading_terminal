@@ -70,6 +70,10 @@ async function indexFor(user, res) {   // the page with the account's own data (
 const server = http.createServer((req, res) => {
   const o = req.headers.origin, pathOnly = req.url.split('?')[0];
   if (req.url === '/ping') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return res.end('ok ' + (process.env.RENDER_GIT_COMMIT || '').slice(0, 7)); }   // which version is running, to check a deploy from outside
+  if (pathOnly === '/health') {   // how the recorder is doing, without signing in: nothing private, only counts and states
+    const w = rec.whales(Date.now()); res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    return res.end(JSON.stringify({ ver: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7), now: w.now, since: w.since, filled: w.filled, candles: w.nc, whales: w.nw, status: rec.status }));
+  }
   if (AUTH) {
     if (pathOnly === '/login') return auth.loginRoute(req, res);
     if (pathOnly === '/logout') return auth.logoutRoute(res);

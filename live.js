@@ -129,22 +129,25 @@ function createRecorder(opts = {}) {
 // Live feed from Binance USDT-M futures: websocket for trades + liquidations, REST for the order book every 5 s.
 function start(rec, log = console.log, opt = {}) {   // opt.light: the website on a phone, a smaller spot book less often
   const SYM = 'BTCUSDT', getJ = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-  const seed = () => getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(rec.seedKlines).catch(() => setTimeout(seed, 30e3));   // the cloud server may start before its network is up: try again
+  const seed = () => getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(r => { rec.seedKlines(r); rec.status.seed = 'ok'; }).catch(e => { rec.status.seed = 'грешка ' + (e.message || e); setTimeout(seed, 30e3); });   // the cloud server may start before its network is up: try again
   seed();
   // after a restart the whales of the last 6 hours are read again from Binance, newest first, slowly enough to stay far under its limits
   const sleep = ms => new Promise(r => setTimeout(r, ms)), CH = 45 * 60e3;   // Binance gives trades by time only in windows under an hour
-  const fillPast = async () => {
-    const end = rec.status.since;
+  const fillPast = async () => {   // gentle on purpose: the cloud server shares its address with others, and Binance blocks an address that asks too much
+    const end = rec.status.since; rec.status.fill = 'чете';
     for (let i = 0; i < 8; i++) { const b = end - i * CH, a = b - CH; let rows = [], from = null, fails = 0;
       for (;;) {
-        let d; try { d = await getJ(`https://fapi.binance.com/fapi/v1/aggTrades?symbol=${SYM}&limit=1000&` + (from == null ? `startTime=${a}&endTime=${b - 1}` : `fromId=${from}`)); } catch (e) { if (++fails > 20) return; await sleep(30e3); continue; }
+        let d; try { d = await getJ(`https://fapi.binance.com/fapi/v1/aggTrades?symbol=${SYM}&limit=1000&` + (from == null ? `startTime=${a}&endTime=${b - 1}` : `fromId=${from}`)); }
+        catch (e) { const code = String(e.message || e); if (code === '429' || code === '418' || code === '403') { rec.status.fill = 'спряно: Binance ограничи заявките (' + code + ')'; return; }   // never push against a limit
+          if (++fails > 5) { rec.status.fill = 'спряно: няма връзка (' + code + ')'; return; } await sleep(60e3); continue; }
         const inw = d.filter(x => x.T < b); for (const x of inw) rows.push({ p: x.p, q: x.q, T: x.T, m: x.m });
-        if (d.length < 1000 || inw.length < d.length) break; from = d[d.length - 1].a + 1; await sleep(900);
+        if (d.length < 1000 || inw.length < d.length) break; from = d[d.length - 1].a + 1; await sleep(2500);
       }
-      rec.backfill(rows); rec.status.filled = a; await sleep(900);
+      rec.backfill(rows); rec.status.filled = a; await sleep(2500);
     }
+    rec.status.fill = 'готово';
   };
-  if (typeof window === 'undefined' && !opt.light) setTimeout(fillPast, 5000);   // the server only; a browser tab does not need it
+  if (typeof window === 'undefined' && !opt.light) setTimeout(fillPast, 20e3);   // the server only, and after the candles and the book have started
   // order book = Binance futures (1000 levels, about ±0.2%) + Binance spot (5000 levels, much wider), summed per $10
   let spot = { bids: [], asks: [] }, spotAt = 0;
   const depth = async () => {

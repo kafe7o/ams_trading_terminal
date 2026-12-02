@@ -260,7 +260,8 @@ body.panels .chartwrap,body.panels .sidetab,body.panels .layers{display:none}
 .wt.on::before{content:"";position:absolute;left:12px;right:12px;top:-1px;height:2px;border-radius:0 0 2px 2px;background:var(--acc)}
 .wt:not(.on)+.wt:not(.on)::after{content:"";position:absolute;left:-2px;top:10px;bottom:10px;width:1px;background:var(--line2)}
 .wt:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
-.wt[data-w=chart]{margin-right:10px}
+.wt[data-w=live]{margin-right:10px}
+.chartbar>.tabs{display:none}   /* изгледите вече се сменят от табовете горе; „Чарт“ отпадна */
 /* до графиката панелът е сбит: само най-важното от всеки таб; всичко останало е в големите изгледи */
 body:not(.panels) .layer section:not(.key),body:not(.panels) .layer .note{display:none}
 .lhead{display:none}
@@ -304,7 +305,7 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
   <div class="stat"><b id="volh">…</b><span>волатилност (90 дни)</span></div>
   <div class="live"><span class="dot" id="dot"></span><span id="upd">свързване…</span></div>
 </header>
-<nav class="wtabs" id="wtabs" role="tablist" aria-label="Изгледи"><button type="button" class="wt on" role="tab" data-w="chart" aria-selected="true" title="Графиката със сбития панел"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 11V7M8 11V3.5M11.5 11V8.5"/></svg><span>Графика</span></button><button type="button" class="wt" role="tab" data-w="bot" aria-selected="false"><span>Бот</span><i></i></button><button type="button" class="wt" role="tab" data-w="ict" aria-selected="false"><span>ICT</span><i></i></button><button type="button" class="wt" role="tab" data-w="of" aria-selected="false"><span>Orderflow</span><i></i></button><button type="button" class="wt" role="tab" data-w="whale" aria-selected="false"><span>Китове</span></button><button type="button" class="wt" role="tab" data-w="opt" aria-selected="false"><span>Опции</span><i></i></button><button type="button" class="wt" role="tab" data-w="vol" aria-selected="false"><span>Волатилност</span></button><button type="button" class="wt" role="tab" data-w="macro" aria-selected="false"><span>Макро</span><i></i></button><button type="button" class="wt" role="tab" data-w="quant" aria-selected="false"><span>Quant</span><i></i></button></nav>
+<nav class="wtabs" id="wtabs" role="tablist" aria-label="Изгледи"><button type="button" class="wt on" role="tab" data-w="chart" aria-selected="true" title="Графиката със сбития панел"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 11V7M8 11V3.5M11.5 11V8.5"/></svg><span>Графика</span></button><button type="button" class="wt" role="tab" data-w="live" aria-selected="false" title="Книгата с поръчките на живо: стени, отпечатък и ликвидации"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10"/></svg><span>Книга на живо</span></button><button type="button" class="wt" role="tab" data-w="bot" aria-selected="false"><span>Бот</span><i></i></button><button type="button" class="wt" role="tab" data-w="ict" aria-selected="false"><span>ICT</span><i></i></button><button type="button" class="wt" role="tab" data-w="of" aria-selected="false"><span>Orderflow</span><i></i></button><button type="button" class="wt" role="tab" data-w="whale" aria-selected="false"><span>Китове</span></button><button type="button" class="wt" role="tab" data-w="opt" aria-selected="false"><span>Опции</span><i></i></button><button type="button" class="wt" role="tab" data-w="vol" aria-selected="false"><span>Волатилност</span></button><button type="button" class="wt" role="tab" data-w="macro" aria-selected="false"><span>Макро</span><i></i></button><button type="button" class="wt" role="tab" data-w="quant" aria-selected="false"><span>Quant</span><i></i></button></nav>
 <main>
   <div class="chartwrap">
     <div class="chartbar">
@@ -418,14 +419,15 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
   const L = ['bot', 'ict', 'of', 'opt', 'macro', 'quant'], tabs = [...document.querySelectorAll('.wt')], base = () => location.pathname;
   const saved = () => { try { const v = localStorage.getItem('ams_layer'); return L.includes(v) ? v : 'bot'; } catch (e) { return 'bot'; } };
   if (/[?&]panels\b/.test(location.search) || location.hash === '#terminal') history.replaceState(null, '', base() + '#' + saved());   // старите адреси
-  const X = ['vol', 'whale'], cur = () => { const h = location.hash.slice(1); return L.includes(h) || X.includes(h) ? h : null; };   // X: изгледи, които са само горе, без сбит вариант до графиката
-  const set = () => { const k = cur(); document.body.classList.toggle('panels', !!k);
+  const X = ['vol', 'whale'], cur = () => { const h = location.hash.slice(1); return L.includes(h) || X.includes(h) || h === 'live' ? h : null; };   // X: изгледи, които са само горе, без сбит вариант до графиката
+  const set = () => { const w = cur(), k = w === 'live' ? null : w; document.body.classList.toggle('panels', !!k);
+    if (!k) { const v = w === 'live' ? 'live' : 'bot', b = document.querySelector('.tab[data-v="' + v + '"]'); if (b && !b.classList.contains('on')) b.click(); }   // „Графика“ и „Книга на живо“ са двата изгледа на мястото на графиката
     const shown = (document.querySelector('.layer.on') || {}).dataset;
     if (X.includes(k)) for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k);
     else if (window.amsShowLayer && (k ? !shown || shown.l !== k : shown && X.includes(shown.l))) window.amsShowLayer(k || saved());   // след изглед само-горе панелът до графиката се връща на последния си таб
     if (k) { const d = document.querySelector('.layer[data-l="' + k + '"]'); if (d) d.scrollTop = 0; }
-    for (const t of tabs) { const on = t.dataset.w === (k || 'chart'); t.classList.toggle('on', on); t.setAttribute('aria-selected', on); if (on) setTimeout(() => t.scrollIntoView({ block: 'nearest', inline: 'center' }), 60); }
-    document.title = (k ? tabs.find(t => t.dataset.w === k).querySelector('span').textContent + ' · ' : '') + 'AMS терминал · BTCUSDT.P';
+    for (const t of tabs) { const on = t.dataset.w === (w || 'chart'); t.classList.toggle('on', on); t.setAttribute('aria-selected', on); if (on) setTimeout(() => t.scrollIntoView({ block: 'nearest', inline: 'center' }), 60); }
+    document.title = (w ? tabs.find(t => t.dataset.w === w).querySelector('span').textContent + ' · ' : '') + 'AMS терминал · BTCUSDT.P';
     requestAnimationFrame(() => { dispatchEvent(new Event('resize')); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsRedraw) window.amsRedraw(); }); };   // графиките се мерят по ширината си
   for (const t of tabs) t.addEventListener('click', () => { const w = t.dataset.w; if (w === (cur() || 'chart')) return; if (w === 'chart') { history.pushState(null, '', base() + location.search); set(); } else location.hash = w; });
   addEventListener('hashchange', set); addEventListener('popstate', set);
