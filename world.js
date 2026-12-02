@@ -11,10 +11,11 @@ if (root && MAP) {
   // ---------- live board
   const G = [['Индекси', [['SPY', 'S&P 500'], ['QQQ', 'Nasdaq 100']]], ['Метали', [['XAU', 'Злато'], ['XAG', 'Сребро'], ['XPT', 'Платина'], ['COPPER', 'Мед']]], ['Енергия', [['CL', 'Петрол WTI']]],
     ['Акции', [['NVDA', 'Nvidia'], ['TSLA', 'Tesla'], ['AAPL', 'Apple'], ['MSFT', 'Microsoft'], ['AMZN', 'Amazon'], ['GOOGL', 'Google'], ['META', 'Meta'], ['AMD', 'AMD'], ['MSTR', 'Strategy'], ['COIN', 'Coinbase'], ['HOOD', 'Robinhood'], ['PLTR', 'Palantir']]]];
+  const TK = new Map();
   async function loadBoard() {
     try { const m = new Map((await bn('/fapi/v1/ticker/24hr')).map(x => [x.symbol, x])); let html = '', n = 0;
       for (const [g, list] of G) { const rows = list.map(([s, name]) => { const x = m.get(s + 'USDT'); if (!x) return ''; n++; const c = +x.priceChangePercent, p = +x.lastPrice;
-          return `<div class="wb ${c >= 0 ? 'L' : 'S'}" title="най-високо ${(+x.highPrice).toLocaleString('bg-BG')} · най-ниско ${(+x.lowPrice).toLocaleString('bg-BG')} за 24 ч"><span>${name}</span><b>${p.toLocaleString('bg-BG', { maximumFractionDigits: p < 10 ? 3 : 2 })}</b><em>${pct(c, 2)}</em><i style="width:${Math.min(100, Math.abs(c) * 20)}%"></i></div>`; }).join('');
+          TK.set(s + 'USDT', [name, x]); return `<div class="wb ${c >= 0 ? 'L' : 'S'}" data-s="${s}USDT" title="най-високо ${(+x.highPrice).toLocaleString('bg-BG')} · най-ниско ${(+x.lowPrice).toLocaleString('bg-BG')} за 24 ч"><span>${name}</span><b>${p.toLocaleString('bg-BG', { maximumFractionDigits: p < 10 ? 3 : 2 })}</b><em>${pct(c, 2)}</em><i style="width:${Math.min(100, Math.abs(c) * 20)}%"></i></div>`; }).join('');
         if (rows) html += `<div class="wg"><h3>${g}</h3><div class="wbs">${rows}</div></div>`; }
       $('wboard').innerHTML = n ? html : '<p class="err">Binance не върна борсовите договори.</p>'; } catch (e) { if (!$('wboard').querySelector('.wb')) $('wboard').innerHTML = `<p class="err">Таблото не се зареди (${e.message || e}). Опитвам пак.</p>`; }
   }
@@ -53,6 +54,16 @@ if (root && MAP) {
     else { const a = el.dataset.a, cur = CUR[a], v = cur && svg._mv ? svg._mv.get(cur) : null; html = `<b>${land(a, el.dataset.n)}</b><span>${v == null ? 'няма курс в данните на ЕЦБ' : cur === 'USD' ? `доларът средно ${pct(v, 2)} срещу останалите` : `${cur} ${pct(v, 2)} срещу долара`}</span>`; }
     tip.innerHTML = html; tip.hidden = false; tip.style.left = Math.min(r.width - 250, Math.max(4, e.clientX - r.left + 14)) + 'px'; tip.style.top = Math.max(4, e.clientY - r.top - 10) + 'px'; });
   wrap.addEventListener('pointerleave', () => { tip.hidden = true; });
+  // a click opens the details: an asset from the board, or a country's currency against the dollar with its news for the week
+  document.addEventListener('click', e => { if (e.target.closest('.ddlg')) return; const t = e.target.closest('.wb[data-s]'); if (t && window.amsAsset) { const v = TK.get(t.dataset.s); if (v) window.amsAsset(t.dataset.s, v[0], v[1]); return; }
+    const c = e.target.closest('#wmap .wc, #wmap .wev'); if (!c || !window.amsDetail || !FX) return; const a = c.dataset.a, cur = c.classList.contains('wev') ? c.dataset.cur : CUR[a], name = c.classList.contains('wev') ? cur : land(a, c.dataset.n);
+    if (!cur) return window.amsDetail({ title: name, sub: 'няма курс в данните на ЕЦБ', stats: '', periods: [[90, '3М']], load: async () => [] });
+    const val = r => cur === 'USD' ? null : cur === 'EUR' ? r.USD : r.USD / r[cur], mv = n => { const save = back; back = n; const v = cur === 'USD' ? null : move(cur); back = save; return v; };
+    const ser = cur === 'USD' ? FX.map(d => { const ks = Object.keys(d.r).filter(k => k !== 'USD'), base = FX.at(-1).r; return [Date.parse(d.d), 100 * ks.reduce((s, k) => s + (d.r[k] / d.r.USD) / (base[k] / base.USD), 0) / ks.length]; }) : FX.filter(d => val(d.r)).map(d => [Date.parse(d.d), val(d.r)]);
+    const cell = (l, n) => { const v = mv(n); return `<div><span>${l}</span><b class="${v == null ? '' : v >= 0 ? 'L' : 'S'}">${v == null ? '–' : pct(v, 2)}</b></div>`; }, ev = EV.filter(x => x.cur === cur && x.t > Date.now() - 3600e3).sort((p, q) => p.t - q.t);
+    window.amsDetail({ title: name, sub: cur === 'USD' ? 'доларът срещу кошница от останалите валути (начало на периода = 100)' : `${cur} срещу щатския долар · колко долара струва 1 ${cur}`, unit: '', periods: [[30, '1М'], [90, '3М']],
+      stats: cur === 'USD' ? `<div><span>Валута</span><b>USD</b></div><div><span>Курсове към</span><b>${FX[0].d.split('-').reverse().join('.')}</b></div>` : cell('За ден', 1) + cell('За седмица', 5) + cell('За месец', 22) + cell('За 3 месеца', 63),
+      load: async () => ser.sort((p, q) => p[0] - q[0]), extra: `<h4>Силни новини за ${cur} тази седмица</h4>` + (ev.length ? ev.map(x => `<div class="wer"><b>${x.cur}</b><span class="wt2">${dt(x.t)}</span><span class="wn">${String(x.title).replace(/</g, '&lt;')}</span><em>${x.forecast ? 'прогноза ' + x.forecast : ''}${x.previous ? (x.forecast ? ' · ' : '') + 'преди ' + x.previous : ''}</em></div>`).join('') : '<p class="stgsub">Няма останали силни новини за тази седмица.</p>') }); });
   root.addEventListener('click', e => { const b = e.target.closest('[data-wb]'); if (!b) return; back = +b.dataset.wb; root.querySelectorAll('[data-wb]').forEach(x => x.classList.toggle('on', x === b)); drawMap(); });
   let started = false; const shown = () => window.amsShown ? window.amsShown('world') : root.classList.contains('on'), tick = () => { if (!shown() || document.hidden) return; if (!started) { started = true; loadSlow(); setInterval(() => { if (shown()) loadSlow(); }, 1800e3); } loadBoard(); };
   new MutationObserver(tick).observe(root, { attributes: true, attributeFilter: ['class'] }); addEventListener('ams-view', tick); setInterval(tick, 20e3); tick();

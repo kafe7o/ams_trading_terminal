@@ -139,16 +139,27 @@ function start(rec, log = console.log, opt = {}) {   // opt.light: the website o
   const seed = () => getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(r => { rec.seedKlines(r); rec.status.seed = 'ok'; }).catch(e => { rec.status.seed = 'грешка ' + (e.message || e); setTimeout(seed, Math.max(30e3, banUntil - Date.now() + 5000)); });   // the cloud server may start before its network is up: try again
   seed();
   // (Reading the past trades again after a restart was tried and removed: it is hundreds of requests, and the cloud server's shared address got blocked by Binance, which stopped the order book too.)
-  // order book = Binance futures (1000 levels, about ±0.2%) + Binance spot (5000 levels, much wider), summed per $10
-  let spot = { bids: [], asks: [] }, spotAt = 0;
-  const depth = async () => {
-    try {
-      if (Date.now() - spotAt > (opt.light ? 15e3 : 10e3)) { spotAt = Date.now(); getJ(`https://api.binance.com/api/v3/depth?symbol=${SYM}&limit=${opt.light ? 1000 : 5000}`).then(d => { spot = d; }).catch(() => {}); }
-      const f = await getJ(`https://fapi.binance.com/fapi/v1/depth?symbol=${SYM}&limit=1000`);
-      rec.onDepth({ bids: f.bids.concat(spot.bids), asks: f.asks.concat(spot.asks) });
-    } catch (e) { rec.status.depth = Date.now() < banUntil ? 'пауза: ' + rec.status.rest : 'няма връзка'; }
-  };
-  depth(); setInterval(depth, 5000);
+  // Order book = Binance futures + spot, summed per $10. Each book is kept up to date from Binance's stream of changes, with one snapshot at the start
+  // when Binance allows it. Nothing is asked every few seconds any more: the cloud server shares its address with others and got blocked for that.
+  const mkBook = () => ({ b: new Map(), a: new Map(), n: 0 }), FUT = mkBook(), SPOT = mkBook();
+  const put = (bk, d) => { let hiBid = 0, loAsk = Infinity;
+    for (const [p, q] of d.b || d.bids || []) { const P = +p; if (+q > 0) { bk.b.set(P, +q); if (P > hiBid) hiBid = P; } else bk.b.delete(P); }
+    for (const [p, q] of d.a || d.asks || []) { const P = +p; if (+q > 0) { bk.a.set(P, +q); if (P < loAsk) loAsk = P; } else bk.a.delete(P); }
+    if (hiBid) for (const k of bk.a.keys()) if (k <= hiBid) bk.a.delete(k);   // a level left behind on the wrong side of the price is stale
+    if (loAsk < Infinity) for (const k of bk.b.keys()) if (k >= loAsk) bk.b.delete(k); bk.n++; };
+  const diffs = (url, bk, snapUrl) => { let w = null, lastAt = 0, wait = 1000;
+    const go = () => { if (typeof WebSocket === 'undefined') return; w = new WebSocket(url);
+      w.onopen = () => { wait = 1000; getJ(snapUrl).then(d => put(bk, d)).catch(() => {}); };   // without the snapshot the book fills in from the changes within minutes
+      w.onmessage = ev => { lastAt = Date.now(); try { const m = JSON.parse(ev.data), d = m.data || m; if (d && d.e === 'depthUpdate') put(bk, d); } catch (e) {} };
+      w.onclose = () => { setTimeout(go, wait); wait = Math.min(wait * 2, 30000); }; w.onerror = () => { try { w.close(); } catch (e) {} }; };
+    go(); setInterval(() => { if (lastAt && Date.now() - lastAt > 60e3) { lastAt = 0; try { w.close(); } catch (e) {} } }, 15e3); };
+  diffs(`wss://fstream.binance.com/stream?streams=${SYM.toLowerCase()}@depth@500ms`, FUT, `https://fapi.binance.com/fapi/v1/depth?symbol=${SYM}&limit=1000`);
+  if (!opt.light) diffs(`wss://stream.binance.com:9443/stream?streams=${SYM.toLowerCase()}@depth@1000ms`, SPOT, `https://api.binance.com/api/v3/depth?symbol=${SYM}&limit=5000`);
+  const depth = () => { const bb = Math.max(0, ...FUT.b.keys()), ba = Math.min(Infinity, ...FUT.a.keys()); if (!bb || ba === Infinity) { rec.status.depth = FUT.n ? 'книгата се пълни' : 'чакам книгата'; return; }
+    const mid = (bb + ba) / 2, lo = mid * 0.975, hi = mid * 1.025, bids = [], asks = [];
+    for (const bk of [FUT, SPOT]) { for (const [p, q] of bk.b) { if (p >= lo) bids.push([p, q]); else if (p < mid * 0.9) bk.b.delete(p); } for (const [p, q] of bk.a) { if (p <= hi) asks.push([p, q]); else if (p > mid * 1.1) bk.a.delete(p); } }
+    rec.onDepth({ bids, asks }); };
+  setTimeout(depth, 3000); setInterval(depth, 5000);
   let ws = null, lastMsg = 0, wait = 1000;
   const connect = () => {
     if (typeof WebSocket === 'undefined') { rec.status.trades = rec.status.liq = 'нужен е по-нов Node.js'; return; }

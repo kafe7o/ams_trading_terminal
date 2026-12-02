@@ -308,6 +308,9 @@ html[data-acc=blue]{--acc:#4c8dff;--acc2:#a9c6ff}html[data-acc=teal]{--acc:#22c1
 /* присъдата на бота стои вляво само в таб „Бот“ (и до графиката); в останалите табове мястото е за самите карти */
 body.panels:not([data-w=bot]) #sec-verdict{display:none}
 @media(min-width:901px){body.panels:not([data-w=bot]) .layer.on{grid-column:1/-1;padding-left:22px}}
+.ddlg{width:min(820px,calc(100vw - 24px))}.ddlg .dstats{margin-top:14px}.ddlg .dper{margin-top:16px}.ddlg .dextra{margin-bottom:18px}.ddlg .dextra h4{margin-top:16px}.ddlg .vchg.L{color:var(--up)}.ddlg .vchg.S{color:var(--dn)}
+.ht,.wb,#wmap .wc.has,#wmap .wev{cursor:pointer}.wb:hover{border-color:var(--line2);background:#14161a}
+#hud{display:none!important}   /* кутията с O H L C върху графиката е махната по желание */
 /* табове като в браузър, под шапката: Графика + шестте изгледа на цял екран */
 .wtabs{flex:none;display:flex;align-items:flex-end;gap:3px;padding:7px 16px 0;background:#060607;border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}.wtabs::-webkit-scrollbar{display:none}
 .wt{position:relative;flex:none;display:inline-flex;align-items:center;gap:9px;height:36px;padding:0 18px;margin-bottom:-1px;border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;background:transparent;color:var(--mute);font:600 13px var(--sans);white-space:nowrap;cursor:pointer;transition:color .15s,background .15s}
@@ -461,7 +464,7 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
       <div class="layer" data-l="mkt" role="tabpanel">
     <div class="lhead"><b>Пазари</b><span>крипто пазарът с един поглед, сравнение на активи и корелации</span><em>картата на 30 секунди, останалото на час</em></div>
     <section class="c12"><h2>Топлинна карта на крипто пазара<span class="sub" id="heatsub"></span></h2><div class="heat" id="heat"><span class="skel">Зареждане…</span></div><div class="kv kv4" id="heatkv"></div>
-      <p class="note">Плочката е по-голяма, когато монетата се търгува повече. Зелено: расте за последните 24 часа, червено: пада, по-наситено значи по-голямо движение. Задръж мишката за цена и оборот.</p></section>
+      <p class="note">Плочката е по-голяма, когато монетата се търгува повече. Зелено: расте за последните 24 часа, червено: пада, по-наситено значи по-голямо движение. Задръж мишката за цена и оборот, кликни плочка за подробности и графика.</p></section>
     <section class="c7"><h2>Сравнение от една начална точка<span class="sub">колко е спечелил или загубил всеки актив</span></h2>
       <div class="vtop"><span class="tfs" role="group" aria-label="Период"><button type="button" class="tf" data-cd="30">1М</button><button type="button" class="tf on" data-cd="90">3М</button><button type="button" class="tf" data-cd="365">1Г</button></span><div class="cmpleg" id="cmpleg"></div></div>
       <div class="vwrap"><svg id="cmpsvg" role="img" aria-label="Сравнение на активи"></svg><div class="vtip" hidden></div></div>
@@ -474,12 +477,12 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
       <div class="layer" data-l="world" role="tabpanel">
     <div class="lhead"><b>Свят</b><span>борсите на живо, доларът по света и силните новини за седмицата</span><em>таблото на 20 секунди, курсовете веднъж на ден</em></div>
     <section class="c12"><h2>Световни пазари на живо<span class="sub">борсовите договори в Binance, почти денонощно</span></h2><div class="wboard" id="wboard"><span class="skel">Зареждане…</span></div>
-      <p class="note">Това са договори в Binance, които следват истинските активи (S&P 500 и Nasdaq 100 през фондовете SPY и QQQ). Търгуват се и когато борсите са затворени, затова цената може леко да се различава от официалната. Промяната е за последните 24 часа.</p></section>
+      <p class="note">Това са договори в Binance, които следват истинските активи (S&P 500 и Nasdaq 100 през фондовете SPY и QQQ). Търгуват се и когато борсите са затворени, затова цената може леко да се различава от официалната. Промяната е за последните 24 часа. Кликни актив за подробности и графика.</p></section>
     <section class="c8"><h2>Доларът по света<span class="sub">валутата на всяка държава срещу долара · курсове на ЕЦБ</span></h2>
       <div class="vtop"><span class="tfs" role="group" aria-label="Период"><button type="button" class="tf" data-wb="1">1 ден</button><button type="button" class="tf on" data-wb="5">1 седмица</button><button type="button" class="tf" data-wb="22">1 месец</button><button type="button" class="tf" data-wb="63">3 месеца</button></span><span class="wleg"><i class="S"></i>валутата пада срещу долара<i class="L"></i>валутата расте<i class="E"></i>силни новини тази седмица</span></div>
       <div class="wmapwrap" id="wmapwrap"><svg id="wmap" role="img" aria-label="Карта на света по силата на валутите срещу долара"></svg><div class="surftip wtip" id="wtip" hidden></div></div>
       <div class="kv kv4" id="wsum"></div><p class="vsay" id="wsay"></p>
-      <p class="note">Сивите държави нямат курс в данните на ЕЦБ. Курсовете са официалните дневни, излизат веднъж на работен ден следобед.</p></section>
+      <p class="note">Сивите държави нямат курс в данните на ЕЦБ. Курсовете са официалните дневни, излизат веднъж на работен ден следобед. Кликни държава за курса ѝ във времето и новините ѝ.</p></section>
     <section class="c4"><h2>Силни новини по света<span class="sub">тази седмица · ForexFactory</span></h2><div class="wevlist" id="wevlist"><span class="skel">Зареждане…</span></div></section>
     </div>
       <div class="layer" data-l="my" role="tabpanel">

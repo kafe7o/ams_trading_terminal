@@ -8,6 +8,20 @@ if (root) {
   const num = (v, d = 1) => v.toLocaleString('bg-BG', { minimumFractionDigits: d, maximumFractionDigits: d }), pct = v => (v >= 0 ? '+' : '−') + num(Math.abs(v)) + '%';
   const big = v => v >= 1e9 ? num(v / 1e9) + ' млрд $' : num(v / 1e6, 0) + ' млн $';
 
+  // ---------- details window (a click on a tile, a country or an asset opens it): numbers on top, a chart with periods under them
+  window.amsDetail = ({ title, sub, stats, load, unit, periods, extra }) => { const d = document.createElement('dialog'); d.className = 'ndlg ddlg'; const per = periods || [[30, '1М'], [90, '3М'], [365, '1Г']]; let days = per[Math.min(1, per.length - 1)][0], pts = null;
+    d.innerHTML = `<div class="nd-h"><span class="imp" style="background:var(--acc)"></span><div><b></b><small></small></div><button type="button" class="nd-x" aria-label="Затвори">✕</button></div><div class="kv kv4 dstats"></div><div class="vtop dper"><span class="tfs" role="group" aria-label="Период">${per.map(([n, l]) => `<button type="button" class="tf${n === days ? ' on' : ''}" data-dd="${n}">${l}</button>`).join('')}</span><span class="vchg" id="dchg"></span></div><div class="vwrap"><svg role="img" aria-label="Графика"></svg><div class="vtip" hidden></div></div><div class="dextra"></div>`;
+    d.querySelector('.nd-h b').textContent = title; d.querySelector('.nd-h small').textContent = sub || ''; d.querySelector('.dstats').innerHTML = stats || ''; d.querySelector('.dextra').innerHTML = extra || ''; document.body.appendChild(d);
+    const svg = d.querySelector('svg'), draw = () => { if (!pts) return; const from = Date.now() - days * 864e5, p = pts.filter(x => x[0] >= from); if (p.length < 2) { svg.innerHTML = ''; d.querySelector('#dchg').textContent = 'няма достатъчно данни за периода'; return; }
+      const ch = (p.at(-1)[1] / p[0][1] - 1) * 100, el = d.querySelector('#dchg'); el.textContent = `${pct(ch)} за периода`; el.className = 'vchg ' + (ch >= 0 ? 'L' : 'S'); window.amsLineChart(svg, [{ name: title, color: ch >= 0 ? '#0ecb81' : '#f6465d', fill: true, pts: p }], unit || ''); };
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('.nd-x')) return d.close(); const b = e.target.closest('[data-dd]'); if (b) { days = +b.dataset.dd; d.querySelectorAll('[data-dd]').forEach(x => x.classList.toggle('on', x === b)); draw(); } });
+    d.addEventListener('close', () => d.remove()); d.showModal(); d.querySelector('#dchg').textContent = 'зареждам графиката…';
+    Promise.resolve().then(load).then(r => { pts = r; draw(); }).catch(e => { d.querySelector('#dchg').textContent = 'графиката не се зареди (' + (e.message || e) + ')'; }); };
+  // a Binance contract: the day's numbers from the ticker, daily closes for the chart
+  window.amsAsset = (sym, name, x) => window.amsDetail({ title: name, sub: sym + ' · Binance, безсрочен договор', unit: '',
+    stats: x ? `<div><span>Цена</span><b>${(+x.lastPrice).toLocaleString('bg-BG', { maximumFractionDigits: 6 })}</b></div><div><span>За 24 часа</span><b class="${+x.priceChangePercent >= 0 ? 'L' : 'S'}">${pct(+x.priceChangePercent)}</b></div><div><span>Най-високо / най-ниско</span><b>${(+x.highPrice).toLocaleString('bg-BG', { maximumFractionDigits: 6 })} / ${(+x.lowPrice).toLocaleString('bg-BG', { maximumFractionDigits: 6 })}</b></div><div><span>Оборот за 24 часа</span><b>${big(+x.quoteVolume)}</b></div>` : '',
+    load: async () => (await bn(`/fapi/v1/klines?symbol=${sym}&interval=1d&limit=400`)).map(r => [r[0], +r[4]]) });
+
   // ---------- heatmap: the 50 most traded USDT perpetuals, area by turnover, colour by the day's move
   let tiles = [];
   function squarify(items, x, y, w, h) {
@@ -23,11 +37,11 @@ if (root) {
     const el = $('heat'), W = el.clientWidth, H = el.clientHeight; if (!W || !H || !tiles.length) return;
     const sum = tiles.reduce((a, t) => a + t.wt, 0), items = tiles.map(t => ({ ...t, v: t.wt / sum * W * H }));
     el.innerHTML = squarify(items, 0, 0, W, H).map(t => { const s = Math.min(t.w, t.h), fs = Math.max(9, Math.min(26, s / 3.2)), show = t.w > 34 && t.h > 22;
-      return `<div class="ht" style="left:${t.x.toFixed(1)}px;top:${t.y.toFixed(1)}px;width:${t.w.toFixed(1)}px;height:${t.h.toFixed(1)}px;background:${tone(t.c)};font-size:${fs.toFixed(1)}px" title="${t.n}: ${pct(t.c)} · цена ${t.p} · обем за 24 ч ${big(t.q)}">${show ? `<b>${t.n}</b>${t.h > 40 ? `<span>${pct(t.c)}</span>` : ''}` : ''}</div>`; }).join('');
+      return `<div class="ht" data-s="${t.s}" style="left:${t.x.toFixed(1)}px;top:${t.y.toFixed(1)}px;width:${t.w.toFixed(1)}px;height:${t.h.toFixed(1)}px;background:${tone(t.c)};font-size:${fs.toFixed(1)}px" title="${t.n}: ${pct(t.c)} · цена ${t.p} · обем за 24 ч ${big(t.q)}">${show ? `<b>${t.n}</b>${t.h > 40 ? `<span>${pct(t.c)}</span>` : ''}` : ''}</div>`; }).join('');
   }
   async function loadHeat() {
     try { const all = await bn('/fapi/v1/ticker/24hr'), top = all.filter(x => /USDT$/.test(x.symbol) && !x.symbol.includes('_') && +x.quoteVolume > 0).sort((a, b) => b.quoteVolume - a.quoteVolume).slice(0, 50);
-      tiles = top.map(x => ({ n: x.symbol.replace(/USDT$/, '').replace(/^1000+/, ''), c: +x.priceChangePercent, q: +x.quoteVolume, p: (+x.lastPrice).toLocaleString('bg-BG', { maximumFractionDigits: 6 }), wt: Math.pow(+x.quoteVolume, 0.55) }));
+      tiles = top.map(x => ({ s: x.symbol, raw: x, n: x.symbol.replace(/USDT$/, '').replace(/^1000+/, ''), c: +x.priceChangePercent, q: +x.quoteVolume, p: (+x.lastPrice).toLocaleString('bg-BG', { maximumFractionDigits: 6 }), wt: Math.pow(+x.quoteVolume, 0.55) }));
       const up = tiles.filter(t => t.c > 0).length, med = [...tiles].sort((a, b) => a.c - b.c)[Math.floor(tiles.length / 2)].c, best = tiles.reduce((a, t) => t.c > a.c ? t : a), worst = tiles.reduce((a, t) => t.c < a.c ? t : a);
       $('heatsub').textContent = `топ ${tiles.length} по оборот · Binance фючърси · на 30 сек`;
       $('heatkv').innerHTML = `<div><span>Растат</span><b class="${up * 2 >= tiles.length ? 'L' : 'S'}">${up} от ${tiles.length}</b></div><div><span>Средната монета</span><b class="${med >= 0 ? 'L' : 'S'}">${pct(med)}</b></div><div><span>Най-силна</span><b class="L">${best.n} ${pct(best.c)}</b></div><div><span>Най-слаба</span><b class="S">${worst.n} ${pct(worst.c)}</b></div>`;
@@ -66,6 +80,7 @@ if (root) {
     const withBtc = names.filter(n => n !== 'BTC').map(n => [n, corr(S.get('BTC'), S.get(n), corDays)]).filter(x => x[1] != null).sort((x, y) => y[1] - x[1]);
     if (withBtc.length) { const hi = withBtc[0], lo = withBtc.at(-1); $('corsay').innerHTML = `За последните ${corDays} дни BTC върви най-плътно с <b>${hi[0]}</b> (${num(hi[1], 2)}) и най-слабо с <b>${lo[0]}</b> (${num(lo[1], 2)}).`; }
   }
+  document.addEventListener('click', e => { const t = e.target.closest('.ht[data-s]'); if (!t || e.target.closest('.ddlg')) return; const x = tiles.find(q => q.s === t.dataset.s); if (x) window.amsAsset(x.s, x.n, x.raw); });
   root.addEventListener('click', e => { const b = e.target.closest('[data-cd],[data-rd],[data-cl]'); if (!b) return;
     if (b.dataset.cl) { off.has(b.dataset.cl) ? off.delete(b.dataset.cl) : off.add(b.dataset.cl); drawCmp(); return; }
     if (b.dataset.cd) { cmpDays = +b.dataset.cd; root.querySelectorAll('[data-cd]').forEach(x => x.classList.toggle('on', x === b)); drawCmp(); } else { corDays = +b.dataset.rd; root.querySelectorAll('[data-rd]').forEach(x => x.classList.toggle('on', x === b)); drawCor(); } });
