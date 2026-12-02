@@ -69,7 +69,7 @@ button:hover{filter:brightness(1.08)}button:active{transform:translateY(1px)}but
 <path class="ln" d="M20 430C120 420 160 380 240 366S360 330 420 300S520 250 580 226S700 170 790 128" fill="none" stroke="#ff7a17" stroke-width="2"/></svg>
 <div class="tag"><b>AMS терминал</b>BTCUSDT.P · бот · книга на живо · опции · макро</div></div>
 <main>
-<div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>AMS терминал</div>
+<div class="brand"><svg width="40" height="40" viewBox="0 0 30 30" aria-hidden="true"><defs><clipPath id="lg"><circle cx="15" cy="15" r="11.7"/></clipPath></defs><circle cx="15" cy="15" r="11.7" fill="#0d0d0d"/><image href="/logo.png" x="3.3" y="3.3" width="23.4" height="23.4" clip-path="url(#lg)" preserveAspectRatio="xMidYMid slice"/><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="1.6"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="1.6" stroke-linecap="round"/></svg>AMS терминал</div>
 <h1>Вход</h1><p class="sub">Влез с имейла или потребителското име и паролата си.</p>
 ${msg ? `<p class="err" role="alert">${msg}</p>` : ''}
 <form method="post" action="/login" autocomplete="on">

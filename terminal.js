@@ -23,16 +23,16 @@ async function klinesN(sym, interval, n) {
 // ---------- chart ----------
 const LW = LightweightCharts;
 const chart = LW.createChart($('chart'), { autoSize: true,
-  layout: { background: { color: 'transparent' }, textColor: '#7d8187', fontFamily: 'JetBrains Mono, Consolas, monospace', fontSize: 11, panes: { separatorColor: '#212327' } },
-  grid: { vertLines: { color: 'rgba(255,255,255,.035)' }, horzLines: { color: 'rgba(255,255,255,.035)' } },
-  crosshair: { vertLine: { color: 'rgba(255,122,23,.45)', labelBackgroundColor: '#ff7a17' }, horzLine: { color: 'rgba(255,122,23,.45)', labelBackgroundColor: '#ff7a17' } },
-  timeScale: { timeVisible: true, borderColor: '#212327' }, rightPriceScale: { borderColor: '#212327' }, localization: { timeFormatter: t => bg(t * 1000) } });
+  layout: { background: { color: 'transparent' }, textColor: amsC('mute'), fontFamily: 'JetBrains Mono, Consolas, monospace', fontSize: 11, panes: { separatorColor: amsC('line') } },
+  grid: { vertLines: { color: amsA('w', .045) }, horzLines: { color: amsA('w', .045) } },
+  crosshair: { vertLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') }, horzLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') } },
+  timeScale: { timeVisible: true, borderColor: amsC('line') }, rightPriceScale: { borderColor: amsC('line') }, localization: { timeFormatter: t => bg(t * 1000) } });
 const candles = chart.addSeries(LW.CandlestickSeries, { upColor: '#089981', downColor: '#F23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#F23645' });   // TradingView candle colours
 const mkLine = (color, pane, w, style) => chart.addSeries(LW.LineSeries, { color, lineWidth: w || 1, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, pane);
-const e24 = mkLine('#ff7a17', 0, 1), e39 = mkLine('#7d8187', 0, 1, 2), kS = mkLine('#FF5252', 1, 1), dS = mkLine('#2196F3', 1, 1);   // Pine v4 color.red / color.blue
+const e24 = mkLine(amsC('acc'), 0, 1), e39 = mkLine(amsC('mute'), 0, 1, 2), kS = mkLine('#FF5252', 1, 1), dS = mkLine('#2196F3', 1, 1);   // Pine v4 color.red / color.blue
 // the WINDOW pane keeps the height it was dragged to (ams_winh); 260 px until then
 const winH = () => { let v = 0; try { v = +localStorage.getItem('ams_winh'); } catch (e) {} const tot = chart.panes().reduce((s, p) => s + p.getHeight(), 0) || 800; return Math.round(Math.min(v >= 60 ? v : 260, Math.max(90, tot * 0.6))); }; window.amsWinH = winH;
-for (const lv of [80, 77, 25, 20]) kS.createPriceLine({ price: lv, color: 'rgba(200,204,212,.45)', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+const kLv = [80, 77, 25, 20].map(lv => kS.createPriceLine({ price: lv, color: amsA('mute', .7), lineStyle: 2, lineWidth: 1, axisLabelVisible: false }));
 chart.panes()[1].setHeight(winH());
 for (const s of [candles, e24, e39]) s.applyOptions({ priceFormat: { type: 'price', precision: 0, minMove: 1 } });
 // WINDOW pane always 0-100 like TradingView, thin lines; it cannot drift into a zoomed-in mess
@@ -215,9 +215,9 @@ function setLines() {   // horizontal levels as price lines on the candle series
   if (OV.wall && walls) { if (walls.c) add(walls.c, '#4c8dff', 'кол стена', 1); if (walls.p) add(walls.p, '#4c8dff', 'пут стена', 1); if (walls.pain) add(walls.pain, '#4c8dff', 'max pain', 3); }
   if (OV.ivw && ivw) for (const k of [2, 1, -1, -2]) add(ivw.ref + k * ivw.s, '#b388ff', `IV ${k > 0 ? '+' : '−'}${Math.abs(k)}σ днес`, k % 2 ? 2 : 3);   // options-implied move for today, from the day's open
   if (OV.stop && botStop) add(botStop.p, '#f6465d', botStop.t, 2);
-  if (OV.stop && stopAdv) add(stopAdv.sl, '#ff7a17', 'стоп зад сноповете', 1);
-  if (idea) { add(idea.e, '#e8e9eb', 'идея: вход', 2); add(idea.sl, '#f6465d', 'идея: стоп', 2); add(idea.tp, '#0ecb81', 'идея: цел', 2); }
-  if (OV.book) { for (const w of bookWalls('b')) add(w.p, '#ffc285', `стена купувачи ${fmt(w.q)} BTC`, 0); for (const w of bookWalls('a')) add(w.p, '#ffc285', `стена продавачи ${fmt(w.q)} BTC`, 0); }
+  if (OV.stop && stopAdv) add(stopAdv.sl, amsC('acc'), 'стоп зад сноповете', 1);
+  if (idea) { add(idea.e, amsC('ink'), 'идея: вход', 2); add(idea.sl, '#f6465d', 'идея: стоп', 2); add(idea.tp, '#0ecb81', 'идея: цел', 2); }
+  if (OV.book) { for (const w of bookWalls('b')) add(w.p, amsC('acc2'), `стена купувачи ${fmt(w.q)} BTC`, 0); for (const w of bookWalls('a')) add(w.p, amsC('acc2'), `стена продавачи ${fmt(w.q)} BTC`, 0); }
   const key = JSON.stringify(want); if (key === linesKey) return; linesKey = key;
   for (const l of ovLines) candles.removePriceLine(l); ovLines = want.map(o => candles.createPriceLine(o));
 }
@@ -248,9 +248,9 @@ function paintOv() {
     const atr = X[X.length - 1].atr || 0, s = swings(X, 3, 2); g.font = '10px JetBrains Mono, monospace';
     for (const [o, up] of [...s.up.map(o => [o, true]), ...s.dn.map(o => [o, false])]) {
       const y0 = Y(up ? o.p + 0.5 * atr : o.p), y1 = Y(up ? o.p : o.p - 0.5 * atr); if (y0 == null || y1 == null) continue;
-      g.fillStyle = 'rgba(255,194,133,.10)'; g.fillRect(0, y0, W, Math.max(2, y1 - y0));
-      g.strokeStyle = 'rgba(255,194,133,.35)'; g.setLineDash([2, 3]); g.strokeRect(0.5, y0 + 0.5, W - 1, Math.max(1, y1 - y0 - 1)); g.setLineDash([]);
-      g.fillStyle = 'rgba(255,194,133,.8)'; g.textBaseline = 'middle'; g.fillText(up ? 'сноп стопове (шортове)' : 'сноп стопове (лонгове)', 8, (y0 + y1) / 2); g.textBaseline = 'alphabetic';
+      g.fillStyle = amsA('acc2', .10); g.fillRect(0, y0, W, Math.max(2, y1 - y0));
+      g.strokeStyle = amsA('acc2', .35); g.setLineDash([2, 3]); g.strokeRect(0.5, y0 + 0.5, W - 1, Math.max(1, y1 - y0 - 1)); g.setLineDash([]);
+      g.fillStyle = amsA('acc2', .8); g.textBaseline = 'middle'; g.fillText(up ? 'сноп стопове (шортове)' : 'сноп стопове (лонгове)', 8, (y0 + y1) / 2); g.textBaseline = 'alphabetic';
     }
   }
   if (OV.liq) {   // where 25x/50x/100x positions opened in the last 180 candles would be force-closed, if price has not been there yet
@@ -266,7 +266,7 @@ function paintOv() {
     const mx = Math.max(...L) || 1;
     for (let k = 0; k < NB; k++) if (L[k] > mx * 0.2) { const y0 = Y(lo + (k + 1) * step), y1 = Y(lo + k * step); if (y0 == null || y1 == null) continue;
       const a = (0.05 + 0.3 * (L[k] / mx)).toFixed(3), gr = g.createLinearGradient(W * 0.3, 0, W, 0);   // fades in towards now, like a liquidation heatmap
-      gr.addColorStop(0, 'rgba(255,122,23,0)'); gr.addColorStop(1, `rgba(255,122,23,${a})`); g.fillStyle = gr; g.fillRect(W * 0.3, y0, W * 0.7, Math.max(1, y1 - y0)); }
+      gr.addColorStop(0, amsA('acc', 0)); gr.addColorStop(1, amsA('acc', a)); g.fillStyle = gr; g.fillRect(W * 0.3, y0, W * 0.7, Math.max(1, y1 - y0)); }
   }
   if (OV.vp) {   // volume profile of the visible candles, with point of control and 70% value area
     const V = new Float64Array(NB);
@@ -276,26 +276,26 @@ function paintOv() {
     while (sum < tot * 0.7 && (u < NB - 1 || d > 0)) { const up = u < NB - 1 ? V[u + 1] : -1, dn = d > 0 ? V[d - 1] : -1; if (up >= dn) { u++; sum += V[u]; va.add(u); } else { d--; sum += V[d]; va.add(d); } }
     const maxW = W * 0.2;
     for (let k = 0; k < NB; k++) { const y0 = Y(lo + (k + 1) * step), y1 = Y(lo + k * step); if (y0 == null || y1 == null) continue; const w = maxW * V[k] / mx;
-      g.fillStyle = k === poc ? 'rgba(255,122,23,.75)' : va.has(k) ? 'rgba(125,129,135,.42)' : 'rgba(125,129,135,.18)'; g.fillRect(W - w, y0 + 0.5, w, Math.max(1, y1 - y0 - 1)); }
+      g.fillStyle = k === poc ? amsA('acc', .75) : va.has(k) ? 'rgba(125,129,135,.42)' : 'rgba(125,129,135,.18)'; g.fillRect(W - w, y0 + 0.5, w, Math.max(1, y1 - y0 - 1)); }
     const yp = Y(lo + (poc + 0.5) * step);
-    if (yp != null) { g.strokeStyle = 'rgba(255,122,23,.55)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, yp); g.lineTo(W - maxW, yp); g.stroke(); g.setLineDash([]);
-      g.fillStyle = '#ff7a17'; g.font = '10px JetBrains Mono, monospace'; g.fillText('POC ' + fmt(lo + (poc + 0.5) * step), 6, yp - 4); }
+    if (yp != null) { g.strokeStyle = amsA('acc', .55); g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, yp); g.lineTo(W - maxW, yp); g.stroke(); g.setLineDash([]);
+      g.fillStyle = amsC('acc'); g.font = '10px JetBrains Mono, monospace'; g.fillText('POC ' + fmt(lo + (poc + 0.5) * step), 6, yp - 4); }
   }
-  { const yl = Y(forming && forming.t > X[X.length - 1].t ? forming.c : X[X.length - 1].c); if (yl != null) { const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, 'rgba(255,122,23,0)'); gr.addColorStop(0.7, 'rgba(255,122,23,.18)'); gr.addColorStop(1, 'rgba(255,122,23,.55)');
-    g.fillStyle = gr; g.fillRect(0, yl - 1, W, 2); g.fillStyle = 'rgba(255,122,23,.08)'; g.fillRect(W * 0.6, yl - 6, W * 0.4, 12); } }   // glowing last price
+  { const yl = Y(forming && forming.t > X[X.length - 1].t ? forming.c : X[X.length - 1].c); if (yl != null) { const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, amsA('acc', 0)); gr.addColorStop(0.7, amsA('acc', .18)); gr.addColorStop(1, amsA('acc', .55));
+    g.fillStyle = gr; g.fillRect(0, yl - 1, W, 2); g.fillStyle = amsA('acc', .08); g.fillRect(W * 0.6, yl - 6, W * 0.4, 12); } }   // glowing last price
   if (botTr.length) {   // the bot's trades: a thin dotted line from entry to exit, small dots, the numbers only when you point at it
     const find = t => { if (t < X[0].t) return null; let lo = 0, hi = X.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (X[m].t <= t) lo = m; else hi = m - 1; } return lo; };
     const xs = i => chart.timeScale().logicalToCoordinate(i);
     for (const tr of botTr) {
       const i0 = find(tr.entryT - 1), i1 = tr.exitT ? find(tr.exitT - 1) : X.length - 1; if (i0 == null || i1 < a - 2 || i0 > b + 2) continue;
       const x0 = xs(i0), x1 = xs(i1), y0 = Y(tr.entry), y1 = Y(tr.exitT ? tr.exit : X[X.length - 1].c); if (x0 == null || x1 == null || y0 == null || y1 == null) continue;
-      const col = !tr.exitT ? '#ff7a17' : tr.pnl > 0 ? '#0ecb81' : '#f6465d', on = hudI != null && hudI >= i0 && hudI <= i1;
+      const col = !tr.exitT ? amsC('acc') : tr.pnl > 0 ? '#0ecb81' : '#f6465d', on = hudI != null && hudI >= i0 && hudI <= i1;
       g.strokeStyle = col; g.lineWidth = on ? 1.6 : 1; g.globalAlpha = on ? 1 : 0.55; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]);
-      g.globalAlpha = 1; g.lineWidth = 1.6; g.fillStyle = '#0a0a0a'; g.strokeStyle = '#ff7a17'; g.beginPath(); g.arc(x0, y0, on ? 4.5 : 3.5, 0, 7); g.fill(); g.stroke();
+      g.globalAlpha = 1; g.lineWidth = 1.6; g.fillStyle = amsC('bg'); g.strokeStyle = amsC('acc'); g.beginPath(); g.arc(x0, y0, on ? 4.5 : 3.5, 0, 7); g.fill(); g.stroke();
       if (tr.exitT) { g.fillStyle = col; g.beginPath(); g.arc(x1, y1, on ? 4.5 : 3.5, 0, 7); g.fill(); }
       if (on) { const t = `${SIDE[tr.side]} ${fmt(tr.entry)} → ${tr.exitT ? (tr.pnl > 0 ? '+' : '') + fmt(tr.pnl) + ' $' : 'отворена'}`;
         g.font = '600 10.5px JetBrains Mono, monospace'; const w = g.measureText(t).width + 12, lx = Math.min(W - w - 4, Math.max(4, x1 + 8)), ly = y1 + (tr.side === 'short' ? 8 : -26);
-        g.fillStyle = 'rgba(14,15,17,.92)'; g.fillRect(lx, ly, w, 18); g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(lx + 0.5, ly + 0.5, w - 1, 17); g.fillStyle = col; g.textBaseline = 'middle'; g.fillText(t, lx + 6, ly + 9.5); }
+        g.fillStyle = amsA('s1', .92); g.fillRect(lx, ly, w, 18); g.strokeStyle = col; g.lineWidth = 1; g.strokeRect(lx + 0.5, ly + 0.5, w - 1, 17); g.fillStyle = col; g.textBaseline = 'middle'; g.fillText(t, lx + 6, ly + 9.5); }
     }
     g.globalAlpha = 1;
   }
@@ -324,14 +324,17 @@ let stopLine = null, firstDraw = true, snsMarks = [];
 // The bot decides only on closed candles; this is just so the chart, the price label on the right and the indicators move with the market.
 let forming = null, lastEma = null;
 async function tickLive() {
-  if (!ovX || !bot || !bot.raw) return;
+  if (!ovX || !bot || !bot.raw || streamLive()) return;   // the live stream below brings the candle several times a second; this is the fallback when it is down
   const tf = CTF;   // a request still in flight when the timeframe changes must not draw on the new chart
   try { const x = (await api('fapi', `/fapi/v1/klines?symbol=BTCUSDT&interval=${tf}&limit=1`))[0]; if (tf !== CTF) return; const f = { t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], tf };
     if (!forming || forming.tf !== tf || f.t !== forming.t || f.c !== forming.rc) forming = { ...f, rc: f.c }; } catch (e) { return; }
   const L = window.amsLive && window.amsLive.data;   // every trade from the recorder, between the REST updates
   if (L && L.candles.size) { let m = null; for (const c of L.candles.values()) if (!m || c.t > m.t) m = c;
     if (m && m.t >= forming.t && Date.now() - m.t < 120e3) { forming.c = m.c; forming.h = Math.max(forming.h, m.c); forming.l = Math.min(forming.l, m.c); } }
-  if (forming.t <= ovX[ovX.length - 1].t) return;   // the bot has not loaded the new candle yet
+  showForming();
+}
+function showForming() {
+  if (!forming || !ovX || forming.tf !== CTF || forming.t <= ovX[ovX.length - 1].t) return;   // the bot has not loaded the new candle yet
   const t = forming.t / 1000;
   candles.update({ time: t, open: forming.o, high: forming.h, low: forming.l, close: forming.c });
   // your scripts are strategy() in Pine v4: TradingView calculates them only when a candle closes, so K/D and the EMAs stay on the last closed candle
@@ -342,6 +345,26 @@ async function tickLive() {
   lockOsc(); drawOv();
 }
 setInterval(tickLive, 2000);
+
+// ---------- one live connection from this browser to Binance: the forming candle, the mark price with funding every second, the last price of every contract ----------
+const TKR = new Map(); let sock = null, sockTf = '', sockAt = 0, sockT0 = 0, tkrSeed = 0, fraf = 0;
+function streamLive() { return Date.now() - sockAt < 5000; } window.amsStreamLive = streamLive;
+// the 24h numbers of every contract: read once over REST, then kept fresh by the stream (market.js and world.js draw from this)
+window.amsTickers = async get => { if (!TKR.size || !streamLive() || Date.now() - tkrSeed > 900e3) { for (const x of await get('/fapi/v1/ticker/24hr')) TKR.set(x.symbol, x); tkrSeed = Date.now(); } return [...TKR.values()]; };
+function openStream() {
+  let ws; sockTf = CTF; sockT0 = Date.now();
+  try { ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=btcusdt@kline_${sockTf}/btcusdt@markPrice@1s/!miniTicker@arr`); } catch (e) { return; }
+  sock = ws;
+  ws.onmessage = ev => { if (ws !== sock) return; let d; try { d = JSON.parse(ev.data).data; } catch (e) { return; } if (!d) return; sockAt = Date.now();
+    if (d.e === 'kline') { const k = d.k; if (k.i !== CTF || !ovX || !bot || !bot.raw) return; forming = { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, rc: +k.c, tf: k.i };
+      if (document.hidden) showForming(); else { cancelAnimationFrame(fraf); fraf = requestAnimationFrame(showForming); } }
+    else if (d.e === 'markPriceUpdate') onMark(+d.p, +d.T);
+    else if (Array.isArray(d)) for (const x of d) { const k = TKR.get(x.s); if (!k) continue; k.lastPrice = x.c; k.openPrice = x.o; k.highPrice = x.h; k.lowPrice = x.l; k.volume = x.v; k.quoteVolume = x.q; k.priceChange = String(+x.c - +x.o); k.priceChangePercent = (+x.o ? (+x.c / +x.o - 1) * 100 : 0).toFixed(3); } };
+  ws.onclose = ws.onerror = () => { if (ws === sock) sock = null; };
+}
+const startStream = () => { openStream(); setInterval(() => { const now = Date.now();   // reconnects by itself: when the timeframe changes, when the line drops, when it goes quiet
+  if (sock && (sockTf !== CTF || (sock.readyState === 1 && now - Math.max(sockAt, sockT0) > 15000) || (sock.readyState === 0 && now - sockT0 > 10000))) { const w = sock; sock = null; try { w.close(); } catch (e) {} }
+  if (!sock && now - sockT0 > 2000) openStream(); }, 1000); };
 
 function drawChart(X, res, allow) {
   const s = x => Math.floor(x.t / 1000);
@@ -590,7 +613,7 @@ function drawDial() {
     const col = bal >= 0 ? '#0ecb81' : '#f6465d';
     out += `<g class="sweep"><path d="${bal >= 0 ? arc(R2, 0, deg) : arc(R2, 360 - deg, 359.9)}" stroke="${col}" stroke-width="5" fill="none" stroke-linecap="round"/></g>`;
   }
-  out += `<path d="M${C} ${C - R1 - 7}v10" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/>`;
+  out += `<path d="M${C} ${C - R1 - 7}v10" stroke="var(--acc)" stroke-width="2" stroke-linecap="round"/>`;
   $('dial').innerHTML = out;
 }
 
@@ -750,7 +773,7 @@ function renderSkew() {   // sets the IV walls (from the day's open or from the 
     const d = P.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
     $('skewsvg').setAttribute('viewBox', `0 0 ${W} ${H}`);
     $('skewsvg').innerHTML = `<path d="${d}L${X(k1).toFixed(1)} ${H - B}L${L} ${H - B}Z" fill="rgba(179,136,255,.10)"/>`
-      + [hi, (hi + lo) / 2, lo].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(255,255,255,.06)"/><text x="${L - 5}" y="${Y(v) + 3}" text-anchor="end" class="sk-t">${fmt(v, 0)}%</text>`).join('')
+      + [hi, (hi + lo) / 2, lo].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(var(--w),.06)"/><text x="${L - 5}" y="${Y(v) + 3}" text-anchor="end" class="sk-t">${fmt(v, 0)}%</text>`).join('')
       + `<line x1="${xs}" x2="${xs}" y1="${T}" y2="${H - B}" stroke="#8b8f96" stroke-dasharray="3 3"/><text x="${Math.min(W - R - 34, Math.max(L + 34, xs))}" y="8" text-anchor="middle" class="sk-t sk-s">цена ${fmt(skew.S)}</text>`
       + `<path d="${d}" fill="none" stroke="#b388ff" stroke-width="1.8" stroke-linejoin="round"/>` + P.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="1.8" fill="#b388ff"><title>${fmt(p[0])}: ${fmt(p[1], 1)}%</title></circle>`).join('')
       + `<text x="${L}" y="${H - 6}" class="sk-t">${fmt(k0)} · путове</text><text x="${W - R}" y="${H - 6}" text-anchor="end" class="sk-t">колове · ${fmt(k1)}</text>`;
@@ -786,6 +809,12 @@ function gexVanna(all, S, toT, now) {
   return { factors: F };
 }
 const last = {};   // the options charts are drawn to their own width: draw them again when the layout changes or their tab is shown
+addEventListener('ams-theme', () => {   // the chart, its lines and the drawn cards take their colours from the theme
+  chart.applyOptions({ layout: { textColor: amsC('mute'), panes: { separatorColor: amsC('line') } }, grid: { vertLines: { color: amsA('w', .045) }, horzLines: { color: amsA('w', .045) } },
+    crosshair: { vertLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') }, horzLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') } }, timeScale: { borderColor: amsC('line') }, rightPriceScale: { borderColor: amsC('line') } });
+  e24.applyOptions({ color: amsC('acc') }); e39.applyOptions({ color: amsC('mute') }); for (const l of kLv) l.applyOptions({ color: amsA('mute', .7) });
+  linesKey = ''; try { setLines(); } catch (e) {} drawOv(); if (window.amsRedraw) window.amsRedraw(); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsPosDraw) window.amsPosDraw();
+});
 window.amsRedraw = () => { if (last.drawLadder) drawLadder(...last.drawLadder); if (last.drawGex) drawGex(...last.drawGex); };
 addEventListener('resize', () => { clearTimeout(last.t); last.t = setTimeout(window.amsRedraw, 200); });
 function drawGex(S, G, Vn, flip) {
@@ -794,16 +823,16 @@ function drawGex(S, G, Vn, flip) {
   const ks = [...G.keys()].filter(k => Math.abs(k / S - 1) <= 0.12).sort((a, b) => b - a);
   if (!ks.length) { svg.innerHTML = ''; return; }
   const row = 15, H = ks.length * row + 22, mid = W / 2, half = mid - 40, mx = Math.max(...ks.map(k => Math.abs(G.get(k))), 1), vm = Math.max(...ks.map(k => Math.abs(Vn.get(k) || 0)), 1e-9);
-  let out = `<line x1="${mid}" y1="14" x2="${mid}" y2="${H}" stroke="#2c2f34"/><text x="2" y="10" font-size="10" fill="#7d8187">− гама (усилва)</text><text x="${W - 2}" y="10" text-anchor="end" font-size="10" fill="#7d8187">+ гама (гаси)</text>`;
+  let out = `<line x1="${mid}" y1="14" x2="${mid}" y2="${H}" stroke="var(--line2)"/><text x="2" y="10" font-size="10" fill="var(--mute)">− гама (усилва)</text><text x="${W - 2}" y="10" text-anchor="end" font-size="10" fill="var(--mute)">+ гама (гаси)</text>`;
   ks.forEach((k, i) => {
     const y = 18 + i * row, g = G.get(k), w = Math.max(1, Math.abs(g) / mx * half), v = Vn.get(k) || 0, vw = Math.abs(v) / vm * half;
     out += `<rect x="${g >= 0 ? mid : mid - w}" y="${y + 2}" width="${w}" height="${row - 6}" rx="2" fill="${g >= 0 ? '#0ecb81' : '#f6465d'}" opacity=".75"/>`;
-    if (v) out += `<rect x="${v >= 0 ? mid : mid - vw}" y="${y + row - 4}" width="${Math.max(1, vw)}" height="2" fill="#ff7a17"/>`;
-    out += `<text x="4" y="${y + row - 4}" font-size="9.5" fill="${k === flip ? '#ffc285' : '#7d8187'}" font-family="JetBrains Mono, monospace">${k % 1000 ? (k / 1000).toFixed(1) : k / 1000}k</text>`;
+    if (v) out += `<rect x="${v >= 0 ? mid : mid - vw}" y="${y + row - 4}" width="${Math.max(1, vw)}" height="2" fill="var(--acc)"/>`;
+    out += `<text x="4" y="${y + row - 4}" font-size="9.5" fill="${k === flip ? 'var(--acc2)' : 'var(--mute)'}" font-family="JetBrains Mono, monospace">${k % 1000 ? (k / 1000).toFixed(1) : k / 1000}k</text>`;
   });
   const yP = 18 + ks.findIndex(k => k <= S) * row - 1;
-  if (yP > 18) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="#ff7a17" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="#ff7a17" font-family="JetBrains Mono, monospace">цена ${fmt(S)}</text>`;
-  out += `<text x="${W - 2}" y="${H - 2}" text-anchor="end" font-size="9.5" fill="#ff7a17">оранжева черта = vanna</text>`;
+  if (yP > 18) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="var(--acc)" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="var(--acc)" font-family="JetBrains Mono, monospace">цена ${fmt(S)}</text>`;
+  out += `<text x="${W - 2}" y="${H - 2}" text-anchor="end" font-size="9.5" fill="var(--acc)">тънка черта = vanna</text>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = out;
 }
 function drawLadder(S, cM, pM, pain) {
@@ -812,16 +841,16 @@ function drawLadder(S, cM, pM, pain) {
   const ks = [...new Set([...cM.keys(), ...pM.keys()])].filter(k => Math.abs(k / S - 1) <= 0.12).sort((a, b) => b - a);
   if (!ks.length) { svg.innerHTML = ''; return; }
   const row = 15, H = ks.length * row + 8, mid = W / 2, max = Math.max(...ks.map(k => Math.max(cM.get(k) || 0, pM.get(k) || 0)), 1), half = mid - 58;
-  let out = `<line x1="${mid}" y1="0" x2="${mid}" y2="${H}" stroke="#2c2f34"/>`;
+  let out = `<line x1="${mid}" y1="0" x2="${mid}" y2="${H}" stroke="var(--line2)"/>`;
   ks.forEach((k, i) => {
     const y = 4 + i * row, c = cM.get(k) || 0, p = pM.get(k) || 0;
     out += `<rect x="${mid + 26}" y="${y + 2}" width="${Math.max(1, c / max * half)}" height="${row - 5}" rx="2" fill="#0ecb81" opacity=".75"/>`;
     out += `<rect x="${mid - 26 - Math.max(1, p / max * half)}" y="${y + 2}" width="${Math.max(1, p / max * half)}" height="${row - 5}" rx="2" fill="#f6465d" opacity=".75"/>`;
-    out += `<text x="${mid}" y="${y + row - 4}" text-anchor="middle" font-size="9.5" fill="${k === pain ? '#ffc285' : '#7d8187'}" font-family="JetBrains Mono, monospace">${k % 1000 ? (k / 1000).toFixed(1) : k / 1000}k</text>`;
+    out += `<text x="${mid}" y="${y + row - 4}" text-anchor="middle" font-size="9.5" fill="${k === pain ? 'var(--acc2)' : 'var(--mute)'}" font-family="JetBrains Mono, monospace">${k % 1000 ? (k / 1000).toFixed(1) : k / 1000}k</text>`;
   });
   const yP = 4 + ks.findIndex(k => k <= S) * row - 1;
-  if (yP > 0) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="#ff7a17" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="#ff7a17" font-family="JetBrains Mono, monospace">цена ${fmt(S)}</text>`;
-  out += `<text x="2" y="10" font-size="10" fill="#7d8187">пут</text><text x="${W - 2}" y="10" text-anchor="end" font-size="10" fill="#7d8187">кол</text>`;
+  if (yP > 0) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="var(--acc)" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="var(--acc)" font-family="JetBrains Mono, monospace">цена ${fmt(S)}</text>`;
+  out += `<text x="2" y="10" font-size="10" fill="var(--mute)">пут</text><text x="${W - 2}" y="10" text-anchor="end" font-size="10" fill="var(--mute)">кол</text>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = out;
 }
 
@@ -829,14 +858,17 @@ function drawLadder(S, cM, pM, pain) {
 let liveAt = 0;   // when the price last arrived; the clock in the header ticks every second but says "live" only while data keeps coming
 const clock = () => { if (liveAt && Date.now() - liveAt < 20000) $('upd').textContent = 'на живо · ' + new Date().toLocaleTimeString('bg-BG'); else if (liveAt) { $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; } };
 setInterval(clock, 1000);
+function onMark(p, nextFunding) {
+  prevMark = mark; mark = p;
+  const el = $('px'); if (!forming) el.textContent = fmt(mark, 1);
+  if (!forming && prevMark != null && mark !== prevMark) { el.classList.remove('up', 'dn'); el.classList.add(mark > prevMark ? 'up' : 'dn'); setTimeout(() => el.classList.remove('up', 'dn'), 900); }
+  const left = nextFunding - Date.now(); $('fundt').textContent = left > 0 ? `funding · след ${Math.floor(left / 3600e3)}ч ${Math.floor(left % 3600e3 / 60e3)}м` : 'funding';
+  liveAt = Date.now(); clock(); $('dot').className = 'dot';
+  if (bot && bot.res.pos) renderPos();
+}
 async function tickPrice() {
-  try {
-    const p = await api('fapi', '/fapi/v1/premiumIndex?symbol=BTCUSDT'); prevMark = mark; mark = +p.markPrice;
-    const el = $('px'); if (!forming) el.textContent = fmt(mark, 1);
-    if (!forming && prevMark != null && mark !== prevMark) { el.classList.remove('up', 'dn'); el.classList.add(mark > prevMark ? 'up' : 'dn'); setTimeout(() => el.classList.remove('up', 'dn'), 900); }
-    const left = +p.nextFundingTime - Date.now(); $('fundt').textContent = left > 0 ? `funding · след ${Math.floor(left / 3600e3)}ч ${Math.floor(left % 3600e3 / 60e3)}м` : 'funding';
-    liveAt = Date.now(); clock(); $('dot').className = 'dot';
-    if (bot && bot.res.pos) renderPos();
+  if (streamLive()) return;   // the stream brings the mark price every second
+  try { const p = await api('fapi', '/fapi/v1/premiumIndex?symbol=BTCUSDT'); onMark(+p.markPrice, +p.nextFundingTime);
   } catch (e) { liveAt = 0; $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; }
 }
 // ---------- macro: FRED (Fed balance sheet, TGA, reverse repo, dollar, yields, Fed funds) and CFTC COT for CME bitcoin ----------
@@ -863,11 +895,11 @@ async function loadMacro() {
     const v = nl[nl.length - 1][1], c4 = (v / ago(nl, 28) - 1) * 100, c13 = (v / ago(nl, 91) - 1) * 100;
     F.push({ n: 'Ликвидност на Фед', v: `${fmt(v / 1000, 2)} трлн $ · ${pct(c4, 1)} за 4 седм.`, f: c4 > 1 ? 'long' : c4 < -1 ? 'short' : 'n', s: c4 / 2,
       w: `баланс на Фед минус сметката на хазната и обратното репо; за 3 месеца ${pct(c13, 1)}. ` + (c4 > 1 ? 'повече пари в системата: попътен вятър за BTC' : c4 < -1 ? 'парите се изтеглят: насрещен вятър' : 'без голяма промяна') });
-    cards.push(['Ликвидност на Фед', `${fmt(v / 1000, 2)} трлн $`, last12(nl), '#ff7a17', 28, F[F.length - 1].f]);
+    cards.push(['Ликвидност на Фед', `${fmt(v / 1000, 2)} трлн $`, last12(nl), 'var(--acc)', 28, F[F.length - 1].f]);
   }
   if (S.DTWEXBGS) { const s = S.DTWEXBGS, v = s[s.length - 1][1], c = (v / ago(s, 30) - 1) * 100;
     F.push({ n: 'Доларът (широк индекс)', v: `${fmt(v, 1)} · ${pct(c, 1)} за месец`, f: c > 1 ? 'short' : c < -1 ? 'long' : 'n', s: -c / 2, w: c > 1 ? 'силен долар обикновено натиска BTC надолу' : c < -1 ? 'слаб долар обикновено помага на BTC' : 'доларът е стабилен' });
-    cards.push(['Долар', fmt(v, 1), last12(s), '#c3c6cb', 30, F[F.length - 1].f]); }
+    cards.push(['Долар', fmt(v, 1), last12(s), 'var(--body)', 30, F[F.length - 1].f]); }
   if (S.DGS10) { const s = S.DGS10, v = s[s.length - 1][1], bp = (v - ago(s, 30)) * 100;
     F.push({ n: '10-годишна доходност (САЩ)', v: `${fmt(v, 2)}% · ${bp >= 0 ? '+' : ''}${fmt(bp)} б.т. за месец`, f: bp > 15 ? 'short' : bp < -15 ? 'long' : 'n', s: -bp / 30, w: bp > 15 ? 'лихвите растат: парите стават по-скъпи, лошо за риска' : bp < -15 ? 'лихвите падат: добре за риска' : 'без голяма промяна' });
     cards.push(['10г доходност', fmt(v, 2) + '%', last12(s), '#4c8dff', 30, F[F.length - 1].f]); }
@@ -876,15 +908,15 @@ async function loadMacro() {
     cards.push(['Крива 10г−2г', fmt(v, 2), last12(s), '#8b8f96', 30, F[F.length - 1].f]); }
   if (S.DFF) { const s = S.DFF, v = s[s.length - 1][1], c = v - ago(s, 90);
     F.push({ n: 'Лихва на Фед', v: `${fmt(v, 2)}% · ${c >= 0 ? '+' : ''}${fmt(c, 2)} за 3 мес.`, f: c < -0.2 ? 'long' : c > 0.2 ? 'short' : 'n', s: -c, w: c < -0.2 ? 'Фед намалява лихвите: повече ликвидност' : c > 0.2 ? 'Фед вдига лихвите' : 'Фед не мърда' });
-    cards.push(['Лихва на Фед', fmt(v, 2) + '%', last12(s), '#c3c6cb', 90, F[F.length - 1].f]); }
+    cards.push(['Лихва на Фед', fmt(v, 2) + '%', last12(s), 'var(--body)', 90, F[F.length - 1].f]); }
   if (S.T5YIE) { const s = S.T5YIE, v = s[s.length - 1][1], c = v - ago(s, 30);   // what the bond market prices for inflation (close cousin of the inflation swap in the video)
     F.push({ n: 'Очаквана инфлация (пазарът)', v: `${fmt(v, 2)}% · ${c >= 0 ? '+' : ''}${fmt(c, 2)} за месец`, f: c > 0.15 ? 'short' : c < -0.15 ? 'long' : 'n', s: -c / 0.3,
       w: '5-годишна инфлация, заложена в облигациите. ' + (c > 0.15 ? 'расте: Фед по-трудно ще сваля лихви, лошо за риска' : c < -0.15 ? 'пада: място за по-ниски лихви, добре за риска' : 'без голяма промяна') });
-    cards.push(['Очаквана инфлация', fmt(v, 2) + '%', last12(s), '#ffc285', 30, F[F.length - 1].f]); }
+    cards.push(['Очаквана инфлация', fmt(v, 2) + '%', last12(s), 'var(--acc2)', 30, F[F.length - 1].f]); }
   if (S.DCOILWTICO) { const s = S.DCOILWTICO, v = s[s.length - 1][1], c = (v / ago(s, 30) - 1) * 100;
     F.push({ n: 'Петрол (WTI)', v: `${fmt(v, 1)} $ · ${pct(c, 1)} за месец`, f: c > 12 ? 'short' : c < -12 ? 'long' : 'n', s: -c / 25,
       w: c > 12 ? 'скок на петрола вдига инфлацията и натиска риска' : c < -12 ? 'евтин петрол сваля инфлацията: добре за риска' : 'петролът е стабилен' });
-    cards.push(['Петрол WTI', fmt(v, 1) + ' $', last12(s), '#c3c6cb', 30, F[F.length - 1].f]); }
+    cards.push(['Петрол WTI', fmt(v, 1) + ' $', last12(s), 'var(--body)', 30, F[F.length - 1].f]); }
   if (cot && cot.length >= 5) {
     const r = cot.map(x => ({ t: Date.parse(x.report_date_as_yyyy_mm_dd), lev: +x.lev_money_positions_long - +x.lev_money_positions_short, am: +x.asset_mgr_positions_long - +x.asset_mgr_positions_short })).sort((a, b) => a.t - b.t);
     const L = r[r.length - 1], P4 = r[r.length - 5], dAm = L.am - P4.am;
@@ -894,12 +926,12 @@ async function loadMacro() {
   }
   setLayer('macro', F.length ? F : []);
   if (!F.length) $('f-macro').innerHTML = '<p class="err">Макро данните не се заредиха. Пробвам пак след час.</p>';
-  const arrow = (pts, days, f) => {   // up 45° / down at -45°: did it rise or fall over the period; green = good for BTC, red = bad, grey = neutral
+  const arrow = (pts, days, f) => {   // up 45° / down at -45°: did it rise or fall over the period; green = good for BTC, red = bad, grey = neutral; a grey dash = it has not moved
     if (pts.length < 2) return ''; const last = pts[pts.length - 1], prev = asOf(pts, last[0] - days * 864e5); if (prev == null) return '';
     const ch = last[1] - prev, rel = Math.abs(ch) / (Math.abs(prev) || 1), up = ch > 0, flat = rel < 0.002, col = f === 'long' ? '#0ecb81' : f === 'short' ? '#f6465d' : '#8b8f96';
     const per = days >= 80 ? '3 месеца' : days >= 28 && days <= 30 ? (days === 28 ? '4 седмици' : 'месец') : days + ' дни', good = f === 'long' ? 'добре за BTC' : f === 'short' ? 'лошо за BTC' : 'неутрално';
     const t = flat ? `без промяна за ${per}` : `${up ? 'нагоре' : 'надолу'} за ${per} · ${good}`;
-    return `<svg class="mca" viewBox="0 0 16 16" role="img" aria-label="${t}"><title>${t}</title><g transform="rotate(${flat ? 0 : up ? -45 : 45} 8 8)"><path d="M2 8h11M9.5 4.5L13 8l-3.5 3.5" fill="none" stroke="${flat ? '#8b8f96' : col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
+    return `<svg class="mca" viewBox="0 0 16 16" role="img" aria-label="${t}"><title>${t}</title><g transform="rotate(${flat ? 0 : up ? -45 : 45} 8 8)"><path d="${flat ? 'M3.5 8h9' : 'M2 8h11M9.5 4.5L13 8l-3.5 3.5'}" fill="none" stroke="${flat ? '#8b8f96' : col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
   };
   $('macrocharts').innerHTML = cards.map(([n, v, pts, c, days, f]) => `<div class="mcc"><span>${n}${arrow(pts, days, f)}</span><b>${v}</b>${spark(pts, c)}</div>`).join('');
 }
@@ -910,5 +942,5 @@ async function tickBot() {
   catch (e) { $('state').textContent = 'Няма данни от Binance'; $('statewhy').textContent = e.message + '. Проверявам пак след 30 секунди.'; }
 }
 async function tickCtx() { try { await loadContext(); } catch (e) { $('f-of').innerHTML = `<p class="err">Пазарните данни не се заредиха (${esc(e.message)}). Пробвам пак след минута.</p>`; } }
-(async () => { await tickPrice(); await tickBot(); await tickCtx(); tickMacro(); setInterval(tickMacro, 3600e3); setInterval(tickPrice, 5000); setInterval(tickBot, 30000); setInterval(tickCtx, 60000); })();
+(async () => { startStream(); await tickPrice(); await tickBot(); await tickCtx(); tickMacro(); setInterval(tickMacro, 3600e3); setInterval(tickPrice, 5000); setInterval(tickBot, 30000); setInterval(tickCtx, 60000); })();
 }

@@ -13,7 +13,7 @@ if (cv) {
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); pts = [];
-    if (!D || D.z.length < 2) { ctx.fillStyle = '#7d8187'; ctx.font = '13px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(D ? 'Няма достатъчно падежи с данни' : 'Зареждане…', W / 2, H / 2); return; }
+    if (!D || D.z.length < 2) { ctx.fillStyle = amsC('mute'); ctx.font = '13px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(D ? 'Няма достатъчно падежи с данни' : 'Зареждане…', W / 2, H / 2); return; }
     const nx = D.xs.length, ny = D.z.length, zh = 0.95, sc = Math.min(W * 0.33, H * 0.45) * zoom, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     // x: delta (left puts, right calls), y: expiry (near in front), z: IV
     const P = (x, y, z) => { const X = x * cy - y * sy, Y = x * sy + y * cy; return [W / 2 + X * sc, H * 0.5 + (Y * sp - (z - zh / 2) * cp) * sc, Y * cp + z * sp]; };
@@ -21,12 +21,12 @@ if (cv) {
     const line = (a, b, st, w) => { ctx.strokeStyle = st; ctx.lineWidth = w || 1; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
     // the box: floor grid and the vertical IV scale at the corner that is furthest back
     const corners = [[-1, -0.8], [1, -0.8], [1, 0.8], [-1, 0.8]], back = corners.map(c => P(c[0], c[1], 0)[2]), bi = back.indexOf(Math.min(...back));
-    for (let j = 0; j < nx; j++) line(P(gx(j), -0.8, 0), P(gx(j), 0.8, 0), 'rgba(255,255,255,.07)');
-    for (let i = 0; i < ny; i++) line(P(-1, gy(i), 0), P(1, gy(i), 0), 'rgba(255,255,255,.07)');
-    for (let c = 0; c < 4; c++) line(P(corners[c][0], corners[c][1], 0), P(corners[(c + 1) % 4][0], corners[(c + 1) % 4][1], 0), 'rgba(255,255,255,.28)');
-    const bc = corners[bi]; line(P(bc[0], bc[1], 0), P(bc[0], bc[1], zh), 'rgba(255,255,255,.28)');
-    ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace'; ctx.fillStyle = '#7d8187'; ctx.textBaseline = 'middle';
-    for (let k = 0; k <= 4; k++) { const v = D.lo + (D.hi - D.lo) * k / 4, p = P(bc[0], bc[1], zh * k / 4); line(p, [p[0] - 5, p[1]], 'rgba(255,255,255,.28)'); ctx.textAlign = 'right'; ctx.fillText(Math.round(v) + '%', p[0] - 8, p[1]); }
+    for (let j = 0; j < nx; j++) line(P(gx(j), -0.8, 0), P(gx(j), 0.8, 0), amsA('w', .07));
+    for (let i = 0; i < ny; i++) line(P(-1, gy(i), 0), P(1, gy(i), 0), amsA('w', .07));
+    for (let c = 0; c < 4; c++) line(P(corners[c][0], corners[c][1], 0), P(corners[(c + 1) % 4][0], corners[(c + 1) % 4][1], 0), amsA('w', .28));
+    const bc = corners[bi]; line(P(bc[0], bc[1], 0), P(bc[0], bc[1], zh), amsA('w', .28));
+    ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace'; ctx.fillStyle = amsC('mute'); ctx.textBaseline = 'middle';
+    for (let k = 0; k <= 4; k++) { const v = D.lo + (D.hi - D.lo) * k / 4, p = P(bc[0], bc[1], zh * k / 4); line(p, [p[0] - 5, p[1]], amsA('w', .28)); ctx.textAlign = 'right'; ctx.fillText(Math.round(v) + '%', p[0] - 8, p[1]); }
     // the surface: quads drawn from the back to the front
     const V = []; for (let i = 0; i < ny; i++) { V.push([]); for (let j = 0; j < nx; j++) { const p = P(gx(j), gy(i), gz(D.z[i][j])); V[i].push(p); pts.push({ i, j, x: p[0], y: p[1] }); } }
     const Q = []; for (let i = 0; i < ny - 1; i++) for (let j = 0; j < nx - 1; j++) { const a = V[i][j], b = V[i][j + 1], c = V[i + 1][j + 1], d = V[i + 1][j];
@@ -36,11 +36,11 @@ if (cv) {
       ctx.fillStyle = color((q.v - D.lo) / (D.hi - D.lo || 1), 0.94); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 0.6; ctx.stroke(); }
     // labels: delta along the edge nearest to the eye, expiries along the nearest side
     const fy = P(0, 0.8, 0)[2] > P(0, -0.8, 0)[2] ? 0.8 : -0.8, fx = P(1, 0, 0)[2] > P(-1, 0, 0)[2] ? 1 : -1, out = (p, q, d) => { const dx = p[0] - q[0], dy = p[1] - q[1], n = Math.hypot(dx, dy) || 1; return [p[0] + dx / n * d, p[1] + dy / n * d]; };
-    ctx.fillStyle = '#b9bcc2'; ctx.textAlign = 'center';
+    ctx.fillStyle = amsC('body'); ctx.textAlign = 'center';
     for (let j = 0; j < nx; j++) { if (!D.xl[j]) continue; const p = P(gx(j), fy, 0), o = out(p, P(gx(j), 0, 0), 16); ctx.fillText(D.xl[j], o[0], o[1]); }
     const step = Math.max(1, Math.ceil(ny / 7)); ctx.textAlign = fx * cy > 0 ? 'left' : 'right';
     for (let i = 0; i < ny; i += step) { const p = P(fx, gy(i), 0), o = out(p, P(0, gy(i), 0), 10); ctx.fillText(D.yl[i], o[0], o[1]); }
-    if (hot) { const p = V[hot.i][hot.j]; ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, 6.3); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#0a0a0a'; ctx.lineWidth = 1.5; ctx.stroke(); }
+    if (hot) { const p = V[hot.i][hot.j]; ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, 6.3); ctx.fillStyle = amsC('ink'); ctx.fill(); ctx.strokeStyle = amsC('bg'); ctx.lineWidth = 1.5; ctx.stroke(); }
   }
   const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   cv.addEventListener('pointerdown', e => { armed = true; drag = { x: e.clientX, y: e.clientY, yaw, pitch }; cv.setPointerCapture(e.pointerId); cv.classList.add('grab'); });
@@ -55,7 +55,7 @@ if (cv) {
   document.addEventListener('click', e => { const b = e.target.closest('[data-surf]'); if (!b) return; const a = b.dataset.surf;
     if (a === 'in') zoom = Math.min(2.4, zoom * 1.15); else if (a === 'out') zoom = Math.max(0.6, zoom / 1.15); else { yaw = -0.62; pitch = 0.42; zoom = 1; } draw(); });
   new ResizeObserver(draw).observe(cv);
-  window.amsSurface = { set(d) { D = d; draw(); }, draw };
+  window.amsSurface = { set(d) { D = d; draw(); }, draw }; addEventListener('ams-theme', draw);
   draw();
 }
 }

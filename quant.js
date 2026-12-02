@@ -137,7 +137,7 @@ async function runIdea() {
 function eqSvg(pts) {
   const ys = pts.map(p => p[1]), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), W = 400, H = 90, y = v => (H - 6 - (v - lo) / (hi - lo || 1) * (H - 12)).toFixed(1);
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${(i / Math.max(1, pts.length - 1) * W).toFixed(1)} ${y(p[1])}`).join('');
-  return `<svg class="eq" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Крива на резултата в R"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#2c2f34" stroke-dasharray="3 3"/><path d="${d}" fill="none" stroke="${ys[ys.length - 1] >= 0 ? '#0ecb81' : '#f6465d'}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+  return `<svg class="eq" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Крива на резултата в R"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line2)" stroke-dasharray="3 3"/><path d="${d}" fill="none" stroke="${ys[ys.length - 1] >= 0 ? '#0ecb81' : '#f6465d'}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 // ---------- wiring ----------

@@ -14,27 +14,27 @@ if (root && cv) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h); marks = [];
     const t1 = (last || Date.now()) - off, t0 = t1 - span, cs =  [...C.values()].filter(c => c[0] >= t0 - 60e3 && c[0] <= t1).sort((a, b) => a[0] - b[0]);
     ctx.font = '10.5px "JetBrains Mono", ui-monospace, monospace'; ctx.textBaseline = 'middle';
-    if (cs.length < 2) { ctx.fillStyle = '#7d8187'; ctx.textAlign = 'center'; ctx.font = '13px Inter, sans-serif'; ctx.fillText(err || 'Чакам данни от сървъра…', w / 2, h / 2); return; }
+    if (cs.length < 2) { ctx.fillStyle = amsC('mute'); ctx.textAlign = 'center'; ctx.font = '13px Inter, sans-serif'; ctx.fillText(err || 'Чакам данни от сървъра…', w / 2, h / 2); return; }
     const L = 8, R = 62, TOP = 58, B = 24, X = t => L + (t - t0) / (t1 + 60e3 - t0) * (w - L - R); geo = { L, R, w, ms: (t1 + 60e3 - t0) / (w - L - R), t0 };
     let lo = Math.min(...cs.map(c => c[3])), hi = Math.max(...cs.map(c => c[2])); const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad;
     const Y = p => TOP + (hi - p) / (hi - lo) * (h - TOP - B);
-    ctx.textAlign = 'left'; for (let k = 0; k <= 5; k++) { const p = lo + (hi - lo) * k / 5, y = Y(p); ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(w - R, y); ctx.stroke(); ctx.fillStyle = '#7d8187'; ctx.fillText(px(p), w - R + 8, y); }
+    ctx.textAlign = 'left'; for (let k = 0; k <= 5; k++) { const p = lo + (hi - lo) * k / 5, y = Y(p); ctx.strokeStyle = amsA('w', .05); ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(w - R, y); ctx.stroke(); ctx.fillStyle = amsC('mute'); ctx.fillText(px(p), w - R + 8, y); }
     const sm = span / 60e3, stepMin = sm <= 25 ? 2 : sm <= 50 ? 5 : sm <= 100 ? 10 : sm <= 220 ? 30 : 60; ctx.textAlign = 'center';
-    for (let t = Math.ceil(t0 / (stepMin * 60e3)) * stepMin * 60e3; t <= t1; t += stepMin * 60e3) { ctx.fillStyle = '#7d8187'; ctx.fillText(hm(t), X(t), h - 10); }
+    for (let t = Math.ceil(t0 / (stepMin * 60e3)) * stepMin * 60e3; t <= t1; t += stepMin * 60e3) { ctx.fillStyle = amsC('mute'); ctx.fillText(hm(t), X(t), h - 10); }
     const bw = Math.max(1, (w - L - R) / (span / 60e3) * 0.7);
     for (const c of cs) { const x = X(c[0] + 30e3), up = c[4] >= c[1]; ctx.strokeStyle = ctx.fillStyle = up ? 'rgba(14,203,129,.75)' : 'rgba(246,70,93,.75)'; ctx.beginPath(); ctx.moveTo(x, Y(c[2])); ctx.lineTo(x, Y(c[3])); ctx.stroke(); ctx.fillRect(x - bw / 2, Math.min(Y(c[1]), Y(c[4])), bw, Math.max(1, Math.abs(Y(c[1]) - Y(c[4])))); }
-    const lastC = [...C.values()].reduce((a, c) => c[0] > a[0] ? c : a), yl = Math.max(TOP, Math.min(h - B, Y(lastC[4]))); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(L, yl); ctx.lineTo(w - R, yl); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#ff7a17'; ctx.fillRect(w - R + 2, yl - 9, R - 4, 18); ctx.fillStyle = '#0a0a0a'; ctx.textAlign = 'left'; ctx.fillText(px(lastC[4]), w - R + 8, yl);
+    const lastC = [...C.values()].reduce((a, c) => c[0] > a[0] ? c : a), yl = Math.max(TOP, Math.min(h - B, Y(lastC[4]))); ctx.strokeStyle = amsA('w', .3); ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(L, yl); ctx.lineTo(w - R, yl); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = amsC('acc'); ctx.fillRect(w - R + 2, yl - 9, R - 4, 18); ctx.fillStyle = amsC('onacc'); ctx.textAlign = 'left'; ctx.fillText(px(lastC[4]), w - R + 8, yl);
     // the whales in view, and their net pressure per time bucket in the strip on top
     const ws = [...W.values()].filter(x => x.t >= t0 && x.t <= t1 + 60e3 && x.u >= min).sort((a, b) => b.u - a.u), bMs = span / 60, nb = 60, net = new Array(nb).fill(0);
     for (const x of ws) net[Math.max(0, Math.min(nb - 1, Math.floor((x.t - t0) / bMs)))] += x.side === 'buy' ? x.u : -x.u;
     const mx = Math.max(...net.map(Math.abs), 1), mid = 30, bwid = (w - L - R) / nb;
-    ctx.fillStyle = '#7d8187'; ctx.textAlign = 'left'; ctx.fillText('нетен натиск на китовете', L, 8); ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.moveTo(L, mid); ctx.lineTo(w - R, mid); ctx.stroke();
+    ctx.fillStyle = amsC('mute'); ctx.textAlign = 'left'; ctx.fillText('нетен натиск на китовете', L, 8); ctx.strokeStyle = amsA('w', .12); ctx.beginPath(); ctx.moveTo(L, mid); ctx.lineTo(w - R, mid); ctx.stroke();
     net.forEach((v, i) => { if (!v) return; const hh = Math.abs(v) / mx * 18; ctx.fillStyle = v > 0 ? GREEN : RED; ctx.fillRect(L + i * bwid + 1, v > 0 ? mid - hh : mid, Math.max(1, bwid - 2), hh); });
     const big = Math.max(...ws.map(x => x.u), min * 4);
     for (const x of ws) { const cx = X(x.t), cy = Y(x.p), r = 4 + Math.sqrt(x.u / big) * 20, col = x.side === 'buy' ? GREEN : RED, on = hot && hot.t === x.t && hot.p === x.p;
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.3); ctx.fillStyle = col + (on ? '66' : '2e'); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = on ? 2.2 : 1.3; ctx.stroke(); ctx.lineWidth = 1;
-      if (r > 15) { ctx.fillStyle = '#f2f3f5'; ctx.textAlign = 'center'; ctx.fillText(x.u >= 1e6 ? (x.u / 1e6).toFixed(1).replace('.', ',') + 'М' : Math.round(x.u / 1e3) + 'к', cx, cy); }
+      if (r > 15) { ctx.fillStyle = amsC('ink'); ctx.textAlign = 'center'; ctx.fillText(x.u >= 1e6 ? (x.u / 1e6).toFixed(1).replace('.', ',') + 'М' : Math.round(x.u / 1e3) + 'к', cx, cy); }
       marks.push({ x: cx, y: cy, r, w: x }); }
     panel(ws);
   }
@@ -73,7 +73,7 @@ if (root && cv) {
     if (b.dataset.wh) clamp(); else root.querySelectorAll('[data-wm]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('ams_whale', JSON.stringify({ hours, min })); } catch (e2) {} draw(); });
   try { const s = JSON.parse(localStorage.getItem('ams_whale') || '{}'); if ([1, 3, 6].includes(s.hours)) { hours = s.hours; span = hours * 3600e3; } if ([250e3, 500e3, 1e6, 5e6].includes(s.min)) min = s.min; } catch (e) {}
   root.querySelectorAll('[data-wh]').forEach(x => x.classList.toggle('on', +x.dataset.wh === hours)); root.querySelectorAll('[data-wm]').forEach(x => x.classList.toggle('on', +x.dataset.wm === min));
-  new ResizeObserver(draw).observe(cv);
-  poll(); setInterval(poll, 3000);
+  new ResizeObserver(draw).observe(cv); addEventListener('ams-theme', draw);
+  let busy = false; const once = async () => { if (busy) return; busy = true; try { await poll(); } finally { busy = false; } }; once(); setInterval(once, 1000);
 }
 }

@@ -4,7 +4,7 @@
 {
 const A = () => window.ams, LW = window.LightweightCharts, host = document.getElementById('chart'), btn = document.getElementById('indbtn');
 if (LW && host && btn) {
-  const KEY = 'ams_ind', COLORS = ['#4c8dff', '#ffd23f', '#b388ff', '#22c1c3', '#ff7a17', '#f06292', '#9ccc65', '#c9ccd3'];
+  const KEY = 'ams_ind', COLORS = ['#4c8dff', '#ffd23f', '#b388ff', '#22c1c3', '#ff7a17', '#f06292', '#9ccc65', amsC('body')];
   const nan = n => Array(n).fill(NaN), fin = v => v != null && isFinite(v);
   const SMA = (a, n) => { const o = nan(a.length); let s = 0, c = 0; for (let i = 0; i < a.length; i++) { if (fin(a[i])) { s += a[i]; c++; } if (i >= n && fin(a[i - n])) { s -= a[i - n]; c--; } if (c === n) o[i] = s / n; } return o; };
   const XMA = (a, n, k) => { const o = nan(a.length); let p = null, s = 0, c = 0; for (let i = 0; i < a.length; i++) { if (!fin(a[i])) continue; if (p == null) { s += a[i]; if (++c === n) o[i] = p = s / n; } else o[i] = p = a[i] * k + p * (1 - k); } return o; };
@@ -40,7 +40,7 @@ if (LW && host && btn) {
     atr: { n: 'ATR', full: 'Среден истински размах', g: 1, p: { n: 14 }, f: (B, C, p, c) => [L(RMA(TR(B), p.n), c, 'ATR')] },
     cci: { n: 'CCI', full: 'Commodity Channel Index', g: 1, p: { n: 20 }, lv: [100, -100], f: (B, C, p, c) => { const tp = B.map(x => (x.h + x.l + x.c) / 3), m = SMA(tp, p.n), o = nan(B.length); for (let i = p.n - 1; i < B.length; i++) { let s = 0; for (let j = 0; j < p.n; j++) s += Math.abs(tp[i - j] - m[i]); o[i] = (tp[i] - m[i]) / (0.015 * s / p.n || 1e-12); } return [L(o, c, 'CCI')]; } },
     adx: { n: 'ADX', full: 'ADX и посока (+DI, −DI)', g: 1, p: { n: 14 }, lv: [25], f: (B, C, p) => { const pd = B.map((x, i) => i && x.h - B[i - 1].h > B[i - 1].l - x.l ? Math.max(0, x.h - B[i - 1].h) : i ? 0 : NaN), md = B.map((x, i) => i && B[i - 1].l - x.l > x.h - B[i - 1].h ? Math.max(0, B[i - 1].l - x.l) : i ? 0 : NaN), tr = TR(B).map((v, i) => i ? v : NaN), a = RMA(tr, p.n), P = RMA(pd, p.n).map((v, i) => 100 * v / (a[i] || 1e-12)), M = RMA(md, p.n).map((v, i) => 100 * v / (a[i] || 1e-12));
-        return [L(RMA(P.map((v, i) => 100 * Math.abs(v - M[i]) / ((v + M[i]) || 1e-12)), p.n), '#c9ccd3', 'ADX', { w: 2 }), L(P, up, '+DI'), L(M, dn, '−DI')]; } },
+        return [L(RMA(P.map((v, i) => 100 * Math.abs(v - M[i]) / ((v + M[i]) || 1e-12)), p.n), amsC('body'), 'ADX', { w: 2 }), L(P, up, '+DI'), L(M, dn, '−DI')]; } },
     obv: { n: 'OBV', full: 'Балансиран обем', g: 1, p: {}, f: (B, C, p, c) => { let s = 0; return [L(B.map((x, i) => s += i ? Math.sign(x.c - B[i - 1].c) * x.v : 0), c, 'OBV')]; } },
     mfi: { n: 'MFI', full: 'Индекс на паричния поток', g: 1, p: { n: 14 }, lv: [80, 20], f: (B, C, p, c) => { const tp = B.map(x => (x.h + x.l + x.c) / 3), o = nan(B.length); for (let i = p.n; i < B.length; i++) { let a = 0, b = 0; for (let j = 0; j < p.n; j++) { const k = i - j, f = tp[k] * B[k].v; if (tp[k] > tp[k - 1]) a += f; else if (tp[k] < tp[k - 1]) b += f; } o[i] = 100 - 100 / (1 + a / (b || 1e-12)); } return [L(o, c, 'MFI')]; } },
     wr: { n: 'Williams %R', full: 'Williams %R', g: 1, p: { n: 14 }, lv: [-20, -80], f: (B, C, p, c) => { const h = HH(B.map(x => x.h), p.n), l = LL(B.map(x => x.l), p.n); return [L(C.map((v, i) => (h[i] - v) / ((h[i] - l[i]) || 1e-12) * -100), c, '%R')]; } },
@@ -64,9 +64,9 @@ if (LW && host && btn) {
     const a = A(), B = a && a.ovX; if (!B || !B.length) return false; const def = DEF[x.type], C = B.map(b => b.c), plots = def.f(B, C, x.p, x.col), step = B.length > 1 ? (B.at(-1).t - B.at(-2).t) / 1000 : 14400;
     if (!x.s) { const pane = def.g ? a.chart.panes().length : 0; x.s = plots.map(pl => { const o = { priceLineVisible: false, lastValueVisible: !!def.g, crosshairMarkerVisible: false, visible: !x.hide };
         const s = pl.t === 'hist' ? a.chart.addSeries(LW.HistogramSeries, Object.assign(o, { priceFormat: { type: 'volume' } }), pane) : a.chart.addSeries(LW.LineSeries, Object.assign(o, { color: pl.color, lineWidth: pl.w || 1, lineStyle: pl.dash ? 2 : 0 }, pl.dots ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 } : {}), pane); return s; });
-      if (def.g && def.lv) for (const lv of def.lv) x.s[x.s.length - 1].createPriceLine({ price: lv, color: 'rgba(200,204,212,.35)', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+      if (def.g && def.lv) for (const lv of def.lv) x.s[x.s.length - 1].createPriceLine({ price: lv, color: amsA('mute', .55), lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
     }
-    x.last = plots.map(pl => ({ title: pl.title, color: pl.color || '#c9ccd3', v: [...pl.d].reverse().find(fin) }));
+    x.last = plots.map(pl => ({ title: pl.title, color: pl.color || amsC('body'), v: [...pl.d].reverse().find(fin) }));
     plots.forEach((pl, i) => { const sh = pl.shift || 0, data = []; for (let k = 0; k < pl.d.length; k++) { if (!fin(pl.d[k])) continue; const j = k + sh, time = j < B.length ? Math.floor(B[j].t / 1000) : Math.floor(B.at(-1).t / 1000) + (j - B.length + 1) * step; data.push(pl.t === 'hist' ? { time, value: pl.d[k], color: pl.col[k] } : { time, value: pl.d[k] }); } x.s[i].setData(data); });
     return true;
   }
@@ -135,11 +135,11 @@ if (LW && host && btn) {
       for (const q of res.plots) { if (q.k === 'hline' || q.k === 'shape') { x.map.push(null); continue; } const col = q.color || COLORS[ci++ % COLORS.length];
         const s = q.k === 'hist' ? a.chart.addSeries(LW.HistogramSeries, Object.assign({ color: col, lastValueVisible: false }, base), pane) : a.chart.addSeries(LW.LineSeries, Object.assign({ color: col, lineWidth: q.w, lastValueVisible: !!x.g }, base, q.k === 'dots' ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2 } : {}), pane); x.s.push(s); x.map.push(s); }
       if (!x.s.length || res.plots.some(q => q.k === 'shape')) { const h = a.chart.addSeries(LW.LineSeries, Object.assign({ lineVisible: false, lastValueVisible: false, color: 'rgba(0,0,0,0)' }, base), pane); x.helper = h; x.s.push(h); } else x.helper = null;
-      const first = x.s[0]; for (const q of res.plots) if (q.k === 'hline') first.createPriceLine({ price: q.v, color: q.color || 'rgba(200,204,212,.4)', lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' }); }
+      const first = x.s[0]; for (const q of res.plots) if (q.k === 'hline') first.createPriceLine({ price: q.v, color: q.color || amsA('mute', .6), lineStyle: 2, lineWidth: 1, axisLabelVisible: false, title: '' }); }
     res.plots.forEach((q, i) => { const s = x.map[i]; if (s) s.setData(q.pts); });
     if (x.helper) { x.helper.setData(B.map(b => ({ time: Math.floor(b.t / 1000), value: x.g ? 0 : b.c }))); const ms = res.plots.filter(q => q.k === 'shape').flatMap(q => q.pts.map(pt => ({ time: pt.time, position: MPOS(pt.o.location), shape: MSHAPE(pt.o.shape || ''), color: pt.o.color || '#ff7a17', size: 1 }))).sort((p1, p2) => p1.time - p2.time);
       try { if (!x.mk) x.mk = LW.createSeriesMarkers(x.helper, ms); else x.mk.setMarkers(ms); } catch (e) {} }
-    x.last = res.plots.filter(q => q.pts && q.k !== 'shape').map(q => ({ title: q.title, color: (q.color || '#c9ccd3'), v: q.pts.length ? q.pts.at(-1).value : NaN })); x.skip = res.skip; x.busy = false; save(); fit();
+    x.last = res.plots.filter(q => q.pts && q.k !== 'shape').map(q => ({ title: q.title, color: (q.color || amsC('body')), v: q.pts.length ? q.pts.at(-1).value : NaN })); x.skip = res.skip; x.busy = false; save(); fit();
   }
   function addPine(pid) { const x = { id: Date.now() + Math.random(), type: 'pine', pid, g: 1, p: {}, hide: false, shut: false }; I.push(x); save(); buildPine(x); fit(); count(); }
   const SAMPLE = '//@version=6\nindicator("Моят RSI", overlay=false)\nlen = input.int(14, "Период")\nr = ta.rsi(close, len)\nplot(r, "RSI", color=color.purple, linewidth=2)\nplot(ta.sma(r, 9), "Сигнал", color=color.orange)\nhline(70)\nhline(30)\n';
@@ -156,6 +156,6 @@ if (LW && host && btn) {
     ta.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); const st = ta.selectionStart; ta.setRangeText('    ', st, ta.selectionEnd, 'end'); } });
     d.addEventListener('close', () => d.remove()); d.showModal(); (sc ? ta : nm).focus(); }
   btn.addEventListener('click', pick);
-  window.amsInd = { fit, open: pick }; setInterval(() => refresh(false), 2000); addEventListener('amsbot', () => setTimeout(() => refresh(true), 50)); addEventListener('resize', () => setTimeout(fit, 60)); count(); setTimeout(() => refresh(true), 1500);
+  window.amsInd = { fit, open: pick }; addEventListener('ams-theme', () => { for (const x of I) drop(x); refresh(true); }); setInterval(() => refresh(false), 2000); addEventListener('amsbot', () => setTimeout(() => refresh(true), 50)); addEventListener('resize', () => setTimeout(fit, 60)); count(); setTimeout(() => refresh(true), 1500);
 }
 }

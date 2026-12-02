@@ -13,14 +13,14 @@ if (root) {
     const L = 6, R = 46, T = 10, B = 22, t0 = Math.min(...all.map(p => p[0])), t1 = Math.max(...all.map(p => p[0]));
     let lo = Math.min(...all.map(p => p[1])), hi = Math.max(...all.map(p => p[1])); const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
     const X = t => L + (t - t0) / (t1 - t0 || 1) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-    let o = ''; for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Y(v); o += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.06)"/><text x="${W - R + 6}" y="${y + 3.5}" class="vx">${num(v, unit === '×' ? 2 : 0)}${unit}</text>`; }
+    let o = ''; for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Y(v); o += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="rgba(var(--w),.06)"/><text x="${W - R + 6}" y="${y + 3.5}" class="vx">${num(v, unit === '×' ? 2 : 0)}${unit}</text>`; }
     const d0 = new Date(t0); let m = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 1), every = Math.max(1, Math.ceil((t1 - t0) / 864e5 / 30 / Math.max(2, Math.floor((W - R) / 70))));
     for (let i = 0; m < t1; i++, m = Date.UTC(new Date(m).getUTCFullYear(), new Date(m).getUTCMonth() + 1, 1)) if (i % every === 0) o += `<text x="${X(m)}" y="${H - 6}" class="vx" text-anchor="middle">${MON[new Date(m).getUTCMonth()]}</text>`;
     if (t1 - t0 < 45 * 864e5) for (let t = Math.ceil(t0 / 864e5 / 7) * 7 * 864e5; t < t1; t += 7 * 864e5) o += `<text x="${X(t)}" y="${H - 6}" class="vx" text-anchor="middle">${day(t)}</text>`;
     series.forEach((s, i) => { const path = s.pts.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
       if (s.fill) o += `<path d="${path}L${X(s.pts.at(-1)[0])} ${H - B}L${X(s.pts[0][0])} ${H - B}Z" fill="${s.color}" opacity=".1"/>`;
       o += `<path d="${path}" fill="none" stroke="${s.color}" stroke-width="${i ? 1.4 : 1.8}" stroke-linejoin="round"/>`; });
-    o += `<g class="vh" visibility="hidden"><line y1="${T}" y2="${H - B}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 3"/>${series.map(s => `<circle r="3.5" fill="${s.color}" stroke="#0a0a0a" stroke-width="1.5"/>`).join('')}</g><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>`;
+    o += `<g class="vh" visibility="hidden"><line y1="${T}" y2="${H - B}" stroke="rgba(var(--w),.35)" stroke-dasharray="3 3"/>${series.map(s => `<circle r="3.5" fill="${s.color}" stroke="var(--bg)" stroke-width="1.5"/>`).join('')}</g><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>`;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = o;
     const g = svg.querySelector('.vh'), tip = svg.parentNode.querySelector('.vtip'), base = series[0].pts;
     svg.onpointermove = e => { const r = svg.getBoundingClientRect(), t = t0 + (e.clientX - r.left - L) / (W - L - R) * (t1 - t0); let b = 0; for (let i = 1; i < base.length; i++) if (Math.abs(base[i][0] - t) < Math.abs(base[b][0] - t)) b = i;
@@ -46,7 +46,7 @@ if (root) {
     if (RV.length) { const rv = RV.at(-1)[1], ratio = cur / rv, from = now[0] - 180 * 864e5, a = DV.filter(p => p[0] >= from), b = RV.filter(p => p[0] >= from);
       $('ivrvnow').textContent = num(ratio, 2) + '×'; $('ivrvsub').textContent = `очаквана ${num(cur)} · реална за 30 дни ${num(rv)}`;
       $('ivrvsay').textContent = ratio > 1.15 ? 'Опциите залагат на повече движение, отколкото пазарът реално прави.' : ratio < 0.9 ? 'Пазарът се движи повече, отколкото опциите са очаквали.' : 'Очакваното и реалното движение са близки.';
-      chart($('ivrvsvg'), [{ name: 'очаквана', color: '#b388ff', pts: a }, { name: 'реална', color: '#ff7a17', pts: b }], ''); }
+      chart($('ivrvsvg'), [{ name: 'очаквана', color: '#b388ff', pts: a }, { name: 'реална', color: 'var(--acc)', pts: b }], ''); }
   }
   function renderPC() {
     const el = $('pcx'); if (!PC || !PC.length) return; const tc = PC.reduce((s, r) => s + r.c, 0), tp = PC.reduce((s, r) => s + r.p, 0), mx = Math.max(...PC.map(r => r.c + r.p)) || 1;
@@ -57,7 +57,7 @@ if (root) {
   async function load() {
     try { const end = Math.ceil(Date.now() / 3600e3) * 3600e3, j = await get('drb', `/api/v2/public/get_volatility_index_data?currency=BTC&start_timestamp=${end - 372 * 864e5}&end_timestamp=${end}&resolution=43200`);
       DV = j.result.data.map(r => [r[0], r[4]]).sort((a, b) => a[0] - b[0]);
-      $('volerr').hidden = true; } catch (e) { const er = $('volerr'); er.hidden = false; er.textContent = 'Индексът на волатилността не се зареди (' + (e.message || e) + '). Опитвам пак след 5 минути.'; }
+      $('volerr').hidden = true; } catch (e) { const er = $('volerr'); er.hidden = false; er.textContent = 'Индексът на волатилността не се зареди (' + (e.message || e) + '). Опитвам пак след минута.'; }
     try { const k = await get('fapi', '/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=420'), c = k.map(r => [r[0], +r[4]]); RV = [];   // realized: 30 daily log returns, per year
       for (let i = 30; i < c.length; i++) { let s = 0; for (let j = i - 29; j <= i; j++) s += Math.log(c[j][1] / c[j - 1][1]) ** 2; RV.push([c[i][0], Math.sqrt(s / 30 * 365) * 100]); } } catch (e) { /* the ratio card stays empty */ }
     render();
@@ -65,6 +65,6 @@ if (root) {
   root.addEventListener('click', e => { const b = e.target.closest('[data-vr]'); if (!b) return; range = +b.dataset.vr; root.querySelectorAll('[data-vr]').forEach(x => x.classList.toggle('on', x === b)); render(); });
   addEventListener('ams-opt', e => { PC = e.detail; renderPC(); });
   let rt; const redraw = () => { clearTimeout(rt); rt = setTimeout(render, 120); }; new ResizeObserver(redraw).observe($('dvsvg'));
-  load(); setInterval(load, 5 * 60e3);
+  load(); setInterval(load, 60e3);
 }
 }

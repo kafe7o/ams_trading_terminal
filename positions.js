@@ -44,7 +44,7 @@ window.amsPosPaint = (g, W, H) => {
     g.fillStyle = 'rgba(14,203,129,.17)'; g.fillRect(x0, Math.min(yE, yT), x1 - x0, Math.abs(yT - yE));
     g.fillStyle = 'rgba(246,70,93,.17)'; g.fillRect(x0, Math.min(yE, yS), x1 - x0, Math.abs(yS - yE));
     g.lineWidth = on ? 1.5 : 1;
-    for (const [y, c] of [[yT, '#0ecb81'], [yS, '#f6465d'], [yE, '#c3c6cb']]) { g.strokeStyle = c; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); }
+    for (const [y, c] of [[yT, '#0ecb81'], [yS, '#f6465d'], [yE, amsC('body')]]) { g.strokeStyle = c; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); }
     const o = outcome(p, q.i);
     if (o) {   // played out: path from entry to the exit
       const xe = ts().logicalToCoordinate(o.j), ye = A().candles.priceToCoordinate(o.px);
@@ -52,12 +52,12 @@ window.amsPosPaint = (g, W, H) => {
     }
     if (drag && drag.p.id === p.id) {   // while dragging: no number boxes, just a grey dashed guide through what you hold
       const gy = drag.part === 'tp' ? yT : drag.part === 'sl' ? yS : yE, gx = drag.part === 'w' ? x1 : drag.m ? drag.m.x : x0, gp = drag.part === 'tp' ? p.tp : drag.part === 'sl' ? p.sl : p.e;
-      g.strokeStyle = 'rgba(195,198,203,.75)'; g.lineWidth = 1; g.setLineDash([5, 4]);
+      g.strokeStyle = amsA('body', .75); g.lineWidth = 1; g.setLineDash([5, 4]);
       if (drag.part !== 'w') { g.beginPath(); g.moveTo(0, gy); g.lineTo(W, gy); g.stroke(); }
       if (drag.part === 'move' || drag.part === 'w') { g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, H); g.stroke(); }
       g.setLineDash([]);
       if (drag.part !== 'w') { g.font = '600 10.5px JetBrains Mono, Consolas, monospace'; const t = f(gp), w = g.measureText(t).width + 10; g.fillStyle = '#5d6068'; g.fillRect(W - w - 2, gy - 9, w, 18); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(t, W - w + 3, gy + 0.5); }
-      g.fillStyle = '#ff7a17'; for (const y of [yT, yE, yS]) g.fillRect(x0 - 4, y - 4, 8, 8);
+      g.fillStyle = amsC('acc'); for (const y of [yT, yE, yS]) g.fillRect(x0 - 4, y - 4, 8, 8);
       g.restore(); continue;
     }
     if (!on && hovId !== p.id) { g.restore(); continue; }
@@ -68,9 +68,9 @@ window.amsPosPaint = (g, W, H) => {
     if (o) mid += o.k === 'target' ? ` · ЦЕЛ ✓ +${f(risk * rr)} $` : ` · СТОП ✗ −${f(risk)} $`;
     else if (q.i + p.w < A().ovX.length - 1) mid += ' · не стигна нито цел, нито стоп';
     else if (mark) { const pl = (long ? mark - p.e : p.e - mark) * lot; mid += ` · сега ${pl >= 0 ? '+' : '−'}${f(Math.abs(pl))} $`; }
-    label(g, cx, yE, mid, on ? '#ff7a17' : 'rgba(232,233,235,.92)');
+    label(g, cx, yE, mid, on ? amsC('acc') : amsA('ink', .92), on ? amsC('onacc') : amsC('bg'));
     if (on) {   // handles
-      g.fillStyle = '#ff7a17'; for (const y of [yT, yE, yS]) g.fillRect(x0 - 4, y - 4, 8, 8);
+      g.fillStyle = amsC('acc'); for (const y of [yT, yE, yS]) g.fillRect(x0 - 4, y - 4, 8, 8);
       g.fillRect(x1 - 3, Math.min(yT, yS) + Math.abs(yT - yS) / 2 - 8, 6, 16);
     }
     g.restore();

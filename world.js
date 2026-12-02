@@ -13,7 +13,7 @@ if (root && MAP) {
     ['Акции', [['NVDA', 'Nvidia'], ['TSLA', 'Tesla'], ['AAPL', 'Apple'], ['MSFT', 'Microsoft'], ['AMZN', 'Amazon'], ['GOOGL', 'Google'], ['META', 'Meta'], ['AMD', 'AMD'], ['MSTR', 'Strategy'], ['COIN', 'Coinbase'], ['HOOD', 'Robinhood'], ['PLTR', 'Palantir']]]];
   const TK = new Map();
   async function loadBoard() {
-    try { const m = new Map((await bn('/fapi/v1/ticker/24hr')).map(x => [x.symbol, x])); let html = '', n = 0;
+    try { const m = new Map((window.amsTickers ? await window.amsTickers(bn) : await bn('/fapi/v1/ticker/24hr')).map(x => [x.symbol, x])); let html = '', n = 0;
       for (const [g, list] of G) { const rows = list.map(([s, name]) => { const x = m.get(s + 'USDT'); if (!x) return ''; n++; const c = +x.priceChangePercent, p = +x.lastPrice;
           TK.set(s + 'USDT', [name, x]); return `<div class="wb ${c >= 0 ? 'L' : 'S'}" data-s="${s}USDT" title="най-високо ${(+x.highPrice).toLocaleString('bg-BG')} · най-ниско ${(+x.lowPrice).toLocaleString('bg-BG')} за 24 ч"><span>${name}</span><b>${p.toLocaleString('bg-BG', { maximumFractionDigits: p < 10 ? 3 : 2 })}</b><em>${pct(c, 2)}</em><i style="width:${Math.min(100, Math.abs(c) * 20)}%"></i></div>`; }).join('');
         if (rows) html += `<div class="wg"><h3>${g}</h3><div class="wbs">${rows}</div></div>`; }
@@ -67,5 +67,7 @@ if (root && MAP) {
   root.addEventListener('click', e => { const b = e.target.closest('[data-wb]'); if (!b) return; back = +b.dataset.wb; root.querySelectorAll('[data-wb]').forEach(x => x.classList.toggle('on', x === b)); drawMap(); });
   let started = false; const shown = () => window.amsShown ? window.amsShown('world') : root.classList.contains('on'), tick = () => { if (!shown() || document.hidden) return; if (!started) { started = true; loadSlow(); setInterval(() => { if (shown()) loadSlow(); }, 1800e3); } loadBoard(); };
   new MutationObserver(tick).observe(root, { attributes: true, attributeFilter: ['class'] }); addEventListener('ams-view', tick); setInterval(tick, 20e3); tick();
+  let down = false; root.addEventListener('pointerdown', () => { down = true; }); addEventListener('pointerup', () => setTimeout(() => { down = false; }, 80));   // every second while the live stream runs; not in the middle of a click
+  setInterval(() => { if (!down && started && window.amsStreamLive && window.amsStreamLive() && shown() && !document.hidden) loadBoard(); }, 1000);
 }
 }

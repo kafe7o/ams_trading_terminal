@@ -40,16 +40,16 @@ if (root) {
       return `<div class="ht" data-s="${t.s}" style="left:${t.x.toFixed(1)}px;top:${t.y.toFixed(1)}px;width:${t.w.toFixed(1)}px;height:${t.h.toFixed(1)}px;background:${tone(t.c)};font-size:${fs.toFixed(1)}px" title="${t.n}: ${pct(t.c)} · цена ${t.p} · обем за 24 ч ${big(t.q)}">${show ? `<b>${t.n}</b>${t.h > 40 ? `<span>${pct(t.c)}</span>` : ''}` : ''}</div>`; }).join('');
   }
   async function loadHeat() {
-    try { const all = await bn('/fapi/v1/ticker/24hr'), top = all.filter(x => /USDT$/.test(x.symbol) && !x.symbol.includes('_') && +x.quoteVolume > 0).sort((a, b) => b.quoteVolume - a.quoteVolume).slice(0, 50);
+    try { const all = (window.amsTickers ? await window.amsTickers(bn) : await bn('/fapi/v1/ticker/24hr')), top = all.filter(x => /USDT$/.test(x.symbol) && !x.symbol.includes('_') && +x.quoteVolume > 0).sort((a, b) => b.quoteVolume - a.quoteVolume).slice(0, 50);
       tiles = top.map(x => ({ s: x.symbol, raw: x, n: x.symbol.replace(/USDT$/, '').replace(/^1000+/, ''), c: +x.priceChangePercent, q: +x.quoteVolume, p: (+x.lastPrice).toLocaleString('bg-BG', { maximumFractionDigits: 6 }), wt: Math.pow(+x.quoteVolume, 0.55) }));
       const up = tiles.filter(t => t.c > 0).length, med = [...tiles].sort((a, b) => a.c - b.c)[Math.floor(tiles.length / 2)].c, best = tiles.reduce((a, t) => t.c > a.c ? t : a), worst = tiles.reduce((a, t) => t.c < a.c ? t : a);
-      $('heatsub').textContent = `топ ${tiles.length} по оборот · Binance фючърси · на 30 сек`;
+      $('heatsub').textContent = `топ ${tiles.length} по оборот · Binance фючърси · ${window.amsStreamLive && window.amsStreamLive() ? 'на живо' : 'на 30 сек'}`;
       $('heatkv').innerHTML = `<div><span>Растат</span><b class="${up * 2 >= tiles.length ? 'L' : 'S'}">${up} от ${tiles.length}</b></div><div><span>Средната монета</span><b class="${med >= 0 ? 'L' : 'S'}">${pct(med)}</b></div><div><span>Най-силна</span><b class="L">${best.n} ${pct(best.c)}</b></div><div><span>Най-слаба</span><b class="S">${worst.n} ${pct(worst.c)}</b></div>`;
       drawHeat(); } catch (e) { if (!tiles.length) $('heat').innerHTML = `<p class="err">Пазарът не се зареди (${e.message || e}). Опитвам пак.</p>`; }
   }
 
   // ---------- comparison and correlations: daily closes
-  const A = [['BTC', 'BTCUSDT', '#ff7a17'], ['ETH', 'ETHUSDT', '#7c9cff'], ['SOL', 'SOLUSDT', '#0ecb81'], ['Злато', 'PAXGUSDT', '#ffd23f'], ['Nasdaq', 'fred:NASDAQCOM', '#4dd0e1'], ['S&P 500', 'fred:SP500', '#c9ccd3'], ['Долар', 'fred:DTWEXBGS', '#f6465d']];
+  const A = [['BTC', 'BTCUSDT', '#ff7a17'], ['ETH', 'ETHUSDT', '#7c9cff'], ['SOL', 'SOLUSDT', '#0ecb81'], ['Злато', 'PAXGUSDT', '#ffd23f'], ['Nasdaq', 'fred:NASDAQCOM', '#4dd0e1'], ['S&P 500', 'fred:SP500', 'var(--body)'], ['Долар', 'fred:DTWEXBGS', '#f6465d']];
   const S = new Map(); let cmpDays = 90, corDays = 90; const off = new Set(['SOL', 'S&P 500']);
   const dayKey = t => Math.floor(t / 864e5);
   async function loadSeries() {
@@ -88,5 +88,7 @@ if (root) {
   // loaded when the tab is first opened, then kept fresh while it is on screen
   let started = false; const shown = () => window.amsShown ? window.amsShown('mkt') : root.classList.contains('on'), tick = () => { if (!shown() || document.hidden) return; if (!started) { started = true; loadSeries(); setInterval(() => { if (shown()) loadSeries(); }, 3600e3); } loadHeat(); };
   new MutationObserver(tick).observe(root, { attributes: true, attributeFilter: ['class'] }); addEventListener('ams-view', tick); setInterval(tick, 30e3); tick();
+  let down = false; root.addEventListener('pointerdown', () => { down = true; }); addEventListener('pointerup', () => setTimeout(() => { down = false; }, 80));   // every second while the live stream runs; not in the middle of a click
+  setInterval(() => { if (!down && started && window.amsStreamLive && window.amsStreamLive() && shown() && !document.hidden) loadHeat(); }, 1000);
 }
 }

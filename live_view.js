@@ -63,13 +63,15 @@ function aggregate() {   // minute data -> bars of the chosen timeframe (candles
   heatAgg = H; dirty = false;
 }
 
-// colour scale for the order book: dark -> ember -> orange -> white-hot (brighter = more BTC waiting)
-const LUT = Array.from({ length: 256 }, (_, i) => {
-  const x = i / 255, st = [[0, [10, 10, 10]], [0.3, [58, 22, 6]], [0.55, [120, 46, 8]], [0.75, [235, 105, 18]], [0.9, [255, 175, 80]], [1, [255, 246, 228]]];
-  let j = 0; while (j < st.length - 2 && x > st[j + 1][0]) j++;
-  const [x0, c0] = st[j], [x1, c1] = st[j + 1], f = (x - x0) / (x1 - x0);
-  return `rgb(${c0.map((v, k) => Math.round(v + (c1[k] - v) * f)).join(',')})`;
-});
+// colour scale for the order book, built from the theme: background -> ember -> the accent -> hottest (stronger = more BTC waiting)
+let LUT = [];
+function mkLUT() {
+  const hx = n => amsA(n, 1).match(/\d+/g).slice(0, 3).map(Number), mx = (a, b, f) => a.map((v, k) => v + (b[k] - v) * f), B = hx('bg'), A = hx('acc'), A2 = hx('acc2'), I = hx('ink'), light = amsC('w') !== '255,255,255';
+  const st = [[0, B], [0.3, mx(B, A, .22)], [0.55, mx(B, A, .48)], [0.75, mx(B, A, .92)], [0.9, light ? mx(A, I, .45) : mx(A, A2, .6)], [1, light ? I : mx(A2, [255, 255, 255], .7)]];
+  LUT = Array.from({ length: 256 }, (_, i) => { const x = i / 255; let j = 0; while (j < st.length - 2 && x > st[j + 1][0]) j++;
+    const [x0, c0] = st[j], [x1, c1] = st[j + 1], f = (x - x0) / (x1 - x0); return `rgb(${c0.map((v, k) => Math.round(v + (c1[k] - v) * f)).join(',')})`; });
+}
+mkLUT(); addEventListener('ams-theme', () => { mkLUT(); draw(); });
 
 // ---------- drawing ----------
 let raf = 0; function draw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(paint); }
@@ -84,7 +86,7 @@ function paint() {
   const R = W - AX - BOOK, plotB = H - AB - DH, n = bars.length;
   g.font = '11px JetBrains Mono, Consolas, monospace'; g.textBaseline = 'middle';
   if (!n) {
-    g.fillStyle = '#7d8187'; g.textAlign = 'center';
+    g.fillStyle = amsC('mute'); g.textAlign = 'center';
     g.fillText(D.ok === false ? (/localhost|127\.0\.0\.1/.test(location.hostname) ? 'Няма връзка със сървъра на терминала. Пусни START_TERMINAL.bat.' : 'Книгата на живо върви само в терминала на компютъра (START_TERMINAL.bat).') : 'Събирам данни от Binance…', W / 2, H / 2);
     return;
   }
@@ -118,7 +120,7 @@ function paint() {
   }
   // grid
   const pStep = niceStep((pHi - pLo) / Math.max(3, (plotB - top) / 56));
-  g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 1;
+  g.strokeStyle = amsA('w', .05); g.lineWidth = 1;
   for (let p = Math.ceil(pLo / pStep) * pStep; p <= pHi; p += pStep) { g.beginPath(); g.moveTo(0, Math.round(Y(p)) + 0.5); g.lineTo(R, Math.round(Y(p)) + 0.5); g.stroke(); }
 
   // candles / footprint
@@ -133,11 +135,11 @@ function paint() {
       g.font = `${bw >= 96 ? 11 : 10}px JetBrains Mono, Consolas, monospace`;
       for (const [r, f] of rows) {
         const y0 = Y(r + rs), h = Math.max(1, Y(r) - y0);
-        g.fillStyle = 'rgba(10,10,10,.82)'; g.fillRect(x - w, y0, 2 * w, h);
+        g.fillStyle = amsA('bg', .82); g.fillRect(x - w, y0, 2 * w, h);
         g.fillStyle = `rgba(246,70,93,${(0.12 + 0.6 * f[1] / mx).toFixed(3)})`; g.fillRect(x - w, y0, w - 1, h - 1);
         g.fillStyle = `rgba(14,203,129,${(0.12 + 0.6 * f[0] / mx).toFixed(3)})`; g.fillRect(x + 1, y0, w - 1, h - 1);
-        if (h >= 11) { g.fillStyle = '#f2f3f5'; g.textAlign = 'right'; g.fillText(qf(f[1]), x - 4, y0 + h / 2); g.textAlign = 'left'; g.fillText(qf(f[0]), x + 4, y0 + h / 2); }
-        if (r === poc) { g.strokeStyle = '#ff7a17'; g.lineWidth = 1.5; g.strokeRect(x - w + 0.5, y0 + 0.5, 2 * w - 1, h - 1); }
+        if (h >= 11) { g.fillStyle = amsC('ink'); g.textAlign = 'right'; g.fillText(qf(f[1]), x - 4, y0 + h / 2); g.textAlign = 'left'; g.fillText(qf(f[0]), x + 4, y0 + h / 2); }
+        if (r === poc) { g.strokeStyle = amsC('acc'); g.lineWidth = 1.5; g.strokeRect(x - w + 0.5, y0 + 0.5, 2 * w - 1, h - 1); }
       }
       g.fillStyle = col; g.fillRect(x - w - 5, Y(Math.max(b.o, b.c)), 3, Math.max(1, Math.abs(Y(b.o) - Y(b.c))));
       g.fillRect(x - w - 4, Y(b.h), 1, Math.max(1, Y(b.l) - Y(b.h)));
@@ -145,9 +147,9 @@ function paint() {
       const bodyW = Math.max(1, Math.min(bw * 0.62, 14));
       g.fillStyle = col; g.fillRect(Math.round(x) - 0.5, Y(b.h), 1, Math.max(1, Y(b.l) - Y(b.h)));
       const y0 = Y(Math.max(b.o, b.c)), h = Math.max(1, Math.abs(Y(b.o) - Y(b.c)));
-      if (ON.heat) { g.fillStyle = '#0a0a0a'; g.fillRect(x - bodyW / 2 - 1, y0 - 1, bodyW + 2, h + 2); g.fillStyle = col; }
+      if (ON.heat) { g.fillStyle = amsC('bg'); g.fillRect(x - bodyW / 2 - 1, y0 - 1, bodyW + 2, h + 2); g.fillStyle = col; }
       g.fillRect(x - bodyW / 2, y0, bodyW, h);
-      if (ON.fp && b.poc != null && bw >= 6) { g.fillStyle = '#ff7a17'; g.fillRect(x - bodyW / 2 - 2, Y(b.poc), bodyW + 4, 1.5); }
+      if (ON.fp && b.poc != null && bw >= 6) { g.fillStyle = amsC('acc'); g.fillRect(x - bodyW / 2 - 2, Y(b.poc), bodyW + 4, 1.5); }
     }
   }
 
@@ -190,14 +192,14 @@ function paint() {
     for (const b of bub.reverse()) {   // amounts: the biggest first; inside the bubble when it fits, otherwise next to it
       const s = kf(b.v); g.font = '600 9.5px JetBrains Mono, Consolas, monospace'; const wi = g.measureText(s).width;
       const hit = (x, y, w) => used.some(u => Math.abs(u.x - x) < (u.w + w) / 2 && Math.abs(u.y - y) < 12);
-      if (wi + 5 <= b.r * 2) { if (!hit(b.x, b.y, wi + 4)) { g.fillStyle = '#fff'; g.fillText(s, b.x, b.y + 0.5); used.push({ x: b.x, y: b.y, w: wi + 4 }); } continue; }
+      if (wi + 5 <= b.r * 2) { if (!hit(b.x, b.y, wi + 4)) { g.fillStyle = amsC('ink'); g.fillText(s, b.x, b.y + 0.5); used.push({ x: b.x, y: b.y, w: wi + 4 }); } continue; }
       if (b.v < 20e3 || out >= 60) continue;
       const w = wi + 6, x = b.x + b.r + 3 + w / 2, y = b.y;
       if (hit(x, y, w)) continue; used.push({ x, y, w }); out++;
-      g.fillStyle = 'rgba(10,10,10,.78)'; g.fillRect(x - w / 2, y - 7, w, 14); g.fillStyle = b.red ? '#ff8d9b' : '#5fe3b0'; g.fillText(s, x, y + 0.5);
+      g.fillStyle = amsA('bg', .78); g.fillRect(x - w / 2, y - 7, w, 14); g.fillStyle = b.red ? amsC('dn2') : amsC('up2'); g.fillText(s, x, y + 0.5);
     }
     g.font = '600 10.5px JetBrains Mono, Consolas, monospace'; g.textAlign = 'left';
-    for (const z of zl) { g.fillStyle = 'rgba(10,10,10,.85)'; g.fillRect(6, z.ty - 8, z.w, 16); g.fillStyle = `rgb(${z.col})`; g.fillText(z.t, 11, z.ty + 0.5); }
+    for (const z of zl) { g.fillStyle = amsA('bg', .85); g.fillRect(6, z.ty - 8, z.w, 16); g.fillStyle = `rgb(${z.col})`; g.fillText(z.t, 11, z.ty + 0.5); }
   }
   // order-flow events on the map: ◆ rejection, □ absorption (pulled orders only in the log)
   {
@@ -213,51 +215,51 @@ function paint() {
       const j = idx.get(Math.floor(e.t / ms) * ms); if (j == null) continue;
       const x = xAt(j) - bw / 2 + ((e.t % ms) / ms) * bw, y = Y(e.p); if (y < top || y > plotB) continue;
       g.lineWidth = 1.5;
-      if (e.type === 'rej') { g.fillStyle = '#ff7a17'; g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); g.fill(); g.strokeStyle = '#0a0a0a'; g.stroke();
-        const s = `отблъсна ${qf(e.q)}`; if (!labeled.has(e) || !free(x + 8, y, g.measureText(s).width + 6)) continue; g.fillStyle = 'rgba(10,10,10,.8)'; g.fillRect(x + 8, y - 7, g.measureText(s).width + 6, 14); g.fillStyle = '#ffc285'; g.fillText(s, x + 11, y); }
+      if (e.type === 'rej') { g.fillStyle = amsC('acc'); g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); g.fill(); g.strokeStyle = amsC('bg'); g.stroke();
+        const s = `отблъсна ${qf(e.q)}`; if (!labeled.has(e) || !free(x + 8, y, g.measureText(s).width + 6)) continue; g.fillStyle = amsA('bg', .8); g.fillRect(x + 8, y - 7, g.measureText(s).width + 6, 14); g.fillStyle = amsC('acc2'); g.fillText(s, x + 11, y); }
       else if (e.type === 'pull') continue;   // pulled orders: not drawn, the missing heat already shows them
       else { g.strokeStyle = '#4c8dff'; g.strokeRect(x - 4.5, y - 4.5, 9, 9); g.fillStyle = 'rgba(76,141,255,.35)'; g.fillRect(x - 4.5, y - 4.5, 9, 9); }
     }
   }
   // last price line
-  const yl = Y(last); g.setLineDash([4, 4]); g.strokeStyle = 'rgba(242,243,245,.55)'; g.beginPath(); g.moveTo(0, yl); g.lineTo(R, yl); g.stroke(); g.setLineDash([]);
+  const yl = Y(last); g.setLineDash([4, 4]); g.strokeStyle = amsA('ink', .55); g.beginPath(); g.moveTo(0, yl); g.lineTo(R, yl); g.stroke(); g.setLineDash([]);
   g.restore();
 
   // delta strip (aggressive buyers minus sellers per bar)
   if (DH) {
     const yb = plotB + 4, hh = DH - 8, mid0 = yb + hh / 2; let mx = 0;
     for (let i = i0; i <= i1; i++) mx = Math.max(mx, Math.abs(bars[i].buy - bars[i].sell));
-    g.fillStyle = 'rgba(255,255,255,.04)'; g.fillRect(0, yb, R, hh);
+    g.fillStyle = amsA('w', .04); g.fillRect(0, yb, R, hh);
     for (let i = i0; i <= i1; i++) { const b = bars[i]; if (!b.hasFp || !mx) continue; const d = b.buy - b.sell, h = d / mx * hh / 2;
       g.fillStyle = d >= 0 ? '#0ecb81' : '#f6465d'; g.fillRect(xAt(i) - Math.max(1, bw * 0.3), h >= 0 ? mid0 - h : mid0, Math.max(1, bw * 0.6), Math.max(1, Math.abs(h))); }
-    g.font = '10px JetBrains Mono, Consolas, monospace'; g.textAlign = 'left'; const lt = 'делта: купувачи − продавачи'; g.fillStyle = 'rgba(10,10,10,.8)'; g.fillRect(2, yb + 1, g.measureText(lt).width + 8, 13); g.fillStyle = '#7d8187'; g.fillText(lt, 6, yb + 8);
+    g.font = '10px JetBrains Mono, Consolas, monospace'; g.textAlign = 'left'; const lt = 'делта: купувачи − продавачи'; g.fillStyle = amsA('bg', .8); g.fillRect(2, yb + 1, g.measureText(lt).width + 8, 13); g.fillStyle = amsC('mute'); g.fillText(lt, 6, yb + 8);
   }
 
   // current order book, as a wall on the right
   if (BOOK) {
     const x0 = R + 1, rows = [...D.book.b.map(([k, q]) => [k, q, 'b']), ...D.book.a.map(([k, q]) => [k, q, 'a'])].filter(r => r[0] >= pLo && r[0] <= pHi);
     const mx = Math.max(1e-9, ...rows.map(r => r[1]));
-    g.fillStyle = '#0d0e10'; g.fillRect(x0, top, BOOK - 1, plotB - top);
-    g.strokeStyle = '#212327'; g.beginPath(); g.moveTo(x0 + 0.5, top); g.lineTo(x0 + 0.5, plotB); g.stroke();
+    g.fillStyle = amsC('s1'); g.fillRect(x0, top, BOOK - 1, plotB - top);
+    g.strokeStyle = amsC('line'); g.beginPath(); g.moveTo(x0 + 0.5, top); g.lineTo(x0 + 0.5, plotB); g.stroke();
     for (const [k, q, s] of rows) { const w = (BOOK - 10) * Math.sqrt(q / mx); g.fillStyle = s === 'b' ? 'rgba(14,203,129,.75)' : 'rgba(246,70,93,.75)'; g.fillRect(x0 + 4, Y(k + step / 2), w, Math.max(1, px1 - 0.5)); }
     g.font = '10px JetBrains Mono, Consolas, monospace'; g.textAlign = 'right';
-    for (const [k, q] of rows.sort((a, b) => b[1] - a[1]).slice(0, 4)) { g.fillStyle = '#f2f3f5'; g.fillText(qf(q) + ' BTC', x0 + BOOK - 4, Y(k) - 6); }
-    g.fillStyle = '#7d8187'; g.textAlign = 'left'; g.fillText('книга сега', x0 + 6, top + 8);
+    for (const [k, q] of rows.sort((a, b) => b[1] - a[1]).slice(0, 4)) { g.fillStyle = amsC('ink'); g.fillText(qf(q) + ' BTC', x0 + BOOK - 4, Y(k) - 6); }
+    g.fillStyle = amsC('mute'); g.textAlign = 'left'; g.fillText('книга сега', x0 + 6, top + 8);
   }
   // price axis
-  g.fillStyle = '#0a0a0a'; g.fillRect(W - AX, 0, AX, H); g.strokeStyle = '#212327'; g.beginPath(); g.moveTo(W - AX + 0.5, 0); g.lineTo(W - AX + 0.5, H - AB); g.stroke();
-  g.fillStyle = '#7d8187'; g.textAlign = 'left'; g.font = '11px JetBrains Mono, Consolas, monospace';
+  g.fillStyle = amsC('bg'); g.fillRect(W - AX, 0, AX, H); g.strokeStyle = amsC('line'); g.beginPath(); g.moveTo(W - AX + 0.5, 0); g.lineTo(W - AX + 0.5, H - AB); g.stroke();
+  g.fillStyle = amsC('mute'); g.textAlign = 'left'; g.font = '11px JetBrains Mono, Consolas, monospace';
   for (let p = Math.ceil(pLo / pStep) * pStep; p <= pHi; p += pStep) if (Y(p) > top + 6 && Y(p) < plotB - 6) g.fillText(fmt(p), W - AX + 6, Y(p));
-  const up = last >= bars[n - 1].o; g.fillStyle = up ? '#0ecb81' : '#f6465d'; g.fillRect(W - AX + 1, yl - 9, AX - 1, 18); g.fillStyle = '#0a0a0a'; g.fillText(fmt(last, 1), W - AX + 5, yl);
+  const up = last >= bars[n - 1].o; g.fillStyle = up ? '#0ecb81' : '#f6465d'; g.fillRect(W - AX + 1, yl - 9, AX - 1, 18); g.fillStyle = amsC('bg'); g.fillText(fmt(last, 1), W - AX + 5, yl);
   // time axis
-  g.fillStyle = '#7d8187'; g.textAlign = 'center';
+  g.fillStyle = amsC('mute'); g.textAlign = 'center';
   const every = Math.max(1, Math.ceil(80 / bw));
   for (let i = i0; i <= i1; i++) if (Math.floor(bars[i].t / (V.tf * 60e3)) % every === 0) { const x = xAt(i); if (x > 20 && x < R - 20) g.fillText(hm(bars[i].t), x, H - AB / 2); }
 
   // crosshair + what is at that price
   const M = V.mouse;
   if (M && M.x < R && M.y > top && M.y < plotB && !V.drag) {
-    g.strokeStyle = 'rgba(255,122,23,.6)'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(M.x, top); g.lineTo(M.x, plotB); g.moveTo(0, M.y); g.lineTo(R, M.y); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = amsA('acc', .6); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(M.x, top); g.lineTo(M.x, plotB); g.moveTo(0, M.y); g.lineTo(R, M.y); g.stroke(); g.setLineDash([]);
     const p = pHi - (M.y - top) / (plotB - top) * (pHi - pLo), k = Math.round(p / step) * step;
     let i = Math.round(n - 1 - V.off + 0.5 - (R - 14 - M.x) / bw); i = Math.max(0, Math.min(n - 1, i));
     const b = bars[i], c = heatAgg.get(b.t), qb = c ? (c.b.get(k) || 0) : 0, qa = c ? (c.a.get(k) || 0) : 0;
@@ -268,9 +270,9 @@ function paint() {
     for (const e of D.ev.filter(e => Math.abs(Y(e.p) - M.y) < 9 && Math.floor(e.t / (V.tf * 60e3)) * V.tf * 60e3 === b.t).slice(-2)) lines.push(evText(e));
     g.font = '11px JetBrains Mono, Consolas, monospace'; const tw = Math.max(...lines.map(l => g.measureText(l).width)) + 18, th = lines.length * 16 + 10;
     let tx = M.x + 14, ty = M.y + 14; if (tx + tw > R) tx = M.x - tw - 14; if (ty + th > plotB) ty = M.y - th - 14;
-    g.fillStyle = 'rgba(17,18,20,.94)'; g.fillRect(tx, ty, tw, th); g.strokeStyle = 'rgba(255,122,23,.6)'; g.strokeRect(tx + 0.5, ty + 0.5, tw - 1, th - 1);
-    g.textAlign = 'left'; lines.forEach((l, j) => { g.fillStyle = j ? '#dadbdf' : '#ffc285'; g.fillText(l, tx + 9, ty + 13 + j * 16); });
-    g.fillStyle = '#ff7a17'; g.fillRect(W - AX + 1, M.y - 9, AX - 1, 18); g.fillStyle = '#0a0a0a'; g.fillText(fmt(p), W - AX + 5, M.y);
+    g.fillStyle = amsA('panel', .94); g.fillRect(tx, ty, tw, th); g.strokeStyle = amsA('acc', .6); g.strokeRect(tx + 0.5, ty + 0.5, tw - 1, th - 1);
+    g.textAlign = 'left'; lines.forEach((l, j) => { g.fillStyle = j ? amsC('body') : amsC('acc2'); g.fillText(l, tx + 9, ty + 13 + j * 16); });
+    g.fillStyle = amsC('acc'); g.fillRect(W - AX + 1, M.y - 9, AX - 1, 18); g.fillStyle = amsC('bg'); g.fillText(fmt(p), W - AX + 5, M.y);
   }
   status();
 }
@@ -345,5 +347,5 @@ const setView = v => {
 for (const t of document.querySelectorAll('.tab[data-v]')) t.addEventListener('click', () => setView(t.dataset.v));
 setView((() => { try { return localStorage.getItem('ams_view') || 'bot'; } catch { return 'bot'; } })());
 window.amsLive = { draw, data: D };
-if (location.protocol.startsWith('http')) { pull(); setInterval(pull, 2000); } else { D.ok = false; }
+if (location.protocol.startsWith('http')) { let busy = false; const once = async () => { if (busy) return; busy = true; try { await pull(); } finally { busy = false; } }; once(); setInterval(once, 1000); } else { D.ok = false; }
 }

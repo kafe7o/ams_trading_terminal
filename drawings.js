@@ -120,7 +120,7 @@ function textBox(d, a) {
 
 function paintOne(g, d, W, H, on) {
   const P = d.pts.map(px); if (P.some(v => !v)) return;
-  const col = d.color, lw = (d.w || 1.5) + (on ? 0.5 : 0), [a, b, c] = P;
+  const col = /^#(e8e9eb|fff|ffffff)$/i.test(d.color) ? amsC('ink') : d.color, lw = (d.w || 1.5) + (on ? 0.5 : 0), [a, b, c] = P;
   g.strokeStyle = col; g.fillStyle = col; g.lineWidth = lw; g.setLineDash(d.dash ? [6, 4] : []); g.globalAlpha = 1; g.textAlign = 'left';
   switch (d.type) {
     case 'trend': line(g, a, b); break;
@@ -188,14 +188,14 @@ function paintOne(g, d, W, H, on) {
     }
     case 'text': g.font = `600 13px ${SANS}`; g.textBaseline = 'middle'; g.fillText(d.text || '', a.x, a.y); if (on) { const r = textBox(d, a); g.setLineDash([]); g.lineWidth = 1; g.strokeRect(r.x, r.y, r.w, r.h); } break;
     case 'note': { const r = textBox(d, a); g.setLineDash([]); g.globalAlpha = 0.18; g.fillRect(r.x, r.y, r.w, r.h); g.globalAlpha = 1; g.lineWidth = 1.5; g.strokeRect(r.x + 0.5, r.y + 0.5, r.w, r.h);
-      g.fillStyle = '#e8e9eb'; g.font = `600 13px ${SANS}`; g.textBaseline = 'middle'; g.fillText(d.text || '', r.x + 8, a.y); break; }
+      g.fillStyle = amsC('ink'); g.font = `600 13px ${SANS}`; g.textBaseline = 'middle'; g.fillText(d.text || '', r.x + 8, a.y); break; }
     case 'plabel': { const r = textBox(d, a); g.setLineDash([]); g.beginPath(); g.moveTo(r.x, r.y); g.lineTo(r.x + r.w, r.y); g.lineTo(r.x + r.w, r.y + r.h); g.lineTo(a.x + 5, r.y + r.h); g.lineTo(a.x, a.y - 2); g.lineTo(a.x - 5, r.y + r.h); g.lineTo(r.x, r.y + r.h); g.closePath(); g.fill();
       g.fillStyle = '#fff'; g.font = `600 11px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(fmtP(d.pts[0].p), a.x, r.y + r.h / 2 + 0.5); g.textAlign = 'left'; break; }
     case 'emoji': g.font = `22px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.text || '🚀', a.x, a.y); g.textAlign = 'left'; if (on) { const r = textBox(d, a); g.lineWidth = 1; g.strokeRect(r.x, r.y, r.w, r.h); } break;
-    case 'zoom': g.setLineDash([4, 3]); g.lineWidth = 1; g.strokeStyle = '#e8e9eb'; g.fillStyle = '#e8e9eb'; g.globalAlpha = 0.08; g.fillRect(Math.min(a.x, b.x), 0, Math.abs(b.x - a.x), H); g.globalAlpha = 1; g.strokeRect(Math.min(a.x, b.x), 0, Math.abs(b.x - a.x), H); break;
+    case 'zoom': g.setLineDash([4, 3]); g.lineWidth = 1; g.strokeStyle = amsC('ink'); g.fillStyle = amsC('ink'); g.globalAlpha = 0.08; g.fillRect(Math.min(a.x, b.x), 0, Math.abs(b.x - a.x), H); g.globalAlpha = 1; g.strokeRect(Math.min(a.x, b.x), 0, Math.abs(b.x - a.x), H); break;
   }
   g.setLineDash([]); g.globalAlpha = 1;
-  if (on && d.type !== 'brush' && d.type !== 'marker') { g.fillStyle = '#0a0a0a'; g.strokeStyle = col; g.lineWidth = 1.5; for (const q of P) { g.beginPath(); g.arc(q.x, q.y, 4.5, 0, 7); g.fill(); g.stroke(); } }
+  if (on && d.type !== 'brush' && d.type !== 'marker') { g.fillStyle = amsC('bg'); g.strokeStyle = col; g.lineWidth = 1.5; for (const q of P) { g.beginPath(); g.arc(q.x, q.y, 4.5, 0, 7); g.fill(); g.stroke(); } }
 }
 window.amsDrawPaint = (g, W, H) => {
   if (!A() || !A().ovX) return;
@@ -259,7 +259,8 @@ bar.innerHTML = '<button type="button" class="dgb drawtoggle" aria-expanded="fal
 const selbar = document.createElement('div'); selbar.className = 'drawsel'; selbar.hidden = true;
 selbar.innerHTML = COLORS.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="Цвят ${c}"></button>`).join('')
   + '<i></i><button type="button" class="dsw" data-w title="Дебелина на линията">1px</button><button type="button" class="dsw" data-dash title="Плътна или пунктир">───</button><button type="button" class="dsw" data-copy title="Копирай рисунката">Копие</button><button type="button" data-del title="Изтрий (Delete)" aria-label="Изтрий рисунката">✕</button>';
-host.appendChild(bar); host.appendChild(selbar);
+const rail = document.getElementById('drawrail');   // like TradingView: the tools stand in their own column left of the chart and never cover the candles
+(rail || host).appendChild(bar); host.appendChild(selbar);
 
 const closeFly = () => { for (const f of bar.querySelectorAll('.dfly')) f.hidden = true; for (const b of bar.querySelectorAll('.dgm')) b.setAttribute('aria-expanded', 'false'); };
 function paintBar() {
@@ -310,7 +311,7 @@ document.addEventListener('pointerdown', e => { if (!bar.contains(e.target)) clo
 // ---------- text input ----------
 function editText(d) {
   const p = px(d.pts[0]); if (!p) return;
-  const inp = document.createElement('input'); inp.className = 'drawtext'; inp.value = d.text || ''; inp.placeholder = 'Текст…'; inp.style.left = p.x + 'px'; inp.style.top = (p.y - 13) + 'px'; inp.style.color = d.type === 'note' ? '#e8e9eb' : d.color;
+  const inp = document.createElement('input'); inp.className = 'drawtext'; inp.value = d.text || ''; inp.placeholder = 'Текст…'; inp.style.left = p.x + 'px'; inp.style.top = (p.y - 13) + 'px'; inp.style.color = d.type === 'note' || /^#(e8e9eb|fff|ffffff)$/i.test(d.color) ? amsC('ink') : d.color;
   host.appendChild(inp); inp.focus(); inp.select();
   let closed = false;
   const done = () => { if (closed) return; closed = true; d.text = inp.value.trim(); if (!d.text) D = D.filter(x => x !== d); inp.remove(); save(); showSel(); A().redraw(); };
@@ -384,6 +385,7 @@ document.addEventListener('keydown', e => {
 setTool(pointer === 'arrow' ? 'arrow' : 'cross');
 // on a short screen the buttons get a little smaller so the whole bar fits next to the chart
 const fit = () => { if (matchMedia('(max-width:700px)').matches) { bar.style.removeProperty('--bh'); return; }
+  if (rail) { const n = bar.querySelectorAll(':scope > .dgb:not(.drawtoggle), :scope > .dg').length; bar.style.setProperty('--bh', Math.max(20, Math.min(34, Math.floor((rail.clientHeight - 12 - 2 * 9) / n) - 1)) + 'px'); return; }
   const n = bar.querySelectorAll(':scope > .dgb:not(.drawtoggle), :scope > .dg').length, pane = (() => { try { return A().chart.panes()[0].getHeight(); } catch { return host.clientHeight; } })(), free = Math.min(host.clientHeight, pane) - bar.offsetTop - 10 - 8 - 2 * 9;   // stay above the WINDOW pane
   bar.style.setProperty('--bh', Math.max(20, Math.min(32, Math.floor(free / n) - 1)) + 'px'); };
 new ResizeObserver(fit).observe(host); fit(); window.amsDrawFit = fit;
