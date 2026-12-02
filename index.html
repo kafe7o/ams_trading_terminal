@@ -229,28 +229,33 @@ select{color-scheme:dark}select option,select optgroup{background:#141518;color:
 .pgrp .pbtn{display:none}.pgrp{padding-right:0!important;border-right:0!important}
 #skewsvg{display:block;width:100%;height:auto;margin:8px 0 4px}.sk-t{font:9px var(--mono);fill:var(--mute)}.sk-s{fill:var(--body)}.ivref{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--mute)}
 .pfull{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:2px;padding:6px 10px;border:1px dashed var(--line2);border-radius:8px;background:transparent;color:var(--mute);font:500 11.5px var(--sans);cursor:pointer;transition:color .15s,border-color .15s}.pfull svg{width:12px;height:12px}.pfull:hover{color:var(--ink);border-color:var(--acc)}.pfull:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-body.panels .chartwrap,body.panels .sidetab{display:none}
-/* до графиката панелът е сбит: само най-важното от всеки таб; всичко останало е в терминала */
+body.panels .chartwrap,body.panels .sidetab,body.panels .layers{display:none}
+/* табове като в браузър, под шапката: Графика + шестте изгледа на цял екран */
+.wtabs{flex:none;display:flex;align-items:flex-end;gap:3px;padding:7px 16px 0;background:#060607;border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}.wtabs::-webkit-scrollbar{display:none}
+.wt{position:relative;flex:none;display:inline-flex;align-items:center;gap:9px;height:36px;padding:0 18px;margin-bottom:-1px;border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;background:transparent;color:var(--mute);font:600 13px var(--sans);white-space:nowrap;cursor:pointer;transition:color .15s,background .15s}
+.wt svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.wt i{font:600 10.5px var(--mono);font-style:normal;letter-spacing:.02em}.wt i:empty{display:none}
+.wt:hover{background:rgba(255,255,255,.045);color:var(--body)}
+.wt.on{background:var(--bg);border-color:var(--line2);color:var(--ink)}
+.wt.on::before{content:"";position:absolute;left:12px;right:12px;top:-1px;height:2px;border-radius:0 0 2px 2px;background:var(--acc)}
+.wt:not(.on)+.wt:not(.on)::after{content:"";position:absolute;left:-2px;top:10px;bottom:10px;width:1px;background:var(--line2)}
+.wt:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.wt[data-w=chart]{margin-right:10px}
+/* до графиката панелът е сбит: само най-важното от всеки таб; всичко останало е в големите изгледи */
 body:not(.panels) .layer section:not(.key),body:not(.panels) .layer .note{display:none}
 .lhead{display:none}
 body.panels .lhead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:16px 18px 4px}
 .lhead b{font:600 20px/1.2 var(--sans);color:var(--ink);letter-spacing:-.01em}.lhead span{font-size:13px;color:var(--mute)}.lhead em{margin-left:auto;font:11px var(--mono);font-style:normal;color:var(--mute);white-space:nowrap}.lhead em::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--up);margin-right:7px;vertical-align:1px}
+@media(max-width:900px){.wtabs{position:sticky;top:0;z-index:25;padding:6px 10px 0}.wt{height:38px;padding:0 14px}}
 @media(min-width:901px){
+body{display:flex;flex-direction:column}header{flex:none}main{flex:1 1 0;height:auto;min-height:0}
 body.panels main{display:block}
-body.panels aside,body.panels main.closed aside{display:grid;grid-template-columns:252px minmax(0,1fr);grid-template-rows:max-content minmax(0,1fr);height:100%;overflow:hidden;visibility:visible;background:#0a0a0b}
-body.panels .layers{grid-column:1;grid-row:1;position:static;display:flex;flex-direction:column;gap:2px;padding:14px 12px 14px 0;background:#0c0d0f;border:0;border-right:1px solid var(--line);backdrop-filter:none;overflow:visible;counter-reset:ly}
-body.panels .ly{counter-increment:ly;justify-content:flex-start;gap:12px;min-height:42px;padding:9px 12px 9px 16px;font:600 13.5px var(--sans);border:0;border-left:2px solid transparent;border-radius:0 9px 9px 0;background:transparent;box-shadow:none;color:var(--body)}
-body.panels .ly::before{content:counter(ly,decimal-leading-zero);font:500 10.5px var(--mono);color:var(--mute);letter-spacing:.04em}
-body.panels .ly i{margin-left:auto}
-body.panels .ly:hover{background:rgba(255,255,255,.04);color:var(--ink)}
-body.panels .ly.on{border-left-color:var(--acc);background:linear-gradient(90deg,rgba(255,122,23,.16),rgba(255,122,23,.02));color:var(--ink)}
-body.panels .ly.on::before{color:var(--acc)}
-body.panels .pfull{order:-1;justify-content:flex-start;gap:10px;margin:0 0 14px 14px;padding:9px 12px;border-style:solid;border-radius:9px;color:var(--body);font-size:12.5px}
-body.panels #sec-verdict{grid-column:1;grid-row:2;overflow-y:auto;padding:16px 16px 20px;background:#0c0d0f;border:0;border-top:1px solid var(--line);border-right:1px solid var(--line);animation:none}
+body.panels aside,body.panels main.closed aside{display:grid;grid-template-columns:minmax(292px,336px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100%;overflow:hidden;visibility:visible;background:#0a0a0b}
+body.panels #sec-verdict{grid-column:1;grid-row:1;align-self:start;max-height:calc(100% - 40px);overflow-y:auto;margin:20px 0 20px 20px;padding:20px 18px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#121316,#0d0e10);animation:none}
 body.panels #sec-verdict .verdict{grid-template-columns:1fr;justify-items:center;text-align:center;gap:12px}
-body.panels #sec-verdict .dial{width:150px;height:150px}body.panels #sec-verdict .dial .center b{font-size:30px}body.panels #sec-verdict .dial .center span{font-size:10px}
-body.panels #sec-verdict .state{font-size:19px}body.panels #sec-verdict .why{font-size:12.5px;line-height:1.5;text-align:left}
-body.panels .layer.on{grid-column:2;grid-row:1/-1;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:max-content;gap:14px;align-content:start;padding:6px 22px 30px}
+body.panels #sec-verdict .dial{width:160px;height:160px}body.panels #sec-verdict .dial .center b{font-size:32px}body.panels #sec-verdict .dial .center span{font-size:10.5px}
+body.panels #sec-verdict .state{font-size:20px}body.panels #sec-verdict .why{font-size:12.5px;line-height:1.5;text-align:left}
+body.panels .layer.on{grid-column:2;grid-row:1;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:max-content;gap:14px;align-content:start;padding:4px 22px 30px 20px}
 body.panels .lhead{grid-column:1/-1;padding:16px 2px 4px}
 body.panels .layer section{grid-column:span 6;margin:0;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#121316,#0d0e10);animation:none;overflow:hidden}
 body.panels .layer section h2{margin:-16px -18px 14px;padding:11px 18px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
@@ -258,10 +263,10 @@ body.panels .layer section.c4{grid-column:span 4}body.panels .layer section.c5{g
 body.panels .ncal{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:8px}body.panels .nnext{max-width:440px}
 body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr));column-gap:24px}
 }
-@media(min-width:901px) and (max-width:1500px){body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:span 6}body.panels .layer section.c4:last-child:nth-child(even){grid-column:1/-1}}
-@media(min-width:901px) and (max-width:1180px){body.panels aside,body.panels main.closed aside{grid-template-columns:212px minmax(0,1fr)}body.panels .layer.on{padding:6px 14px 24px}body.panels .layer section,body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:1/-1}}
+@media(min-width:901px) and (max-width:1560px){body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:span 6}body.panels .layer section.c4:last-child:nth-child(even){grid-column:1/-1}}
+@media(min-width:901px) and (max-width:1220px){body.panels aside,body.panels main.closed aside{grid-template-columns:264px minmax(0,1fr)}body.panels #sec-verdict{margin:14px 0 14px 14px}body.panels .layer.on{padding:4px 14px 24px}body.panels .layer section,body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:1/-1}}
 </style></head><body>
-<script>if(/[?&]panels\b/.test(location.search)||location.hash==='#terminal')document.body.classList.add('panels')</script>
+<script>if(/[?&]panels\b/.test(location.search)||/^#(bot|ict|of|opt|macro|quant|terminal)$/.test(location.hash))document.body.classList.add('panels')</script>
 <header>
   <div class="bwrap"><button type="button" class="brand" id="brandbtn" aria-haspopup="menu" aria-expanded="false" aria-controls="bmenu" title="Акаунт, настройки, изход"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>
     <span class="bt">AMS терминал<small>BTCUSDT.P · 4h · Binance</small></span><svg class="bchev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -278,6 +283,7 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
   <div class="stat"><b id="volh">…</b><span>волатилност (90 дни)</span></div>
   <div class="live"><span class="dot" id="dot"></span><span id="upd">свързване…</span></div>
 </header>
+<nav class="wtabs" id="wtabs" role="tablist" aria-label="Изгледи"><button type="button" class="wt on" role="tab" data-w="chart" aria-selected="true" title="Графиката със сбития панел"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 11V7M8 11V3.5M11.5 11V8.5"/></svg><span>Графика</span></button><button type="button" class="wt" role="tab" data-w="bot" aria-selected="false"><span>Бот</span><i></i></button><button type="button" class="wt" role="tab" data-w="ict" aria-selected="false"><span>ICT</span><i></i></button><button type="button" class="wt" role="tab" data-w="of" aria-selected="false"><span>Orderflow</span><i></i></button><button type="button" class="wt" role="tab" data-w="opt" aria-selected="false"><span>Опции</span><i></i></button><button type="button" class="wt" role="tab" data-w="macro" aria-selected="false"><span>Макро</span><i></i></button><button type="button" class="wt" role="tab" data-w="quant" aria-selected="false"><span>Quant</span><i></i></button></nav>
 <main>
   <div class="chartwrap">
     <div class="chartbar">
@@ -300,7 +306,7 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
       <div class="sumbar"><span class="L" id="nL">0 лонг</span><div class="track" id="track"></div><span class="S" id="nS">0 шорт</span></div>
       <p class="note" id="candtxt"></p>
     </section>
-    <nav class="layers" role="tablist" aria-label="Нива на анализа"><button class="ly" role="tab" data-l="bot"><span>Бот</span><i id="cnt-bot"></i></button><button class="ly" role="tab" data-l="ict"><span>ICT</span><i id="cnt-ict"></i></button><button class="ly" role="tab" data-l="of"><span>Orderflow</span><i id="cnt-of"></i></button><button class="ly" role="tab" data-l="opt"><span>Опции</span><i id="cnt-opt"></i></button><button class="ly" role="tab" data-l="macro"><span>Макро</span><i id="cnt-macro"></i></button><button class="ly" role="tab" data-l="quant"><span>Quant</span><i id="cnt-quant"></i></button><button type="button" class="pfull" id="pfull" title="Всички графики и данни на цял екран, с табове отстрани"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2h4v4H2zM8 2h4v4H8zM2 8h4v4H2zM8 8h4v4H8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Терминал: всички графики и данни</span></button></nav>
+    <nav class="layers" role="tablist" aria-label="Нива на анализа"><button class="ly" role="tab" data-l="bot"><span>Бот</span><i id="cnt-bot"></i></button><button class="ly" role="tab" data-l="ict"><span>ICT</span><i id="cnt-ict"></i></button><button class="ly" role="tab" data-l="of"><span>Orderflow</span><i id="cnt-of"></i></button><button class="ly" role="tab" data-l="opt"><span>Опции</span><i id="cnt-opt"></i></button><button class="ly" role="tab" data-l="macro"><span>Макро</span><i id="cnt-macro"></i></button><button class="ly" role="tab" data-l="quant"><span>Quant</span><i id="cnt-quant"></i></button></nav>
     <div class="layer" data-l="bot" role="tabpanel">
     <div class="lhead"><b>Бот</b><span>правилата на системата, сигналите и сделките</span><em>сигналите се смятат на всеки 30 сек</em></div>
     <section id="sec-rules" class="key c5"><h2>Правилата на системата<span class="sub">тествани 2020–2026</span></h2><div class="rules" id="rules"><span class="skel">…</span></div></section>
@@ -363,16 +369,21 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
   const set = c => { m.classList.toggle('closed', c); b.setAttribute('aria-expanded', String(!c)); b.title = b.ariaLabel = c ? 'Покажи панела' : 'Скрий панела'; try { localStorage.setItem('ams_side', c ? '0' : '1'); } catch {} };
   try { if (localStorage.getItem('ams_side') === '0') set(true); } catch {}
   b.addEventListener('click', () => set(!m.classList.contains('closed'))); }</script>
-<script>{ // терминалът: всички добавки на цял екран в същата страница, с табове отстрани; до графиката панелът остава сбит
-  const b = document.getElementById('pfull'), sp = b.querySelector('span'), ic = b.querySelector('path'), grid = ic.getAttribute('d');
-  if (/[?&]panels\b/.test(location.search)) history.replaceState(null, '', location.pathname + '#terminal');   // старият адрес на отделния прозорец
-  const on = () => location.hash === '#terminal';
-  const set = () => { const v = on(); document.body.classList.toggle('panels', v);
-    sp.textContent = v ? 'Към графиката' : 'Терминал: всички графики и данни'; b.title = v ? 'Обратно към графиката' : 'Всички графики и данни на цял екран, с табове отстрани'; ic.setAttribute('d', v ? 'M8.5 3L4.5 7l4 4M4.5 7H12' : grid);
-    document.title = (v ? 'Терминал · ' : '') + 'AMS терминал · BTCUSDT.P';
+<script>{ // табовете горе, като в браузър: „Графика“ е графиката със сбития панел, останалите отварят своя изглед на цял екран в същата страница
+  const L = ['bot', 'ict', 'of', 'opt', 'macro', 'quant'], tabs = [...document.querySelectorAll('.wt')], base = () => location.pathname;
+  const saved = () => { try { const v = localStorage.getItem('ams_layer'); return L.includes(v) ? v : 'bot'; } catch (e) { return 'bot'; } };
+  if (/[?&]panels\b/.test(location.search) || location.hash === '#terminal') history.replaceState(null, '', base() + '#' + saved());   // старите адреси
+  const cur = () => { const h = location.hash.slice(1); return L.includes(h) ? h : null; };
+  const set = () => { const k = cur(); document.body.classList.toggle('panels', !!k);
+    if (k) { const b = document.querySelector('.ly[data-l="' + k + '"]'); if (b && !b.classList.contains('on')) b.click(); const d = document.querySelector('.layer[data-l="' + k + '"]'); if (d) d.scrollTop = 0; }
+    for (const t of tabs) { const on = t.dataset.w === (k || 'chart'); t.classList.toggle('on', on); t.setAttribute('aria-selected', on); if (on) setTimeout(() => t.scrollIntoView({ block: 'nearest', inline: 'center' }), 60); }
+    document.title = (k ? tabs.find(t => t.dataset.w === k).querySelector('span').textContent + ' · ' : '') + 'AMS терминал · BTCUSDT.P';
     requestAnimationFrame(() => { dispatchEvent(new Event('resize')); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsRedraw) window.amsRedraw(); }); };   // графиките се мерят по ширината си
-  b.addEventListener('click', () => { if (on()) { history.replaceState(null, '', location.pathname + location.search); set(); } else location.hash = 'terminal'; });
-  addEventListener('hashchange', set); set(); }</script>
+  for (const t of tabs) t.addEventListener('click', () => { const w = t.dataset.w; if (w === (cur() || 'chart')) return; if (w === 'chart') { history.pushState(null, '', base() + location.search); set(); } else location.hash = w; });
+  addEventListener('hashchange', set); addEventListener('popstate', set);
+  for (const k of L) { const src = document.getElementById('cnt-' + k), dst = document.querySelector('.wt[data-w="' + k + '"] i'); if (!src || !dst) continue;   // броячите лонг·шорт до името
+    const copy = () => { if (dst.innerHTML !== src.innerHTML) dst.innerHTML = src.innerHTML; }; new MutationObserver(copy).observe(src, { childList: true, characterData: true, subtree: true }); copy(); }
+  set(); }</script>
 <script>{ // логото горе вляво е меню: акаунт, настройки, изход
   const $ = id => document.getElementById(id), btn = $('brandbtn'), menu = $('bmenu'), ME = window.AMS_ME || null, out = $('bout');
   const local = ['localhost', '127.0.0.1'].includes(location.hostname), cloud = window.AMS_CLOUD || '';
