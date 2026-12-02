@@ -19,9 +19,21 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--body);font:14px/
 a{color:var(--acc2)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 header{display:flex;align-items:center;gap:22px;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--line);min-height:64px}
-.brand{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:600}
+.bwrap{position:relative}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);font:600 14px/1.5 var(--sans);text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:5px 10px 5px 6px;margin:-5px -10px -5px -6px;cursor:pointer;transition:background .15s,border-color .15s}
+.brand:hover,.brand[aria-expanded=true]{background:rgba(255,255,255,.04);border-color:var(--line2)}
 .brand svg{flex:none}
 .brand small{display:block;color:var(--mute);font-weight:400;font-size:12px}
+.brand .bchev{color:var(--mute);margin-left:2px;transition:transform .15s}.brand[aria-expanded=true] .bchev{transform:rotate(180deg);color:var(--acc)}
+.bmenu{position:absolute;left:-6px;top:calc(100% + 10px);z-index:60;width:264px;background:#101113;border:1px solid var(--line2);border-radius:12px;padding:6px;box-shadow:0 16px 40px rgba(0,0,0,.6)}.bmenu[hidden]{display:none}
+.bwho{display:flex;align-items:center;gap:10px;padding:9px 10px 11px;margin-bottom:6px;border-bottom:1px solid var(--line)}.bwho i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--mute)}.bwho i.ok{background:var(--up);box-shadow:0 0 0 3px rgba(14,203,129,.15)}.bwho b{display:block;font:600 13px var(--sans);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bwho small{display:block;font:11px/1.35 var(--sans);color:var(--mute)}
+.bmenu [role=menuitem]{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--body);font:500 13px var(--sans);text-align:left;text-decoration:none;cursor:pointer}.bmenu [role=menuitem][hidden]{display:none}
+.bmenu [role=menuitem]:hover,.bmenu [role=menuitem]:focus-visible{background:rgba(255,255,255,.06);color:var(--ink);outline:0}
+.bmenu [role=menuitem] svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;color:var(--mute)}.bmenu [role=menuitem]:hover svg{color:var(--acc)}
+.bmenu #bout{margin-top:6px;border-top:1px solid var(--line);border-radius:0 0 8px 8px;padding-top:10px}.bmenu #bout.out:hover{color:var(--dn)}.bmenu #bout.out:hover svg{color:var(--dn)}
+.adlg .ad-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}.adlg .ad-row i{width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--mute)}.adlg .ad-row i.ok{background:var(--up)}.adlg .ad-row b{display:block;font:600 13px var(--sans);color:var(--ink)}.adlg .ad-row span{display:block;font-size:12.5px;line-height:1.45;color:var(--body)}
+.adlg .ad-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;margin-bottom:16px}.adlg .ad-btns a,.adlg .ad-btns button{font:600 12.5px var(--sans);border-radius:8px;padding:8px 14px;border:1px solid var(--line2);background:transparent;color:var(--ink);text-decoration:none;cursor:pointer}.adlg .ad-btns a:hover,.adlg .ad-btns button:hover{border-color:var(--acc)}.adlg .ad-btns a.go{background:var(--acc);border-color:var(--acc);color:#0a0a0a}
+.sdlg{width:min(560px,calc(100vw - 32px))}.sdlg section{margin:0 0 4px!important;padding:14px 18px 16px!important;border:0!important;background:transparent!important;animation:none!important;break-inside:auto}.sdlg section h2{margin:0 0 12px!important;padding:0 34px 0 0!important;border:0!important;background:transparent!important}.sdlg>.nd-x{position:absolute;right:14px;top:12px;margin:0;z-index:1}
 .px{font:700 30px/1 var(--mono);color:var(--ink);font-variant-numeric:tabular-nums;transition:color .6s}
 .px.up{color:var(--up)}.px.dn{color:var(--dn)}
 .stat{display:flex;flex-direction:column;gap:2px}
@@ -124,7 +136,7 @@ body{background:
   radial-gradient(1200px 600px at 70% -10%,rgba(255,122,23,.07),transparent 60%),
   linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px) 0 0/44px 44px,
   linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px) 0 0/44px 44px,var(--bg)}
-header{position:relative;background:rgba(10,10,10,.72);backdrop-filter:blur(10px);border-bottom:0}
+header{position:relative;z-index:30;background:rgba(10,10,10,.72);backdrop-filter:blur(10px);border-bottom:0}
 header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--line) 15%,rgba(255,122,23,.7) 50%,var(--line) 85%,transparent)}
 .px{font-size:34px;letter-spacing:-.02em}
 .px.up{color:var(--up);text-shadow:0 0 18px rgba(14,203,129,.45)}.px.dn{color:var(--dn);text-shadow:0 0 18px rgba(246,70,93,.45)}
@@ -214,7 +226,6 @@ select{color-scheme:dark}select option,select optgroup{background:#141518;color:
 .ndlg h4{margin-top:14px;margin-bottom:4px;font:600 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}.ndlg p{margin-top:0;margin-bottom:0;font-size:13px;line-height:1.5}.ndlg .nd-note{margin-top:10px;font-size:11.5px;color:var(--mute)}.nd-link{display:inline-block;margin-top:12px;margin-bottom:16px;font:600 12px var(--sans);color:var(--acc);text-decoration:none}.nd-link:hover{text-decoration:underline}
 .pgrp .pbtn{display:none}.pgrp{padding-right:0!important;border-right:0!important}
 #skewsvg{display:block;width:100%;height:auto;margin:8px 0 4px}.sk-t{font:9px var(--mono);fill:var(--mute)}.sk-s{fill:var(--body)}.ivref{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--mute)}
-.me{display:flex;align-items:center;gap:10px;font:12px var(--mono);color:var(--body)}.me span{display:inline-flex;align-items:center;gap:6px}.me i{width:7px;height:7px;border-radius:50%;background:var(--mute)}.me i.ok{background:var(--up)}.me a{color:var(--mute);text-decoration:none;border:1px solid var(--line2);border-radius:6px;padding:3px 8px}.me a:hover{color:var(--ink);border-color:var(--acc)}.me a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .pfull{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:2px;padding:6px 10px;border:1px dashed var(--line2);border-radius:8px;background:transparent;color:var(--mute);font:500 11.5px var(--sans);cursor:pointer;transition:color .15s,border-color .15s}.pfull svg{width:12px;height:12px}.pfull:hover{color:var(--ink);border-color:var(--acc)}.pfull:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 body.panels .chartwrap,body.panels .sidetab{display:none}
 body.panels .pfull{margin:0 0 0 auto;border-style:solid;flex:none}
@@ -234,8 +245,14 @@ body.panels .layer section h2{margin:-16px -18px 14px;padding:11px 18px;border-b
 </style></head><body>
 <script>if(/[?&]panels\b/.test(location.search))document.body.classList.add('panels')</script>
 <header>
-  <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>
-    <div>AMS терминал<small>BTCUSDT.P · 4h · Binance</small></div></div>
+  <div class="bwrap"><button type="button" class="brand" id="brandbtn" aria-haspopup="menu" aria-expanded="false" aria-controls="bmenu" title="Акаунт, настройки, изход"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>
+    <span class="bt">AMS терминал<small>BTCUSDT.P · 4h · Binance</small></span><svg class="bchev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="bmenu" id="bmenu" role="menu" hidden>
+      <div class="bwho"><i id="bdot"></i><span><b id="bname">Без вход</b><small id="bsub">данните се пазят в този браузър</small></span></div>
+      <button type="button" role="menuitem" data-a="acct"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.7"/><path d="M2.8 13.5c.6-2.6 2.6-4 5.2-4s4.6 1.4 5.2 4"/></svg>Акаунт</button>
+      <button type="button" role="menuitem" data-a="set"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7"/><circle cx="10.7" cy="4.5" r="1.8"/><circle cx="5.3" cy="11.5" r="1.8"/></svg>Настройки</button>
+      <a role="menuitem" id="bout" href="/logout" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 2.5h-3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M10.5 5l3 3-3 3M13.2 8H6.5"/></svg><span>Изход</span></a>
+    </div></div>
   <div class="px" id="px" aria-live="off">…</div>
   <div class="stat"><b id="chg">…</b><span>за 24 часа</span></div>
   <div class="stat"><b id="fund">…</b><span id="fundt">funding</span></div>
@@ -326,5 +343,33 @@ body.panels .layer section h2{margin:-16px -18px 14px;padding:11px 18px;border-b
   if (P) { document.title = 'Панели · AMS терминал'; b.querySelector('span').textContent = window.opener ? 'Затвори прозореца' : 'Към графиката'; }
   b.addEventListener('click', () => { if (P) { if (window.opener) window.close(); else location.href = location.pathname; return; }
     const w = window.open(url, 'ams_panels', 'popup,width=' + Math.min(1700, screen.availWidth) + ',height=' + Math.min(1000, screen.availHeight)); if (!w) location.href = url; }); }</script>
+<script>{ // логото горе вляво е меню: акаунт, настройки, изход
+  const $ = id => document.getElementById(id), btn = $('brandbtn'), menu = $('bmenu'), ME = window.AMS_ME || null, out = $('bout');
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname), cloud = window.AMS_CLOUD || '';
+  const who = ME ? (ME.name || ME.user) : 'Без вход', where = ME ? (ME.persist ? 'данните се пазят към акаунта' : 'данните се пазят само в този браузър') : (local ? 'терминалът на този компютър' : 'данните се пазят в този браузър');
+  $('bname').textContent = who; $('bsub').textContent = where; $('bdot').className = ME && ME.persist ? 'ok' : '';
+  if (ME) { out.hidden = false; out.classList.add('out'); out.addEventListener('click', () => { if (window.amsFlush) window.amsFlush(); }); }
+  else if (cloud && !local && !window.AMS_SERVED) { out.hidden = false; out.href = cloud; out.querySelector('span').textContent = 'Вход'; }
+  if (ME && ME.persist) { const sub = document.querySelector('#sec-set h2 .sub'); if (sub) sub.textContent = 'пазят се към акаунта'; }
+  const open = v => { menu.hidden = !v; btn.setAttribute('aria-expanded', v); if (v) { const f = menu.querySelector('[role=menuitem]:not([hidden])'); if (f) f.focus({ preventScroll: true }); } };
+  btn.addEventListener('click', e => { e.stopPropagation(); open(menu.hidden); });
+  menu.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', () => open(false));
+  addEventListener('blur', () => open(false));   // клик в графиката с рамка (Чарт) не стига до документа
+  menu.addEventListener('keydown', e => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault();
+    const it = [...menu.querySelectorAll('[role=menuitem]:not([hidden])')], i = it.indexOf(document.activeElement); it[(i + (e.key === 'ArrowDown' ? 1 : it.length - 1)) % it.length].focus(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { open(false); btn.focus(); } });
+  const dlg = (cls, html) => { const d = document.createElement('dialog'); d.className = 'ndlg ' + cls; d.innerHTML = html; document.body.appendChild(d);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('.nd-x,[data-x]')) d.close(); }); d.addEventListener('close', () => d.remove()); d.showModal(); return d; };
+  const X = '<button type="button" class="nd-x" aria-label="Затвори">✕</button>';
+  const account = () => { const d = dlg('adlg', `<div class="nd-h"><span class="imp" style="background:${ME && ME.persist ? 'var(--up)' : 'var(--mute)'}"></span><div><b></b><small>${ME ? 'влязъл си в акаунта' : 'няма влязъл акаунт'}</small></div>${X}</div>
+      <div class="ad-row"><i class="${ME && ME.persist ? 'ok' : ''}"></i><div><b>Къде са данните ти</b><span>${ME ? (ME.persist ? 'Позициите, рисунките, настройките и дневникът се пазят към акаунта. Виждаш ги еднакви на компютъра, телефона и таблета.' : 'Засега се пазят само в този браузър, защото хранилището на сайта още не е настроено. На друго устройство няма да ги видиш.') : (local ? 'В този браузър на този компютър. Дневникът се пише и във файла journal.json до терминала.' : 'Само в този браузър. В сайта с вход се пазят към акаунта и ги виждаш на всяко устройство.')}</span></div></div>
+      ${ME ? '<div class="ad-row"><i></i><div><b>Парола</b><span>Сменя се от собственика на сайта, в настройките на сървъра. След смяна всички влизат наново.</span></div></div>' : ''}
+      <div class="ad-btns"><button type="button" data-x>Затвори</button>${ME ? '<a class="go" href="/logout">Изход</a>' : (cloud && !local && !window.AMS_SERVED ? `<a class="go" href="${cloud}">Вход</a>` : '')}</div>`);
+    d.querySelector('.nd-h b').textContent = who; const o = d.querySelector('a[href="/logout"]'); if (o) o.addEventListener('click', () => { if (window.amsFlush) window.amsFlush(); }); };
+  const settings = () => { const sec = $('sec-set'); if (!sec || sec.closest('dialog')) return; const mark = document.createComment('sec-set'); sec.before(mark);   // същата секция, показана в прозорец; после се връща на мястото си
+    const d = dlg('sdlg', X); d.appendChild(sec); d.addEventListener('close', () => mark.replaceWith(sec)); };
+  menu.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (!b) return; open(false); (b.dataset.a === 'acct' ? account : settings)(); });
+}</script>
 <script src="tools.js"></script>
 </body></html>

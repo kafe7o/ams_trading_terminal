@@ -40,15 +40,7 @@ if (ME) {
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) push(true); else check(); });
     setInterval(() => { if (!document.hidden) check(); }, 5 * 60e3);
-    // who is signed in + sign out, at the right end of the header
-    addEventListener('DOMContentLoaded', () => {
-      const hd = document.querySelector('header'); if (!hd) return;
-      const el = document.createElement('div'); el.className = 'me';
-      el.innerHTML = `<span title="${ME.persist ? 'Данните се пазят към акаунта' : 'Данните се пазят само в този браузър (хранилището не е настроено)'}"><i></i></span><a href="/logout" title="Изход от акаунта">Изход</a>`;
-      el.querySelector('span').appendChild(document.createTextNode(ME.name || ME.user)); el.querySelector('i').className = ME.persist ? 'ok' : '';
-      el.querySelector('a').addEventListener('click', () => { push(true); });
-      hd.appendChild(el);
-    });
+    window.amsFlush = () => push(true);   // the menu on the logo (index.html) calls this before signing out
   }
 }
 }
