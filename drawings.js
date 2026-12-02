@@ -324,7 +324,7 @@ function editText(d) {
 const pt = e => { const r = host.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 const lock = on => A().chart.applyOptions({ handleScroll: !on, handleScale: !on });
 const block = e => { e.stopPropagation(); e.preventDefault(); };
-const ours = e => bar.contains(e.target) || selbar.contains(e.target) || (e.target.classList && e.target.classList.contains('drawtext'));   // clicks on the toolbar are not clicks on the chart
+const ours = e => bar.contains(e.target) || selbar.contains(e.target) || (e.target.closest && e.target.closest('.cplus,.cpmenu,.cauto')) || (e.target.classList && e.target.classList.contains('drawtext'));   // clicks on the toolbar are not clicks on the chart
 function finish(d) {
   if (d.type === 'ruler') { ruler = d; setTool(pointer); return; }
   if (d.type === 'zoom') { const l = d.pts.map(q => logicalOf(q.t)); if (Math.abs(l[1] - l[0]) >= 3) ts().setVisibleLogicalRange({ from: Math.min(...l), to: Math.max(...l) }); setTool(pointer); return; }
@@ -389,4 +389,5 @@ const fit = () => { if (matchMedia('(max-width:700px)').matches) { bar.style.rem
   const n = bar.querySelectorAll(':scope > .dgb:not(.drawtoggle), :scope > .dg').length, pane = (() => { try { return A().chart.panes()[0].getHeight(); } catch { return host.clientHeight; } })(), free = Math.min(host.clientHeight, pane) - bar.offsetTop - 10 - 8 - 2 * 9;   // stay above the WINDOW pane
   bar.style.setProperty('--bh', Math.max(20, Math.min(32, Math.floor(free / n) - 1)) + 'px'); };
 new ResizeObserver(fit).observe(host); fit(); window.amsDrawFit = fit;
+window.amsDrawAdd = (type, p) => { const X = A().ovX; if (!X || !X.length) return; snap(); D.push({ id: Date.now(), type, color: DEFC[type] || COLORS[0], pts: [{ t: X[X.length - 1].t, p }] }); save(); A().redraw(); };   // from the plus on the chart
 }

@@ -25,7 +25,8 @@ const LW = LightweightCharts;
 const chart = LW.createChart($('chart'), { autoSize: true,
   layout: { background: { color: 'transparent' }, textColor: amsC('mute'), fontFamily: 'JetBrains Mono, Consolas, monospace', fontSize: 11, panes: { separatorColor: amsC('line') } },
   grid: { vertLines: { color: amsA('w', .045) }, horzLines: { color: amsA('w', .045) } },
-  crosshair: { vertLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') }, horzLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') } },
+  crosshair: { mode: 0,   /* free, like TradingView: the line stands where the mouse is, it does not jump to the candle's close */
+    vertLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') }, horzLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') } },
   timeScale: { timeVisible: true, borderColor: amsC('line') }, rightPriceScale: { borderColor: amsC('line') }, localization: { timeFormatter: t => bg(t * 1000) } });
 const candles = chart.addSeries(LW.CandlestickSeries, { upColor: '#089981', downColor: '#F23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#F23645' });   // TradingView candle colours
 const mkLine = (color, pane, w, style) => chart.addSeries(LW.LineSeries, { color, lineWidth: w || 1, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, pane);
@@ -34,7 +35,7 @@ const e24 = mkLine(amsC('acc'), 0, 1), e39 = mkLine(amsC('mute'), 0, 1, 2), kS =
 const winH = () => { let v = 0; try { v = +localStorage.getItem('ams_winh'); } catch (e) {} const tot = chart.panes().reduce((s, p) => s + p.getHeight(), 0) || 800; return Math.round(Math.min(v >= 60 ? v : 260, Math.max(90, tot * 0.6))); }; window.amsWinH = winH;
 const kLv = [80, 77, 25, 20].map(lv => kS.createPriceLine({ price: lv, color: amsA('mute', .7), lineStyle: 2, lineWidth: 1, axisLabelVisible: false }));
 chart.panes()[1].setHeight(winH());
-for (const s of [candles, e24, e39]) s.applyOptions({ priceFormat: { type: 'price', precision: 0, minMove: 1 } });
+for (const s of [candles, e24, e39]) s.applyOptions({ priceFormat: { type: 'price', precision: 1, minMove: 0.1 } });   // prices as on TradingView: 59000.1
 // WINDOW pane always 0-100 like TradingView, thin lines; it cannot drift into a zoomed-in mess
 for (const s of [kS, dS]) s.applyOptions({ lineWidth: 1, lastValueVisible: true, priceFormat: { type: 'price', precision: 1, minMove: 0.1 }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
 const lockOsc = () => kS.priceScale().applyOptions({ autoScale: true, scaleMargins: { top: 0.06, bottom: 0.06 } }); lockOsc();
@@ -75,6 +76,30 @@ const drawOv = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(pa
 let userMoved = false;   // until you scroll or zoom yourself, keep the last ~140 candles in view
 for (const ev of ['wheel', 'mousedown', 'touchstart']) $('chart').addEventListener(ev, () => { userMoved = true; }, { passive: true });
 const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLogicalRange({ from: ovX.length - 140, to: ovX.length + 6 }); };
+// like TradingView: a plus at the right end of the crosshair line; it sets an alert or a horizontal line at that price
+{ const host = $('chart'), pb = document.createElement('button'), pm = document.createElement('div'); let pv = null, ht = 0;
+  pb.type = 'button'; pb.className = 'cplus'; pb.hidden = true; pb.title = 'Аларма или линия на тази цена'; pb.setAttribute('aria-label', 'Аларма или линия на тази цена'); pb.setAttribute('aria-haspopup', 'menu');
+  pb.innerHTML = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.2v7.6M1.2 5h7.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  pm.className = 'cpmenu'; pm.hidden = true; pm.setAttribute('role', 'menu'); host.append(pb, pm);
+  const close = () => { pm.hidden = true; pb.hidden = true; };
+  chart.subscribeCrosshairMove(p => { if (!pm.hidden) return; clearTimeout(ht);
+    const y = p && p.point && (p.paneIndex == null || p.paneIndex === 0) && p.point.y <= chart.panes()[0].getHeight() ? p.point.y : null, v = y == null ? null : candles.coordinateToPrice(y);
+    if (v == null) { ht = setTimeout(() => { if (pm.hidden && !pb.matches(':hover')) pb.hidden = true; }, 250); return; }   // it stays while the mouse is on its way to it
+    pv = Math.round(v * 10) / 10; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; });
+  pb.addEventListener('click', () => { if (pv == null) return; const s = fmt(pv, 1), ic = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+    pm.innerHTML = `<button type="button" role="menuitem" data-c="alert">${ic('M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8zM6.5 14h3')}Аларма на ${s}</button><button type="button" role="menuitem" data-c="line">${ic('M2 8h12')}Хоризонтална линия на ${s}</button><hr><button type="button" role="menuitem" data-c="all">${ic('M3 4.5h10M3 8h10M3 11.5h10')}Всички аларми</button>`;
+    pm.hidden = false; pm.style.right = pb.style.right; pm.style.top = Math.max(4, Math.min(parseFloat(pb.style.top) + 24, host.clientHeight - 128)) + 'px'; pm.querySelector('button').focus(); });
+  pm.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = b.dataset.c;
+    if (c === 'alert' && window.amsAlerts) window.amsAlerts.add(pv); else if (c === 'line' && window.amsDrawAdd) window.amsDrawAdd('hline', pv); else if (c === 'all' && window.amsAlerts) window.amsAlerts.open(); close(); });
+  addEventListener('pointerdown', e => { if (!pm.hidden && !pm.contains(e.target) && !pb.contains(e.target)) close(); }, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !pm.hidden) close(); }); }
+// like TradingView: "авто" under the price scale. On = the scale follows the candles; off = the chart moves freely up and down.
+// Only the scale of the candles: WINDOW and the indicator panes keep their own.
+{ const ab = document.createElement('button'), ps = () => candles.priceScale(); ab.type = 'button'; ab.className = 'cauto'; ab.textContent = 'авто'; $('chart').appendChild(ab);
+  const sync = () => { const on = ps().options().autoScale !== false; ab.style.width = Math.max(36, ps().width() - 8) + 'px'; if (ab._on === on) return; ab._on = on; ab.classList.toggle('on', on); ab.setAttribute('aria-pressed', String(on));
+    ab.title = on ? 'Авто е включено: скалата на цената сама следва свещите. Натисни, за да местиш графиката свободно нагоре и надолу. Важи само за графиката, не за прозорците отдолу.' : 'Авто е изключено: местиш графиката свободно. Натисни, за да се нагласи пак сама по свещите.'; };
+  ab.addEventListener('click', () => { ps().applyOptions({ autoScale: !ab._on }); sync(); });
+  setInterval(sync, 250); sync(); }   // dragging the price scale turns it off by itself, a double click on the scale turns it on: the button shows which
 chart.timeScale().subscribeVisibleLogicalRangeChange(drawOv); chart.subscribeCrosshairMove(drawOv); new ResizeObserver(() => { fitRecent(); drawOv(); if (ovX) hud(hudI); }).observe($("chart"));
 // Dragging the border between the price and WINDOW, or the price axis, moves the chart without telling anyone: watch its layout every frame
 // and repaint in that same frame, so the arrows, drawings and positions move together with the candles instead of catching up later.
@@ -215,6 +240,7 @@ function setLines() {   // horizontal levels as price lines on the candle series
   if (OV.wall && walls) { if (walls.c) add(walls.c, '#4c8dff', 'кол стена', 1); if (walls.p) add(walls.p, '#4c8dff', 'пут стена', 1); if (walls.pain) add(walls.pain, '#4c8dff', 'max pain', 3); }
   if (OV.ivw && ivw) for (const k of [2, 1, -1, -2]) add(ivw.ref + k * ivw.s, '#b388ff', `IV ${k > 0 ? '+' : '−'}${Math.abs(k)}σ днес`, k % 2 ? 2 : 3);   // options-implied move for today, from the day's open
   if (OV.stop && botStop) add(botStop.p, '#f6465d', botStop.t, 2);
+  if (window.amsAlerts && window.amsAlerts.list) for (const a of window.amsAlerts.list()) add(a.p, amsC('acc'), 'аларма', 3);   // your price alerts stand on the chart until they ring
   if (OV.stop && stopAdv) add(stopAdv.sl, amsC('acc'), 'стоп зад сноповете', 1);
   if (idea) { add(idea.e, amsC('ink'), 'идея: вход', 2); add(idea.sl, '#f6465d', 'идея: стоп', 2); add(idea.tp, '#0ecb81', 'идея: цел', 2); }
   if (OV.book) { for (const w of bookWalls('b')) add(w.p, amsC('acc2'), `стена купувачи ${fmt(w.q)} BTC`, 0); for (const w of bookWalls('a')) add(w.p, amsC('acc2'), `стена продавачи ${fmt(w.q)} BTC`, 0); }
@@ -281,8 +307,6 @@ function paintOv() {
     if (yp != null) { g.strokeStyle = amsA('acc', .55); g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, yp); g.lineTo(W - maxW, yp); g.stroke(); g.setLineDash([]);
       g.fillStyle = amsC('acc'); g.font = '10px JetBrains Mono, monospace'; g.fillText('POC ' + fmt(lo + (poc + 0.5) * step), 6, yp - 4); }
   }
-  { const yl = Y(forming && forming.t > X[X.length - 1].t ? forming.c : X[X.length - 1].c); if (yl != null) { const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, amsA('acc', 0)); gr.addColorStop(0.7, amsA('acc', .18)); gr.addColorStop(1, amsA('acc', .55));
-    g.fillStyle = gr; g.fillRect(0, yl - 1, W, 2); g.fillStyle = amsA('acc', .08); g.fillRect(W * 0.6, yl - 6, W * 0.4, 12); } }   // glowing last price
   if (botTr.length) {   // the bot's trades: a thin dotted line from entry to exit, small dots, the numbers only when you point at it
     const find = t => { if (t < X[0].t) return null; let lo = 0, hi = X.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (X[m].t <= t) lo = m; else hi = m - 1; } return lo; };
     const xs = i => chart.timeScale().logicalToCoordinate(i);
