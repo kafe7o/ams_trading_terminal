@@ -1,5 +1,6 @@
 name: site
-# Сайтът на GitHub Pages: при всяка промяна в main и на всеки 6 часа сваля макро данните и публикува терминала.
+# Сайтът на GitHub Pages: при всяка промяна в main и на всеки 6 часа сваля макро данните и календара и публикува терминала.
+# Две отделни стъпки (build и deploy), както е шаблонът на GitHub: така deploy не търси пакета, преди да е готов.
 on:
   push:
     branches: [main]
@@ -17,21 +18,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Макро данни (FRED, COT)
+      - name: Макро данни и календар (FRED, COT, ForexFactory)
         run: node tools/fetch_macro.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
