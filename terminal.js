@@ -74,6 +74,11 @@ let userMoved = false;   // until you scroll or zoom yourself, keep the last ~14
 for (const ev of ['wheel', 'mousedown', 'touchstart']) $('chart').addEventListener(ev, () => { userMoved = true; }, { passive: true });
 const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLogicalRange({ from: ovX.length - 140, to: ovX.length + 6 }); };
 chart.timeScale().subscribeVisibleLogicalRangeChange(drawOv); chart.subscribeCrosshairMove(drawOv); new ResizeObserver(() => { fitRecent(); drawOv(); if (ovX) hud(hudI); }).observe($("chart"));
+// Dragging the border between the price and WINDOW, or the price axis, moves the chart without telling anyone: watch its layout every frame
+// and repaint in that same frame, so the arrows, drawings and positions move together with the candles instead of catching up later.
+{ let sig = '', hs = ''; const watch = () => { requestAnimationFrame(watch); if (!ovX || document.body.classList.contains('panels')) return; let h, s;
+    try { h = chart.panes().map(x => x.getHeight()).join(','); s = h + '|' + chart.timeScale().width() + '|' + candles.priceToCoordinate(1e4) + '|' + candles.priceToCoordinate(1e5); } catch (e) { return; }
+    if (s === sig) return; sig = s; cancelAnimationFrame(raf); paintOv(); if (h !== hs) { hs = h; hud(hudI); if (window.amsDrawFit) window.amsDrawFit(); } }; requestAnimationFrame(watch); }
 document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]);
   b.addEventListener('click', () => { OV[b.dataset.k] = !OV[b.dataset.k]; b.classList.toggle('on', OV[b.dataset.k]); b.setAttribute('aria-pressed', OV[b.dataset.k]);
     try { localStorage.setItem('ams_ov', JSON.stringify(OV)); } catch {} if (b.dataset.k === 'ams') applyStrat(); setLines(); drawOv(); }); });
