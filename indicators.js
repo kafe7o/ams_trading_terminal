@@ -76,7 +76,7 @@ if (LW && host && btn) {
   let lsig = '';
   function layout() { const a = A(); if (!a) return; const panes = a.chart.panes(), sg = panes.length + '|' + I.map(x => x.id + (x.shut ? 's' : '')).join(','); if (sg === lsig) return; lsig = sg; if (panes.length < 2) return;
     const total = panes.reduce((t, p) => t + p.getHeight(), 0), mine = new Map(); for (const x of I) if (defOf(x).g && x.s && x.s.length) { try { mine.set(x.s[0].getPane().paneIndex(), x); } catch (e) {} }
-    const want = panes.map((p, i) => { const x = mine.get(i); return !i ? 0 : x ? (x.shut ? 30 : 130) : 120; }); let rest = want.reduce((t, v) => t + v, 0); const room = Math.max(90, total - 240);
+    const want = panes.map((p, i) => { const x = mine.get(i); return !i ? 0 : x ? (x.shut ? 30 : 130) : (window.amsWinH ? window.amsWinH() : 120); }); let rest = want.reduce((t, v) => t + v, 0); const room = Math.max(90, total - 240);
     if (rest > room) { const fixed = want.filter(v => v === 30).reduce((t, v) => t + v, 0), k = Math.max(0.35, (room - fixed) / ((rest - fixed) || 1)); for (let i = 1; i < want.length; i++) if (want[i] !== 30) want[i] = Math.max(48, Math.round(want[i] * k)); rest = want.reduce((t, v) => t + v, 0); }
     want[0] = Math.max(120, total - rest); try { panes.forEach((p, i) => p.setStretchFactor(want[i])); } catch (e) {} }
   function fit() {   // the rows sit at the top of their pane; overlays stack under the chart's own readout

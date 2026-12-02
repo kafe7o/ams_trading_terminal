@@ -30,8 +30,10 @@ const chart = LW.createChart($('chart'), { autoSize: true,
 const candles = chart.addSeries(LW.CandlestickSeries, { upColor: '#089981', downColor: '#F23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#F23645' });   // TradingView candle colours
 const mkLine = (color, pane, w, style) => chart.addSeries(LW.LineSeries, { color, lineWidth: w || 1, lineStyle: style || 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, pane);
 const e24 = mkLine('#ff7a17', 0, 1), e39 = mkLine('#7d8187', 0, 1, 2), kS = mkLine('#FF5252', 1, 1), dS = mkLine('#2196F3', 1, 1);   // Pine v4 color.red / color.blue
+// the WINDOW pane keeps the height it was dragged to (ams_winh); 260 px until then
+const winH = () => { let v = 0; try { v = +localStorage.getItem('ams_winh'); } catch (e) {} const tot = chart.panes().reduce((s, p) => s + p.getHeight(), 0) || 800; return Math.round(Math.min(v >= 60 ? v : 260, Math.max(90, tot * 0.6))); }; window.amsWinH = winH;
 for (const lv of [80, 77, 25, 20]) kS.createPriceLine({ price: lv, color: 'rgba(200,204,212,.45)', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
-chart.panes()[1].setHeight(120);
+chart.panes()[1].setHeight(winH());
 for (const s of [candles, e24, e39]) s.applyOptions({ priceFormat: { type: 'price', precision: 0, minMove: 1 } });
 // WINDOW pane always 0-100 like TradingView, thin lines; it cannot drift into a zoomed-in mess
 for (const s of [kS, dS]) s.applyOptions({ lineWidth: 1, lastValueVisible: true, priceFormat: { type: 'price', precision: 1, minMove: 0.1 }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
@@ -79,7 +81,8 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(drawOv); chart.subscribeCro
 { let sig = '', hs = '', rows = 0;
   const check = () => { if (!ovX || document.body.classList.contains('panels')) return; let h, s;
     try { h = chart.panes().map(x => x.getHeight()).join(','); s = h + '|' + chart.timeScale().width() + '|' + candles.priceToCoordinate(1e4) + '|' + candles.priceToCoordinate(1e5); } catch (e) { return; }
-    if (s === sig) return; sig = s; cancelAnimationFrame(raf); paintOv(); if (h !== hs) { hs = h; hud(hudI); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsInd) window.amsInd.fit(); } };
+    if (s === sig) return; sig = s; cancelAnimationFrame(raf); paintOv(); if (h !== hs) { hs = h; hud(hudI); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsInd) window.amsInd.fit(); keepWin(); } };
+  let kw = 0; const keepWin = () => { clearTimeout(kw); kw = setTimeout(() => { try { if (!OV.ams || performance.now() < 8000 || kS.getPane().paneIndex() !== 1) return; const p = chart.panes(), tot = p.reduce((s, q) => s + q.getHeight(), 0), v = p[1].getHeight(); if (tot > 300 && v >= 60) localStorage.setItem('ams_winh', String(v)); } catch (e) {} }, 700); };   /* remembered a moment after the border stops moving */
   const ro = new ResizeObserver(check);   // fires after the chart has resized its panes and before the browser paints: the same frame, no catching up
   const watch = () => { requestAnimationFrame(watch); const tr = document.querySelectorAll('#chart tr'); if (tr.length !== rows) { rows = tr.length; ro.disconnect(); tr.forEach(r => ro.observe(r)); } check(); };
   requestAnimationFrame(watch); }
@@ -93,7 +96,7 @@ function applyStrat() {
   const on = !!OV.ams, inMain = kS.getPane().paneIndex() === 0;
   for (const s of [e24, e39, kS, dS]) s.applyOptions({ visible: on });
   if (on && inMain) { const n = chart.panes().length; kS.moveToPane(n); dS.moveToPane(n); const wp = chart.panes()[n]; if (n > 1 && wp && wp.moveTo) wp.moveTo(1);   /* indicators may already have panes: WINDOW gets its own, right under the price */
-    chart.panes()[1].setHeight(120); lockOsc(); }
+    chart.panes()[1].setHeight(winH()); lockOsc(); }
   if (!on && !inMain) { kS.moveToPane(0); dS.moveToPane(0); }   // an empty pane goes away by itself
   markers.setMarkers(on ? lastMk : []);
   $('hud2').style.display = on ? '' : 'none';
