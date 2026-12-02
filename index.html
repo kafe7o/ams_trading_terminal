@@ -271,6 +271,10 @@ body.panels .chartwrap,body.panels .sidetab,body.panels .layers{display:none}
 .wtip{display:grid;gap:2px;max-width:280px;white-space:normal}.wtip span{font-size:11px;color:var(--mute)}
 .wleg{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--mute)}.wleg i{width:9px;height:9px;border-radius:2px;margin-left:8px}.wleg i.L{background:var(--up)}.wleg i.S{background:var(--dn)}.wleg i.E{background:var(--acc);border-radius:50%}
 .wevlist{max-height:560px;overflow-y:auto}.wer{display:grid;grid-template-columns:38px minmax(0,1fr);gap:1px 10px;padding:9px 0;border-top:1px solid var(--line)}.wer:first-child{border-top:0}.wer b{grid-row:1/4;align-self:start;font:700 11px var(--mono);color:#0a0a0a;background:var(--acc);border-radius:4px;padding:2px 0;text-align:center}.wer .wt2{font:11px var(--mono);color:var(--mute)}.wer .wn{font:600 13px var(--sans);color:var(--ink)}.wer em{font:11px var(--mono);font-style:normal;color:var(--mute)}.wer.past{opacity:.5}
+.pin{display:none}body.panels .layer section>h2{padding-right:44px}body.panels .pin{display:grid;place-items:center;position:absolute;right:9px;top:7px;width:28px;height:28px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--mute);cursor:pointer}body.panels .pin svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round}body.panels .pin:hover{color:var(--ink);border-color:var(--line2)}body.panels .pin.on{color:var(--acc)}body.panels .pin.on svg{fill:currentColor}
+.sdlg .pin{display:none!important}.myempty{display:none}body.panels .myempty{display:block;grid-column:1/-1;margin:8px 0 0;padding:28px 24px;border:1px dashed var(--line2);border-radius:12px;color:var(--body);font-size:14px;line-height:1.6;max-width:720px}.myempty[hidden]{display:none!important}
+.fdr{display:grid;grid-template-columns:104px 58px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px;color:var(--body)}.fdr b{font:600 13px var(--mono);color:var(--ink)}.fdr em{font:11.5px var(--mono);font-style:normal;color:var(--mute);white-space:nowrap}.fdr em.L{color:var(--up)}.fdr em.S{color:var(--dn)}.fdb{position:relative;height:6px;border-radius:3px;background:var(--line)}.fdb::after{content:"";position:absolute;left:50%;top:-3px;width:1px;height:12px;background:var(--line2)}.fdb i{position:absolute;top:0;height:100%;border-radius:3px;background:var(--dn)}.fdb i.L{background:var(--up)}
+@media(max-width:520px){.fdr{grid-template-columns:92px 52px minmax(0,1fr)}.fdr em{grid-column:1/-1}}
 /* табове като в браузър, под шапката: Графика + шестте изгледа на цял екран */
 .wtabs{flex:none;display:flex;align-items:flex-end;gap:3px;padding:7px 16px 0;background:#060607;border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}.wtabs::-webkit-scrollbar{display:none}
 .wt{position:relative;flex:none;display:inline-flex;align-items:center;gap:9px;height:36px;padding:0 18px;margin-bottom:-1px;border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;background:transparent;color:var(--mute);font:600 13px var(--sans);white-space:nowrap;cursor:pointer;transition:color .15s,background .15s}
@@ -281,7 +285,7 @@ body.panels .chartwrap,body.panels .sidetab,body.panels .layers{display:none}
 .wt.on::before{content:"";position:absolute;left:12px;right:12px;top:-1px;height:2px;border-radius:0 0 2px 2px;background:var(--acc)}
 .wt:not(.on)+.wt:not(.on)::after{content:"";position:absolute;left:-2px;top:10px;bottom:10px;width:1px;background:var(--line2)}
 .wt:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
-.wt[data-w=live]{margin-right:10px}
+.wt[data-w=my]{margin-right:10px}
 .chartbar>.tabs{display:none}   /* изгледите вече се сменят от табовете горе; „Чарт“ отпадна */
 /* до графиката панелът е сбит: само най-важното от всеки таб; всичко останало е в големите изгледи */
 body:not(.panels) .layer section:not(.key),body:not(.panels) .layer .note{display:none}
@@ -309,7 +313,7 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
 @media(min-width:901px) and (max-width:1560px){body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:span 6}body.panels .layer section.c4:last-child:nth-child(even){grid-column:1/-1}}
 @media(min-width:901px) and (max-width:1220px){body.panels aside,body.panels main.closed aside{grid-template-columns:264px minmax(0,1fr)}body.panels #sec-verdict{margin:14px 0 14px 14px}body.panels .layer.on{padding:4px 14px 24px}body.panels .layer section,body.panels .layer section.c4,body.panels .layer section.c5,body.panels .layer section.c7,body.panels .layer section.c8{grid-column:1/-1}}
 </style></head><body>
-<script>if(/[?&]panels\b/.test(location.search)||/^#(bot|ict|of|whale|opt|vol|macro|mkt|world|quant|terminal)$/.test(location.hash))document.body.classList.add('panels')</script>
+<script>if(/[?&]panels\b/.test(location.search)||/^#(my|bot|ict|of|whale|opt|vol|macro|mkt|world|quant|terminal)$/.test(location.hash))document.body.classList.add('panels')</script>
 <header>
   <div class="bwrap"><button type="button" class="brand" id="brandbtn" aria-haspopup="menu" aria-expanded="false" aria-controls="bmenu" title="Акаунт, настройки, изход"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="2"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="2" stroke-linecap="round"/><path d="M9 20l6-11 6 11" fill="none" stroke="#f2f3f5" stroke-width="2" stroke-linejoin="round"/></svg>
     <span class="bt">AMS терминал<small>BTCUSDT.P · 4h · Binance</small></span><svg class="bchev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -327,7 +331,7 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
   <div class="stat"><b id="volh">…</b><span>волатилност (90 дни)</span></div>
   <div class="live"><span class="dot" id="dot"></span><span id="upd">свързване…</span></div>
 </header>
-<nav class="wtabs" id="wtabs" role="tablist" aria-label="Изгледи"><button type="button" class="wt on" role="tab" data-w="chart" aria-selected="true" title="Графиката със сбития панел"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 11V7M8 11V3.5M11.5 11V8.5"/></svg><span>Графика</span></button><button type="button" class="wt" role="tab" data-w="live" aria-selected="false" title="Книгата с поръчките на живо: стени, отпечатък и ликвидации"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10"/></svg><span>Книга на живо</span></button><button type="button" class="wt" role="tab" data-w="bot" aria-selected="false"><span>Бот</span><i></i></button><button type="button" class="wt" role="tab" data-w="ict" aria-selected="false"><span>ICT</span><i></i></button><button type="button" class="wt" role="tab" data-w="of" aria-selected="false"><span>Orderflow</span><i></i></button><button type="button" class="wt" role="tab" data-w="whale" aria-selected="false"><span>Китове</span></button><button type="button" class="wt" role="tab" data-w="opt" aria-selected="false"><span>Опции</span><i></i></button><button type="button" class="wt" role="tab" data-w="vol" aria-selected="false"><span>Волатилност</span></button><button type="button" class="wt" role="tab" data-w="macro" aria-selected="false"><span>Макро</span><i></i></button><button type="button" class="wt" role="tab" data-w="mkt" aria-selected="false"><span>Пазари</span></button><button type="button" class="wt" role="tab" data-w="world" aria-selected="false"><span>Свят</span></button><button type="button" class="wt" role="tab" data-w="quant" aria-selected="false"><span>Quant</span><i></i></button><button type="button" class="cmdbtn" id="cmdbtn" title="Команден ред: пишеш и отиваш където искаш"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2L14 14"/></svg><span>Команди</span><kbd>Ctrl K</kbd></button></nav>
+<nav class="wtabs" id="wtabs" role="tablist" aria-label="Изгледи"><button type="button" class="wt on" role="tab" data-w="chart" aria-selected="true" title="Графиката със сбития панел"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M4.5 11V7M8 11V3.5M11.5 11V8.5"/></svg><span>Графика</span></button><button type="button" class="wt" role="tab" data-w="live" aria-selected="false" title="Книгата с поръчките на живо: стени, отпечатък и ликвидации"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10"/></svg><span>Книга на живо</span></button><button type="button" class="wt" role="tab" data-w="my" aria-selected="false" title="Твоите закачени карти на един екран"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h5v5H2zM9 2.5h5v3H9zM9 7.5h5v6H9zM2 9.5h5v4H2z"/></svg><span>Моето табло</span></button><button type="button" class="wt" role="tab" data-w="bot" aria-selected="false"><span>Бот</span><i></i></button><button type="button" class="wt" role="tab" data-w="ict" aria-selected="false"><span>ICT</span><i></i></button><button type="button" class="wt" role="tab" data-w="of" aria-selected="false"><span>Orderflow</span><i></i></button><button type="button" class="wt" role="tab" data-w="whale" aria-selected="false"><span>Китове</span></button><button type="button" class="wt" role="tab" data-w="opt" aria-selected="false"><span>Опции</span><i></i></button><button type="button" class="wt" role="tab" data-w="vol" aria-selected="false"><span>Волатилност</span></button><button type="button" class="wt" role="tab" data-w="macro" aria-selected="false"><span>Макро</span><i></i></button><button type="button" class="wt" role="tab" data-w="mkt" aria-selected="false"><span>Пазари</span></button><button type="button" class="wt" role="tab" data-w="world" aria-selected="false"><span>Свят</span></button><button type="button" class="wt" role="tab" data-w="quant" aria-selected="false"><span>Quant</span><i></i></button><button type="button" class="cmdbtn" id="cmdbtn" title="Команден ред: пишеш и отиваш където искаш"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2L14 14"/></svg><span>Команди</span><kbd>Ctrl K</kbd></button></nav>
 <main>
   <div class="chartwrap">
     <div class="chartbar">
@@ -389,7 +393,8 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
     <div class="lhead"><b>Макро</b><span>ликвидност, долар, лихви, позиции на фондовете и новини</span><em>данните са дневни и седмични, проверка на час</em></div>
     <section class="key c5"><h2>Макро: парите в света<span class="sub">FRED, CFTC</span></h2><div class="fl" id="f-macro"><span class="skel">Зареждане…</span></div><p class="note">Бавни данни (дневни и седмични). Показват посоката на вятъра за месеци, не за следващата 4h свещ.</p></section>
     <section class="c7"><h2>Графики<span class="sub">последните 12 месеца</span></h2><div id="macrocharts" class="mc"></div></section>
-    <section id="sec-news" class="c12"><h2>Новини<span class="sub">силните за долара тази седмица · ForexFactory, CoinDesk</span></h2><div id="cal"><span class="skel">Зареждане…</span></div><div id="news"></div></section>
+    <section id="sec-fed" class="c5"><h2>Очаквания за лихвата<span class="sub">какво залага пазарът за Фед · FRED</span></h2><div id="fedx"><span class="skel">Зареждане…</span></div></section>
+    <section id="sec-news" class="c7"><h2>Новини<span class="sub">силните за долара тази седмица · ForexFactory, CoinDesk</span></h2><div id="cal"><span class="skel">Зареждане…</span></div><div id="news"></div></section>
     </div>
     <div class="layer" data-l="quant" role="tabpanel">
     <div class="lhead"><b>Quant</b><span>числата зад бота, Монте Карло и проверка на идеи</span><em>смята се от сделките на бота</em></div>
@@ -443,6 +448,10 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
       <p class="note">Сивите държави нямат курс в данните на ЕЦБ. Курсовете са официалните дневни, излизат веднъж на работен ден следобед.</p></section>
     <section class="c4"><h2>Силни новини по света<span class="sub">тази седмица · ForexFactory</span></h2><div class="wevlist" id="wevlist"><span class="skel">Зареждане…</span></div></section>
     </div>
+      <div class="layer" data-l="my" role="tabpanel">
+    <div class="lhead"><b>Моето табло</b><span>картите, които сам си закачил от другите табове</span><em>всяка карта се обновява както в своя таб</em></div>
+    <p class="myempty c12" id="myempty">Още няма закачени карти. Отвори някой таб и натисни кабарчето горе вдясно на картата, която искаш тук. Така събираш на един екран само това, което гледаш най-често.</p>
+    </div>
   </aside>
 </main>
 <script src="cloud.js"></script>
@@ -465,13 +474,25 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
   const L = ['bot', 'ict', 'of', 'opt', 'macro', 'quant'], tabs = [...document.querySelectorAll('.wt')], base = () => location.pathname;
   const saved = () => { try { const v = localStorage.getItem('ams_layer'); return L.includes(v) ? v : 'bot'; } catch (e) { return 'bot'; } };
   if (/[?&]panels\b/.test(location.search) || location.hash === '#terminal') history.replaceState(null, '', base() + '#' + saved());   // старите адреси
-  const X = ['vol', 'whale', 'mkt', 'world'], cur = () => { const h = location.hash.slice(1); return L.includes(h) || X.includes(h) || h === 'live' ? h : null; };   // X: изгледи, които са само горе, без сбит вариант до графиката
-  const set = () => { const w = cur(), k = w === 'live' ? null : w; document.body.classList.toggle('panels', !!k);
+  const X = ['vol', 'whale', 'mkt', 'world', 'my'], cur = () => { const h = location.hash.slice(1); return L.includes(h) || X.includes(h) || h === 'live' ? h : null; };   // X: изгледи, които са само горе, без сбит вариант до графиката
+  // „Моето табло“: картите се закачат с кабарчето и докато табът е отворен, се местят в него; после се връщат по местата си
+  const MY = document.querySelector('.layer[data-l="my"]'), marks = new Map(), PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2l4.5 4.5-2 .6-2.3 2.3.2 3.1-1.2 1.2-2.6-2.6L3 14.2l-.2-.2 3.1-3.1-2.6-2.6 1.2-1.2 3.1.2L9.9 5z"/></svg>';
+  const pins = () => { try { const v = JSON.parse(localStorage.getItem('ams_pins') || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  for (const sec of document.querySelectorAll('.layer:not([data-l="my"]) > section')) { const l = sec.parentNode.dataset.l, h = sec.querySelector('h2'); sec.dataset.home = l; sec.dataset.pin = sec.id || l + '-' + [...sec.parentNode.children].filter(x => x.tagName === 'SECTION').indexOf(sec);
+    if (h) { const b = document.createElement('button'); b.type = 'button'; b.className = 'pin'; b.innerHTML = PIN; h.appendChild(b); } }
+  const paintPins = () => { const P = pins(); for (const sec of document.querySelectorAll('section[data-pin]')) { const b = sec.querySelector('.pin'), on = P.includes(sec.dataset.pin); if (b) { b.classList.toggle('on', on); b.title = on ? 'Махни от „Моето табло“' : 'Закачи в „Моето табло“'; b.setAttribute('aria-pressed', on); } } };
+  const unmount = () => { for (const [key, m] of marks) { const sec = MY.querySelector('section[data-pin="' + key + '"]'); if (sec) m.replaceWith(sec); else m.remove(); } marks.clear(); };
+  const mount = () => { const P = pins(); for (const key of P) { const sec = document.querySelector('section[data-pin="' + key + '"]'); if (!sec || sec.parentNode === MY) continue; const m = document.createComment(key); sec.before(m); marks.set(key, m); MY.appendChild(sec); } document.getElementById('myempty').hidden = MY.querySelector('section') != null; };
+  window.amsShown = l => { const on = document.querySelector('.layer.on'); return !!on && (on.dataset.l === l || (on.dataset.l === 'my' && !!on.querySelector('section[data-home="' + l + '"]'))); };   // вижда ли се нещо от този таб в момента
+  document.addEventListener('click', e => { const b = e.target.closest('.pin'); if (!b) return; const sec = b.closest('section'), key = sec.dataset.pin; let P = pins(); const had = P.includes(key); P = had ? P.filter(x => x !== key) : P.concat(key);
+    try { localStorage.setItem('ams_pins', JSON.stringify(P)); } catch (e2) {} if (had && sec.parentNode === MY) { const m = marks.get(key); if (m) { m.replaceWith(sec); marks.delete(key); } document.getElementById('myempty').hidden = MY.querySelector('section') != null; } paintPins(); dispatchEvent(new Event('ams-view')); });
+  paintPins();
+  const set = () => { const w = cur(), k = w === 'live' ? null : w; unmount(); document.body.classList.toggle('panels', !!k);
     if (!k) { const v = w === 'live' ? 'live' : 'bot', b = document.querySelector('.tab[data-v="' + v + '"]'); if (b && !b.classList.contains('on')) b.click(); }   // „Графика“ и „Книга на живо“ са двата изгледа на мястото на графиката
     const shown = (document.querySelector('.layer.on') || {}).dataset;
     if (X.includes(k)) for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k);
     else if (window.amsShowLayer && (k ? !shown || shown.l !== k : shown && X.includes(shown.l))) window.amsShowLayer(k || saved());   // след изглед само-горе панелът до графиката се връща на последния си таб
-    if (k) { const d = document.querySelector('.layer[data-l="' + k + '"]'); if (d) d.scrollTop = 0; }
+    if (k === 'my') mount(); if (k) { const d = document.querySelector('.layer[data-l="' + k + '"]'); if (d) d.scrollTop = 0; } dispatchEvent(new Event('ams-view'));
     for (const t of tabs) { const on = t.dataset.w === (w || 'chart'); t.classList.toggle('on', on); t.setAttribute('aria-selected', on); if (on) setTimeout(() => t.scrollIntoView({ block: 'nearest', inline: 'center' }), 60); }
     document.title = (w ? tabs.find(t => t.dataset.w === w).querySelector('span').textContent + ' · ' : '') + 'AMS терминал · BTCUSDT.P';
     requestAnimationFrame(() => { dispatchEvent(new Event('resize')); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsRedraw) window.amsRedraw(); }); };   // графиките се мерят по ширината си
@@ -518,6 +539,7 @@ body.panels #news .nws{grid-template-columns:repeat(auto-fill,minmax(360px,1fr))
 <script src="market.js"></script>
 <script src="worldmap.js"></script>
 <script src="world.js"></script>
+<script src="fed.js"></script>
 <script src="cmd.js"></script>
 <script src="alerts.js"></script>
 <script src="tools.js"></script>

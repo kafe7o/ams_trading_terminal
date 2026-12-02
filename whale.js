@@ -54,7 +54,7 @@ if (root && cv) {
       const cut = d.now - 6.5 * 3600e3; for (const [k, c] of C) if (c[0] < cut) C.delete(k); for (const [k, x] of W) if (x.t < cut) W.delete(k);
       $('whsince').textContent = d.filled <= d.now - 5.9 * 3600e3 ? 'записва се денонощно · последните 6 часа' : `записва се денонощно · след рестарт дочитам миналото, готово от ${hm(d.filled)}`;
     } catch (e) { err = 'Няма връзка със сървъра, който записва сделките.'; }
-    if (root.classList.contains('on')) draw();
+    if (window.amsShown ? window.amsShown('whale') : root.classList.contains('on')) draw();
   }
   const MAXB = 6 * 3600e3, clamp = () => { span = Math.max(10 * 60e3, Math.min(MAXB, span)); off = Math.max(0, Math.min(MAXB - span, off)); const b = $('whnow'); if (b) b.hidden = off < 30e3;
     root.querySelectorAll('[data-wh]').forEach(x => x.classList.toggle('on', off < 30e3 && Math.abs(+x.dataset.wh * 3600e3 - span) < 1000)); };

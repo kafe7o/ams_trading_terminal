@@ -54,7 +54,7 @@ if (root && MAP) {
     tip.innerHTML = html; tip.hidden = false; tip.style.left = Math.min(r.width - 250, Math.max(4, e.clientX - r.left + 14)) + 'px'; tip.style.top = Math.max(4, e.clientY - r.top - 10) + 'px'; });
   wrap.addEventListener('pointerleave', () => { tip.hidden = true; });
   root.addEventListener('click', e => { const b = e.target.closest('[data-wb]'); if (!b) return; back = +b.dataset.wb; root.querySelectorAll('[data-wb]').forEach(x => x.classList.toggle('on', x === b)); drawMap(); });
-  let started = false; const tick = () => { if (!root.classList.contains('on') || document.hidden) return; if (!started) { started = true; loadSlow(); setInterval(() => { if (root.classList.contains('on')) loadSlow(); }, 1800e3); } loadBoard(); };
-  new MutationObserver(tick).observe(root, { attributes: true, attributeFilter: ['class'] }); setInterval(tick, 20e3); tick();
+  let started = false; const shown = () => window.amsShown ? window.amsShown('world') : root.classList.contains('on'), tick = () => { if (!shown() || document.hidden) return; if (!started) { started = true; loadSlow(); setInterval(() => { if (shown()) loadSlow(); }, 1800e3); } loadBoard(); };
+  new MutationObserver(tick).observe(root, { attributes: true, attributeFilter: ['class'] }); addEventListener('ams-view', tick); setInterval(tick, 20e3); tick();
 }
 }

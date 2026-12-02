@@ -71,7 +71,7 @@ if (root) {
     if (b.dataset.cd) { cmpDays = +b.dataset.cd; root.querySelectorAll('[data-cd]').forEach(x => x.classList.toggle('on', x === b)); drawCmp(); } else { corDays = +b.dataset.rd; root.querySelectorAll('[data-rd]').forEach(x => x.classList.toggle('on', x === b)); drawCor(); } });
   let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { drawHeat(); drawCmp(); }, 120); }).observe($('heat'));
   // loaded when the tab is first opened, then kept fresh while it is on screen
-  let started = false; const tick = () => { if (!root.classList.contains('on') || document.hidden) return; if (!started) { started = true; loadSeries(); setInterval(() => { if (root.classList.contains('on')) loadSeries(); }, 3600e3); } loadHeat(); };
-  new MutationObserver(tick).observe(root, { attributes: true, attributeFilter: ['class'] }); setInterval(tick, 30e3); tick();
+  let started = false; const shown = () => window.amsShown ? window.amsShown('mkt') : root.classList.contains('on'), tick = () => { if (!shown() || document.hidden) return; if (!started) { started = true; loadSeries(); setInterval(() => { if (shown()) loadSeries(); }, 3600e3); } loadHeat(); };
+  new MutationObserver(tick).observe(root, { attributes: true, attributeFilter: ['class'] }); addEventListener('ams-view', tick); setInterval(tick, 30e3); tick();
 }
 }

@@ -4,7 +4,7 @@ const d = document.createElement('dialog'); d.className = 'ndlg cmdk';
 d.innerHTML = '<input id="cmdin" type="text" placeholder="Напиши команда: китове, GEX, 1h, аларми…" autocomplete="off" spellcheck="false" aria-label="Команда"><div class="cmdlist" id="cmdlist" role="listbox"></div><div class="cmdfoot"><span>↑↓ избор</span><span>Enter отваря</span><span>Esc затваря</span></div>';
 document.body.appendChild(d);
 const input = d.querySelector('#cmdin'), list = d.querySelector('#cmdlist'); let items = [], sel = 0;
-const ALIAS = { live: 'book книга стени heatmap', bot: 'бот правила rules', ict: 'fvg зони', of: 'funding orderflow', whale: 'whale кит tracker големи', opt: 'gex gamma гама vanna skew options iv surface повърхност', vol: 'vol dvol volatility ранг', macro: 'eco news новини календар fed', mkt: 'heat карта корелации сравнение пазар', world: 'map world wei карта долар валути акции злато петрол sp500 nasdaq', quant: 'монте карло идея', chart: 'chart графика свещи' };
+const ALIAS = { live: 'book книга стени heatmap', bot: 'бот правила rules', ict: 'fvg зони', of: 'funding orderflow', whale: 'whale кит tracker големи', opt: 'gex gamma гама vanna skew options iv surface повърхност', vol: 'vol dvol volatility ранг', macro: 'eco news новини календар fed', mkt: 'heat карта корелации сравнение пазар', world: 'map world wei карта долар валути акции злато петрол sp500 nasdaq', quant: 'монте карло идея', chart: 'chart графика свещи', my: 'мое табло dashboard закачени' };
 function build() {
   const out = [], tx = el => (el.querySelector('span,b') || el).textContent.trim();
   for (const t of document.querySelectorAll('.wt')) out.push({ g: 'Таб', n: tx(t), k: ALIAS[t.dataset.w] || '', run: () => t.click() });
