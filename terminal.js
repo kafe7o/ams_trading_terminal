@@ -670,7 +670,7 @@ async function loadOptions(S, rv) {
   const cM = byK(calls), pM = byK(puts);
   const cWall = [...cM].filter(([k]) => k > S).sort((a, b) => b[1] - a[1])[0], pWall = [...pM].filter(([k]) => k < S).sort((a, b) => b[1] - a[1])[0];
   // IV walls + skew monitor: the nearest expiry's implied volatility by strike (puts below the price, calls above), like the Quantpad video
-  const e0 = exps.find(e => toT(e) - now > 12 * 3600e3), m0 = e0 ? marks.filter(m => m.symbol.split('-')[1] === e0 && +m.markIV > 0).map(m => ({ k: +m.symbol.split('-')[2], t: m.symbol.split('-')[3], iv: +m.markIV, d: +m.delta })) : [];
+  const e0 = exps.find(e => toT(e) - now > 12 * 3600e3), m0 = e0 ? marks.filter(m => m.symbol.startsWith('BTC-') && m.symbol.split('-')[1] === e0 && +m.markIV > 0)   /* the feed also carries ETH, BNB... */.map(m => ({ k: +m.symbol.split('-')[2], t: m.symbol.split('-')[3], iv: +m.markIV, d: +m.delta })) : [];
   if (m0.length) {
     const kN = m0.reduce((b, m) => Math.abs(m.k - S) < Math.abs(b - S) ? m.k : b, m0[0].k), ivs = m0.filter(m => m.k === kN).map(m => m.iv), iv0 = ivs.reduce((a, b) => a + b, 0) / ivs.length;
     const day0 = Math.floor(now / 864e5) * 864e5, bar = ovX && ovX.find(x => x.t === day0), byK = new Map();
