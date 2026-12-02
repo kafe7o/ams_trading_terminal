@@ -9,7 +9,7 @@ if (root) {
   let DV = [], RV = [], range = 365, PC = null;
   // a line chart drawn to the width it has, with a crosshair that reads the values under the pointer
   function chart(svg, series, unit) {
-    svg._d = [series, unit]; const W = svg.clientWidth, H = 230; if (!W) return; const all = series.flatMap(s => s.pts); if (all.length < 2) { svg.innerHTML = ''; return; }
+    svg._d = [series, unit]; const W = svg.clientWidth, H = svg.closest('.xdlg') ? Math.max(320, Math.round(innerHeight * 0.92 - 300)) : 230;   /* taller when the card is opened big */ if (!W) return; const all = series.flatMap(s => s.pts); if (all.length < 2) { svg.innerHTML = ''; return; }
     const L = 6, R = 46, T = 10, B = 22, t0 = Math.min(...all.map(p => p[0])), t1 = Math.max(...all.map(p => p[0]));
     let lo = Math.min(...all.map(p => p[1])), hi = Math.max(...all.map(p => p[1])); const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
     const X = t => L + (t - t0) / (t1 - t0 || 1) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
@@ -29,6 +29,7 @@ if (root) {
       if (tip) { tip.hidden = false; tip.innerHTML = `<span>${day(base[b][0])} ${new Date(base[b][0]).getUTCFullYear()}</span>${rows.join('')}`; tip.style.left = Math.min(W - 170, Math.max(4, x + 10)) + 'px'; } };
     svg.onpointerleave = () => { g.setAttribute('visibility', 'hidden'); if (tip) tip.hidden = true; };
   }
+  addEventListener('resize', () => { for (const g of document.querySelectorAll('.vwrap svg')) if (g._d && g.clientWidth) chart(g, g._d[0], g._d[1]); });
   window.amsLineChart = chart;   // the Markets tab draws its comparison with the same chart
   function render() {
     if (!DV.length) return; const now = DV.at(-1), cur = now[1], t24 = now[0] - 864e5, prev = DV.reduce((a, p) => Math.abs(p[0] - t24) < Math.abs(a[0] - t24) ? p : a)[1], yr = DV.filter(p => p[0] >= now[0] - 365 * 864e5);
