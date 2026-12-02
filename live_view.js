@@ -151,24 +151,53 @@ function paint() {
     }
   }
 
-  // liquidations: bubble size = $ value; red = longs closed by force, green = shorts closed by force
+  // liquidations: red = longs closed by force, green = shorts closed by force. Close ones in a candle are added into one bubble
+  // and the $ amount is written in it (or next to it). Zones = the prices where most was liquidated in the whole record.
   if (ON.liq) {
-    const ms = V.tf * 60e3, idx = new Map(), tA = bars[i0].t, tB = bars[i1].t + ms, big = [];
+    const ms = V.tf * 60e3, idx = new Map(), tA = bars[i0].t, tB = bars[i1].t + ms, kf = v => v >= 1e6 ? fmt(v / 1e6, v >= 1e7 ? 0 : 1) + 'М' : v >= 1e3 ? fmt(v / 1e3, 0) + 'к' : '<1к';
     for (let i = i0; i <= i1; i++) idx.set(bars[i].t, i);
+    const zl = [];
+    { // zones
+      const zb = Math.max(step, Math.round(last * 0.001 / step) * step), bins = { long: new Map(), short: new Map() };
+      for (const L of D.liq) { const k = Math.floor(L.p / zb), o = bins[L.side].get(k) || { v: 0, n: 0 }; o.v += L.p * L.q; o.n++; bins[L.side].set(k, o); }
+      g.font = '600 10.5px JetBrains Mono, Consolas, monospace'; g.textAlign = 'left';
+      for (const side of ['long', 'short']) {
+        const B = bins[side], mx = Math.max(0, ...[...B.values()].map(o => o.v)), th = Math.max(150e3, mx * 0.3), Z = [];
+        for (const k of [...B.keys()].sort((x, y) => x - y)) { const o = B.get(k); if (o.v < th) continue; const z = Z[Z.length - 1]; if (z && k - z.k1 <= 1) { z.k1 = k; z.v += o.v; z.n += o.n; } else Z.push({ k0: k, k1: k, v: o.v, n: o.n }); }
+        const red = side === 'long', col = red ? '246,70,93' : '14,203,129';
+        for (const z of Z.sort((x, y) => y.v - x.v).slice(0, 3)) {
+          const y0 = Y((z.k1 + 1) * zb), y1 = Y(z.k0 * zb); if (y1 < top || y0 > plotB) continue;
+          g.fillStyle = `rgba(${col},.09)`; g.fillRect(0, y0, R, Math.max(4, y1 - y0));
+          g.strokeStyle = `rgba(${col},.55)`; g.lineWidth = 1; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, y0 + 0.5); g.lineTo(R, y0 + 0.5); g.moveTo(0, Math.max(y0 + 4, y1) - 0.5); g.lineTo(R, Math.max(y0 + 4, y1) - 0.5); g.stroke(); g.setLineDash([]);
+          const t = `зона: ликвидирани ${red ? 'лонгове' : 'шортове'} ${usd(z.v)} · ${z.n} бр.`, w = g.measureText(t).width + 10, ty = Math.max(top + 9, Math.min(plotB - 9, y0 - 9));
+          zl.push({ t, w, ty, col });
+        }
+      }
+    }
+    const grp = new Map(), band = Math.max(step, (pHi - pLo) / (plotB - top) * 14);   // about 14 px of price
     for (const L of D.liq) {
       if (L.t < tA || L.t >= tB) continue;
-      const j = idx.get(Math.floor(L.t / ms) * ms); if (j == null) continue;
-      const v = L.p * L.q, x = xAt(j) - bw / 2 + ((L.t % ms) / ms) * bw, y = Y(L.p), r = Math.min(30, 2.5 + Math.sqrt(v) / 110);
-      const red = L.side === 'long';
-      g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = red ? 'rgba(246,70,93,.42)' : 'rgba(14,203,129,.42)'; g.fill();
-      g.lineWidth = 1; g.strokeStyle = red ? '#f6465d' : '#0ecb81'; g.stroke();
-      if (v >= 250e3) big.push({ x, y, r, v });
+      const bt = Math.floor(L.t / ms) * ms, j = idx.get(bt); if (j == null) continue;
+      const k = bt + '|' + L.side + '|' + Math.round(L.p / band), v = L.p * L.q, o = grp.get(k);
+      if (o) { o.v += v; o.pv += L.p * v; o.tv += (L.t % ms) * v; } else grp.set(k, { j, side: L.side, v, pv: L.p * v, tv: (L.t % ms) * v });
     }
-    g.fillStyle = '#f2f3f5'; g.textAlign = 'center'; g.font = '10px JetBrains Mono, Consolas, monospace';
-    const used = [];
-    for (const b of big.sort((p, q) => q.v - p.v)) { const s = usd(b.v), w = g.measureText(s).width + 6, y = b.y - b.r - 7;
-      if (used.some(u => Math.abs(u.x - b.x) < (u.w + w) / 2 && Math.abs(u.y - y) < 13)) continue; used.push({ x: b.x, y, w });
-      g.fillStyle = 'rgba(10,10,10,.75)'; g.fillRect(b.x - w / 2, y - 7, w, 14); g.fillStyle = '#f2f3f5'; g.fillText(s, b.x, y); }
+    const bub = [...grp.values()].map(o => ({ x: xAt(o.j) - bw / 2 + (o.tv / o.v / ms) * bw, y: Y(o.pv / o.v), r: Math.min(32, 3 + Math.sqrt(o.v) / 80), v: o.v, red: o.side === 'long' })).sort((p, q) => p.v - q.v);
+    for (const b of bub) {   // small first, the big ones on top
+      g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fillStyle = b.red ? 'rgba(246,70,93,.45)' : 'rgba(14,203,129,.45)'; g.fill();
+      g.lineWidth = 1; g.strokeStyle = b.red ? '#f6465d' : '#0ecb81'; g.stroke();
+    }
+    g.textAlign = 'center'; const used = []; let out = 0;
+    for (const b of bub.reverse()) {   // amounts: the biggest first; inside the bubble when it fits, otherwise next to it
+      const s = kf(b.v); g.font = '600 9.5px JetBrains Mono, Consolas, monospace'; const wi = g.measureText(s).width;
+      const hit = (x, y, w) => used.some(u => Math.abs(u.x - x) < (u.w + w) / 2 && Math.abs(u.y - y) < 12);
+      if (wi + 5 <= b.r * 2) { if (!hit(b.x, b.y, wi + 4)) { g.fillStyle = '#fff'; g.fillText(s, b.x, b.y + 0.5); used.push({ x: b.x, y: b.y, w: wi + 4 }); } continue; }
+      if (b.v < 20e3 || out >= 60) continue;
+      const w = wi + 6, x = b.x + b.r + 3 + w / 2, y = b.y;
+      if (hit(x, y, w)) continue; used.push({ x, y, w }); out++;
+      g.fillStyle = 'rgba(10,10,10,.78)'; g.fillRect(x - w / 2, y - 7, w, 14); g.fillStyle = b.red ? '#ff8d9b' : '#5fe3b0'; g.fillText(s, x, y + 0.5);
+    }
+    g.font = '600 10.5px JetBrains Mono, Consolas, monospace'; g.textAlign = 'left';
+    for (const z of zl) { g.fillStyle = 'rgba(10,10,10,.85)'; g.fillRect(6, z.ty - 8, z.w, 16); g.fillStyle = `rgb(${z.col})`; g.fillText(z.t, 11, z.ty + 0.5); }
   }
   // order-flow events on the map: ◆ rejection, □ absorption (pulled orders only in the log)
   {
@@ -235,7 +264,7 @@ function paint() {
     let buy = 0, sell = 0; for (const [kk, f] of b.fp) if (Math.abs(kk - k) <= step / 2) { buy += f[0]; sell += f[1]; }
     const lines = [`${hm(b.t)} · ${fmt(p)} $`, qb + qa > 0 ? `в книгата: ${qf(qb + qa)} BTC (${qb >= qa ? 'купувачи' : 'продавачи'})` : 'в книгата: празно', b.hasFp ? `сделки тук: купени ${qf(buy)} · продадени ${qf(sell)}` : 'сделки: преди записа', `свещ: делта ${b.buy - b.sell >= 0 ? '+' : ''}${qf(b.buy - b.sell)} BTC`];
     const near = D.liq.filter(L => Math.abs(Y(L.p) - M.y) < 10 && Math.abs(L.t - b.t - V.tf * 30e3) < V.tf * 60e3);
-    if (near.length) { const s = near.reduce((a, L) => a + L.p * L.q, 0); lines.push(`ликвидации: ${usd(s)}`); }
+    if (near.length) { const sum = sd => near.filter(L => L.side === sd).reduce((a, L) => a + L.p * L.q, 0), l = sum('long'), sh = sum('short'); if (l) lines.push(`ликвидирани лонгове: ${usd(l)}`); if (sh) lines.push(`ликвидирани шортове: ${usd(sh)}`); }
     for (const e of D.ev.filter(e => Math.abs(Y(e.p) - M.y) < 9 && Math.floor(e.t / (V.tf * 60e3)) * V.tf * 60e3 === b.t).slice(-2)) lines.push(evText(e));
     g.font = '11px JetBrains Mono, Consolas, monospace'; const tw = Math.max(...lines.map(l => g.measureText(l).width)) + 18, th = lines.length * 16 + 10;
     let tx = M.x + 14, ty = M.y + 14; if (tx + tw > R) tx = M.x - tw - 14; if (ty + th > plotB) ty = M.y - th - 14;
@@ -310,7 +339,7 @@ const setView = v => {
   if (fr) { fr.hidden = !tv; if (tv && !fr.src) fr.src = 'tv.html'; }
   for (const t of document.querySelectorAll('.tab[data-v]')) { t.classList.toggle('on', t.dataset.v === v); t.setAttribute('aria-selected', t.dataset.v === v); }
   $('chart').hidden = live || tv; host.hidden = !live; $('botbar').hidden = live || tv; $('livebar').hidden = !live; $('livestat').hidden = !live;
-  $('hint').textContent = live ? 'по-ярко = повече BTC в книгата · ◆ отблъскване · □ поглъщане · колелце = време · Shift+колелце = цена · влачи = мести' + (LOCAL || (window.AMS_CLOUD && !D.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена') : ''; $('hint').hidden = !live;
+  $('hint').textContent = live ? 'по-ярко = повече BTC в книгата · ◆ отблъскване · □ поглъщане · ● ликвидации в $ (червено: лонгове, зелено: шортове) · колелце = време · Shift+колелце = цена · влачи = мести' + (LOCAL || (window.AMS_CLOUD && !D.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена') : ''; $('hint').hidden = !live;
   try { localStorage.setItem('ams_view', v); } catch {} draw();
 };
 for (const t of document.querySelectorAll('.tab[data-v]')) t.addEventListener('click', () => setView(t.dataset.v));
