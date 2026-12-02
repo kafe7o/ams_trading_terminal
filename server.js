@@ -64,7 +64,7 @@ const AUTH = CLOUD;   // the website never opens without signing in; with no acc
 async function indexFor(user, res) {   // the page with the account's own data (positions, drawings, settings) put in before the scripts start
   let st = { rev: 0, k: {} }; try { st = await auth.loadState(user); } catch (e) { /* storage down: the browser's copy is used */ }
   const me = JSON.stringify({ user, name: auth.nameOf(user), persist: auth.persist, state: st }).replace(/</g, '\\u003c');
-  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<script src="cloud.js"></script>', `<script>window.AMS_ME=${me}</script>\n<script src="sync.js"></script>\n<script src="cloud.js"></script>`);
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('<script src="cloud.js"></script>', `<script>window.AMS_ME=${me};window.AMS_VER=${JSON.stringify((process.env.RENDER_GIT_COMMIT || '').slice(0, 7))}</script>\n<script src="sync.js"></script>\n<script src="cloud.js"></script>`);
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'SAMEORIGIN' }); res.end(html);
 }
 const server = http.createServer((req, res) => {
