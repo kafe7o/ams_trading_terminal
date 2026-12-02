@@ -29,6 +29,7 @@ if (root) {
       if (tip) { tip.hidden = false; tip.innerHTML = `<span>${day(base[b][0])} ${new Date(base[b][0]).getUTCFullYear()}</span>${rows.join('')}`; tip.style.left = Math.min(W - 170, Math.max(4, x + 10)) + 'px'; } };
     svg.onpointerleave = () => { g.setAttribute('visibility', 'hidden'); if (tip) tip.hidden = true; };
   }
+  window.amsLineChart = chart;   // the Markets tab draws its comparison with the same chart
   function render() {
     if (!DV.length) return; const now = DV.at(-1), cur = now[1], t24 = now[0] - 864e5, prev = DV.reduce((a, p) => Math.abs(p[0] - t24) < Math.abs(a[0] - t24) ? p : a)[1], yr = DV.filter(p => p[0] >= now[0] - 365 * 864e5);
     $('dvnow').textContent = num(cur); const ch = cur - prev, el = $('dvchg'); el.textContent = `${ch >= 0 ? '+' : '−'}${num(Math.abs(ch))} за 24 часа`; el.className = 'vchg ' + (Math.abs(ch) < 0.05 ? '' : ch > 0 ? 'S' : 'L');
