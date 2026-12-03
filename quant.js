@@ -63,29 +63,35 @@ async function regime() {
 }
 
 // ---------- Monte Carlo of the funded account from the 10-year trade outcomes ----------
-async function monteCarlo() {
+async function monteCarlo() {   // after Thomas (deltatrendtrading): draw the trades in runs of 5 in a row, so losing streaks stay as they really came, and count the daily loss limit
   const H = await hist(); const el = $('mc'); if (!el) return;
   if (H.length < 50) { el.innerHTML = '<p class="note">Няма история на сделките.</p>'; return; }
-  const CFG = A().CFG, Rs = H.map(t => [t[4], t[3] === 'SL']), days = (H[H.length - 1][1] - H[0][0]) / 864e5 / H.length;
-  const start = isFinite(A().acctPnl()) ? A().acctPnl() : 0, safe = !!CFG.safe, N = 10000;
-  let pass = 0, fail = 0; const dPass = [], dFail = [];
-  for (let s = 0; s < N; s++) {
-    let bal = start, step = 0, streak = 0, n = 0, skip = 0;
-    while (n < 2000) {
-      n++; if (skip > 0) { skip--; continue; }
-      const [r, sl] = Rs[(Math.random() * Rs.length) | 0], risk = CFG.risk[step]; bal += r * risk;
-      if (r > 0) { step = 0; streak = 0; } else if (sl) { streak++; step = safe && bal < 0 ? 0 : (step + 1) % 3; if (safe && streak >= 2) { skip = Math.round(7 / days); streak = 0; } }
-      if (bal >= CFG.target) { pass++; dPass.push(n * days); break; }
-      if (bal <= -CFG.maxLoss) { fail++; dFail.push(n * days); break; }
+  const CFG = A().CFG, DAY = CFG.dailyLoss || 10000, T = H.map(t => ({ r: t[4], sl: t[3] === 'SL', d: Math.floor(t[1] / 864e5) })), days = (H[H.length - 1][1] - H[0][0]) / 864e5 / H.length;
+  const start = isFinite(A().acctPnl()) ? A().acctPnl() : 0, safe = !!CFG.safe, N = 10000, L = 5;
+  const run = (runs, daily) => { let pass = 0, fail = 0, fDay = 0; const dPass = [];
+    for (let s = 0; s < N; s++) {
+      let bal = start, step = 0, streak = 0, n = 0, skip = 0, q = [], qi = 0, dayPnl = 0;
+      while (n < 2000) {
+        if (qi >= q.length) { if (runs) { const i0 = (Math.random() * (T.length - L + 1)) | 0; q = T.slice(i0, i0 + L); } else q = [T[(Math.random() * T.length) | 0]]; qi = 0; }
+        const t = q[qi++]; n++; if (skip > 0) { skip--; continue; }
+        const pnl = t.r * CFG.risk[step]; bal += pnl; dayPnl = runs && qi > 1 && t.d === q[qi - 2].d ? dayPnl + pnl : pnl;   // two trades closed the same day count together
+        if (daily && dayPnl <= -DAY) { fail++; fDay++; break; }
+        if (t.r > 0) { step = 0; streak = 0; } else if (t.sl) { streak++; step = safe && bal < 0 ? 0 : (step + 1) % 3; if (safe && streak >= 2) { skip = Math.round(7 / days); streak = 0; } }
+        if (bal >= CFG.target) { pass++; dPass.push(n * days); break; }
+        if (bal <= -CFG.maxLoss) { fail++; break; }
+      }
     }
-  }
+    return { pP: pass / N * 100, pF: fail / N * 100, pD: fDay / N * 100, dPass };
+  };
+  const now = run(true, true), old = run(false, false);
   const med = a => a.length ? a.sort((x, y) => x - y)[Math.floor(a.length / 2)] : null, p90 = a => a.length ? a[Math.floor(a.length * 0.9)] : null;
-  const pP = pass / N * 100, pF = fail / N * 100;
-  el.innerHTML = `<div class="big3"><div><b class="L">${f(pP)}%</b><span>минава</span></div><div><b class="S">${f(pF)}%</b><span>проваля</span></div><div><b>${f(med(dPass))}</b><span>дни до цел (медиана)</span></div></div>`
-    + `<p class="note">Тръгва от ${start ? (start > 0 ? '+' : '') + f(start) + ' $ в опита' : 'нов акаунт'} · режим ${safe ? 'защитен' : 'нормален'} · 10 000 опита с теглене на случайни сделки от 348-те на BOT 2 за 2016–2026. `
-    + `В 9 от 10 минати опита целта идва до ${f(p90(dPass))} дни. Не знае за дневния лимит от −10 000 $ и за разлики в бъдещето, затова е ориентир, не обещание.</p>`;
+  const big = T.filter(t => t.sl && -t.r * CFG.risk[2] > DAY).length, nSl = T.filter(t => t.sl).length;
+  el.innerHTML = `<div class="big3"><div><b class="L">${f(now.pP)}%</b><span>минава</span></div><div><b class="S">${f(now.pF)}%</b><span>проваля</span></div><div><b>${f(med(now.dPass))}</b><span>дни до цел (медиана)</span></div></div>`
+    + `<p class="note">Тръгва от ${start ? (start > 0 ? '+' : '') + f(start) + ' $ в опита' : 'нов акаунт'} · режим ${safe ? 'защитен' : 'нормален'} · 10 000 опита. Сделките се теглят по 5 поред, както са дошли, за да останат сериите от загуби такива, каквито са били. `
+    + `В 9 от 10 минати опита целта идва до ${f(p90(now.dPass))} дни.</p>`
+    + `<div class="kv"><div><span>Провал от дневния лимит ${f(DAY)} $</span><b class="${now.pD >= 1 ? 'S' : ''}">${f(now.pD, 1)}%</b></div><div><span>По стария начин (без серии и дневен лимит)</span><b>${f(old.pP)}% минава</b></div></div>`
+    + (big ? `<p class="note">Пълен стоп на трета стъпка е ${f(CFG.risk[2])} $, но заради таксите и подхлъзването ${big} от ${nSl} стопа в историята са излезли малко над 1R. На трета стъпка всеки такъв минава дневния лимит от ${f(DAY)} $.</p>` : '');
 }
-
 // ---------- Провери идея: how often did this setup hit the target before the stop ----------
 function ideaUI() {
   const el = $('idea'); if (!el || el.dataset.ready) return; el.dataset.ready = '1';
@@ -130,7 +136,7 @@ async function runIdea() {
     out.innerHTML = `<p class="qverdict ${avgR >= 0.1 ? 'L' : avgR <= -0.05 ? 'S' : ''}"><b>${avgR >= 0.1 ? 'Печели' : avgR <= -0.05 ? 'Губи' : 'Почти на нула, без реално предимство'}.</b> ${res.length} входа от ${new Date(res[0].t).getUTCFullYear()} насам: целта идва първа ${nT} пъти, стопът ${nS} пъти${nN ? `, ${nN} пъти нито едното (затварям по пазарна цена)` : ''}. `
       + `Общо ${good ? '+' : '−'}${f(Math.abs(tot), 1)} стопа${good ? ' печалба' : ' загуба'} след таксите, ${posY} от ${yrsN} години на плюс.</p>`
       + `<div class="big3"><div><b class="L">${f(win)}%</b><span>печеливши</span></div><div><b class="${good ? 'L' : 'S'}">${good ? '+' : '−'}${f(Math.abs(tot / res.length), 2)}</b><span>стопа на сделка</span></div><div><b class="S">${f(dd, 1)}</b><span>най-лош спад, стопа</span></div></div>`
-      + eqSvg(pts) + `<p class="note">По години (в стопове): ${Object.entries(yrs).map(([y, v]) => `${y} <b class="${v >= 0 ? 'L' : 'S'}">${v >= 0 ? '+' : ''}${f(v, 1)}</b>`).join(' · ')}. Ако стопът и целта са в една свещ, броя стоп. Без SNS и другите филтри на бота.</p>`;
+      + trust(res.map(x => x.r), 'стопове') + eqSvg(pts) + `<p class="note">По години (в стопове): ${Object.entries(yrs).map(([y, v]) => `${y} <b class="${v >= 0 ? 'L' : 'S'}">${v >= 0 ? '+' : ''}${f(v, 1)}</b>`).join(' · ')}. Ако стопът и целта са в една свещ, броя стоп. Без SNS и другите филтри на бота.</p>`;
   } catch (e) { out.innerHTML = `<p class="err">Не стана: ${A().esc(e.message)}</p>`; }
   finally { btn.disabled = false; ideaBusy = false; }
 }
@@ -140,11 +146,120 @@ function eqSvg(pts) {
   return `<svg class="eq" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Крива на резултата в R"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line2)" stroke-dasharray="3 3"/><path d="${d}" fill="none" stroke="${ys[ys.length - 1] >= 0 ? '#0ecb81' : '#f6465d'}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+// ---------- statistics: how far a result can be trusted (Thomas: standard error and sample size) ----------
+const ZQ = 1.96, sg = (v, d = 2) => (v >= 0 ? '+' : '−') + f(Math.abs(v), d);
+const wilson = (k, n) => { if (!n) return [0, 0]; const p = k / n, d = 1 + ZQ * ZQ / n, c = (p + ZQ * ZQ / (2 * n)) / d, h = ZQ * Math.sqrt(p * (1 - p) / n + ZQ * ZQ / (4 * n * n)) / d; return [Math.max(0, c - h), Math.min(1, c + h)]; };
+const meanCI = a => { const n = a.length, m = a.reduce((s, x) => s + x, 0) / n, sd = Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, n - 1)), h = ZQ * sd / Math.sqrt(n); return { n, m, sd, lo: m - h, hi: m + h }; };
+const ncdf = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+function trust(Rs, unit = 'R') {   // win rate and result per trade with their 95% ranges, and a plain verdict
+  const n = Rs.length; if (n < 2) return '';
+  const k = Rs.filter(r => r > 0).length, [wl, wh] = wilson(k, n), c = meanCI(Rs), need = Math.ceil((ZQ * c.sd / Math.max(Math.abs(c.m), 0.02)) ** 2);
+  const say = c.lo > 0 ? ['L', 'Предимството е истинско: дори долният край на диапазона е над нулата.'] : c.hi < 0 ? ['S', 'Губи: дори горният край на диапазона е под нулата.'] : ['', `Още не може да се каже дали печели: диапазонът минава през нулата. При този резултат трябват около ${f(need)} сделки, а има ${f(n)}.`];
+  return `<div class="kv"><div><span>Печеливши, 95% диапазон</span><b>${f(k / n * 100)}% <small>(${f(wl * 100)}–${f(wh * 100)}%)</small></b></div><div><span>На сделка в ${unit}, 95% диапазон</span><b>${sg(c.m)} <small>(${sg(c.lo)} до ${sg(c.hi)})</small></b></div></div><p class="qverdict ${say[0]}">${say[1]}</p>`;
+}
+async function trustBot() {
+  const el = $('qtrust'); if (!el) return; const H = await hist(); if (H.length < 20) { el.innerHTML = '<p class="note">Няма история на сделките.</p>'; return; }
+  const all = H.map(t => t[4]), cut = H[H.length - 1][1] - 2 * 365 * 864e5, rec = H.filter(t => t[1] >= cut).map(t => t[4]);
+  el.innerHTML = `<p class="note" style="margin:0 0 8px">Всички ${f(all.length)} сделки на бота от ${new Date(H[0][0]).getUTCFullYear()} насам. Диапазонът е къде е истинският резултат с 95% сигурност: колкото по-малко сделки, толкова е по-широк.</p>` + trust(all)
+    + (rec.length >= 10 ? `<p class="note" style="margin:12px 0 6px"><b>Последните 2 години</b> · ${f(rec.length)} сделки</p>` + trust(rec) : '');
+}
+
+// ---------- 3. where the options expect BTC: probability at each expiry (Breeden-Litzenberger, as in Thomas's videos) ----------
+function probs() {
+  const el = $('qprob'), o = A().optB; if (!el) return; if (!o) { el.innerHTML = '<p class="note">Чакам опциите на Binance…</p>'; return; }
+  const S = A().isBTC() && A().mark ? A().mark : o.S, now = Date.now(), list = o.near.filter(([, t]) => t - now > 6 * 3600e3).slice(0, 3);
+  const cols = list.map(([e, t]) => { const T = (t - now) / 31536e6, sm = o.marks.filter(m => m.symbol.startsWith('BTC-' + e + '-') && +m.markIV > 0).map(m => { const p = m.symbol.split('-'); return { k: +p[2], c: p[3] === 'C', iv: +m.markIV }; });
+    const pts = [...new Set(sm.map(x => x.k))].sort((a, b) => a - b).map(k => { const x = sm.find(y => y.k === k && y.c === k >= S) || sm.find(y => y.k === k); return [k, x.iv]; });   // the out-of-the-money side of each strike: the one that trades
+    if (pts.length < 4) return null;
+    const vol = K => { if (K <= pts[0][0]) return pts[0][1]; if (K >= pts[pts.length - 1][0]) return pts[pts.length - 1][1]; let i = 1; while (pts[i][0] < K) i++; const [k0, v0] = pts[i - 1], [k1, v1] = pts[i]; return v0 + (v1 - v0) * (K - k0) / (k1 - k0); };
+    const call = K => { const sd = vol(K) * Math.sqrt(T), d1 = (Math.log(S / K) + sd * sd / 2) / sd; return S * ncdf(d1) - K * ncdf(d1 - sd); };
+    const above = K => { const h = S * 0.0025; return Math.min(1, Math.max(0, (call(K - h) - call(K + h)) / (2 * h))); };   // the slope of the call price across strikes = the market's chance to finish above
+    const at = p => { let lo = S * 0.3, hi = S * 3; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (above(m) > p) lo = m; else hi = m; } return (lo + hi) / 2; };
+    return { e, T, above, mid: at(0.5), r68: [at(0.84), at(0.16)] }; }).filter(Boolean);
+  if (!cols.length) { el.innerHTML = '<p class="note">Няма достатъчно опции за падежите напред.</p>'; return; }
+  const lv = [['−10%', S * 0.9, -1], ['−5%', S * 0.95, -1], ['−2500 пункта', S - 2500, -1], ['+2500 пункта', S + 2500, 1], ['+5%', S * 1.05, 1], ['+10%', S * 1.1, 1]];
+  const day = e => e.slice(4, 6) + '.' + e.slice(2, 4), pr = v => f(v * 100) + '%';
+  el.innerHTML = `<table class="qt"><thead><tr><th>Цената на падежа</th>${cols.map(c => `<th>${day(c.e)}<small>${c.T * 365 < 1.5 ? f(c.T * 8760) + ' ч' : f(c.T * 365) + ' д'}</small></th>`).join('')}</tr></thead><tbody>`
+    + lv.map(([n, K, s]) => `<tr><td>${s < 0 ? 'под' : 'над'} ${f(K)} <small>${n}</small></td>${cols.map(c => { const p = s < 0 ? 1 - c.above(K) : c.above(K); return `<td class="${p >= 0.3 ? (s < 0 ? 'S' : 'L') : ''}">${pr(p)}</td>`; }).join('')}</tr>`).join('')
+    + `<tr class="sum"><td>Средата</td>${cols.map(c => `<td>${f(c.mid)}</td>`).join('')}</tr><tr class="sum"><td>2 от 3 пъти между</td>${cols.map(c => `<td>${f(c.r68[0])}–<wbr>${f(c.r68[1])}</td>`).join('')}</tr></tbody></table>`
+    + `<p class="note">Смята се от цените на опциите на BTC в Binance при цена ${f(S)}: това е какво е заложил пазарът, не прогноза. Шансът цената само да докосне нивото преди падежа е около два пъти по-голям от шанса да е отвъд него на падежа.</p>`;
+}
+
+// ---------- 4. volatility forecast: GARCH(1,1) on the daily candles (Thomas: forecast the move before placing the stop) ----------
+let GA = null;
+async function garch() {
+  const el = $('qgarch'); if (!el) return;
+  if (!GA || Date.now() - GA.at > 600e3) {
+    try { const k = await A().bn('/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=1000'), c = k.filter(x => x[6] < Date.now()).map(x => +x[4]), r = c.slice(1).map((v, i) => Math.log(v / c[i]));
+      const m = r.reduce((a, x) => a + x, 0) / r.length, e = r.map(x => x - m), V = e.reduce((a, x) => a + x * x, 0) / e.length; let best = null;
+      for (let a = 0.02; a <= 0.3; a += 0.01) for (let b = 0.5; b <= 0.98; b += 0.01) { if (a + b >= 0.995) continue; const w = V * (1 - a - b); let h = V, ll = 0; for (const x of e) { ll -= Math.log(h) + x * x / h; h = w + a * x * x + b * h; } if (!best || ll > best.ll) best = { a, b, w, ll, h }; }
+      GA = { at: Date.now(), V, ...best, rv30: Math.sqrt(e.slice(-30).reduce((s, x) => s + x * x, 0) / 30) }; }
+    catch (err) { el.innerHTML = `<p class="err">Дневните свещи не се заредиха: ${A().esc(err.message || err)}.</p>`; return; } }
+  const { V, a, b, h, rv30 } = GA, p = a + b, sum = n => { let s = 0; for (let i = 0; i < n; i++) s += V + Math.pow(p, i) * (h - V); return s; };
+  const S = A().isBTC() && A().mark ? A().mark : null, d1 = Math.sqrt(h), w1 = Math.sqrt(sum(7)), m30 = Math.sqrt(sum(30) / 30 * 365) * 100, lr = Math.sqrt(V * 365) * 100, half = Math.log(0.5) / Math.log(p);
+  const move = (sd, pts) => S ? f(2 * (1 - ncdf(pts / (S * sd))) * 100) + '%' : '–';
+  el.innerHTML = `<div class="big3"><div><b>±${f(d1 * 100, 2)}%</b><span>утре${S ? ' · ±' + f(S * d1) + ' $' : ''}</span></div><div><b>±${f(w1 * 100, 1)}%</b><span>за 7 дни${S ? ' · ±' + f(S * w1) + ' $' : ''}</span></div><div><b>${f(m30)}%</b><span>годишно, следващите 30 дни</span></div></div>`
+    + `<div class="kv"><div><span>Обичайно ниво (годишно)</span><b>${f(lr)}%</b></div><div><span>Реална за последните 30 дни</span><b>${f(rv30 * Math.sqrt(365) * 100)}%</b></div><div><span>Ход от 2500 пункта за ден</span><b>${move(d1, 2500)}</b></div><div><span>Ход от 2500 пункта за седмица</span><b>${move(w1, 2500)}</b></div></div>`
+    + `<p class="note">GARCH гледа колко е мърдал BTC последните дни и колко бързо се връща към обичайното: сега е ${d1 * d1 > V ? 'над' : 'под'} обичайното и по модела половината от разликата изчезва за около ${f(half)} дни. Шансът за ход от 2500 пункта е за затваряне на деня или седмицата толкова далеч, в която и да е посока; само докосването е по-честo.</p>`;
+}
+
+// ---------- 5. do the ICT zones work on BTC? every FVG and order block since 2019 against a random entry (Thomas coded the same on Nasdaq) ----------
+let ICTR = null, ictBusy = false;
+async function ictCheck() {
+  const el = $('qict'); if (!el) return; if (ICTR) { el.innerHTML = ICTR; return; } if (ictBusy) return; ictBusy = true;
+  try { if (!LONG) { el.innerHTML = '<p class="note">Тегля историята на BTCUSDT 4h от Binance (около 15 000 свещи)…</p>'; LONG = await A().klinesN('BTCUSDT', '4h', 16000); }
+    const B = LONG, X = indicators(B), N = B.length, HZ = 30, tests = { 'FVG · бича': [], 'FVG · меча': [], 'Order block · бичи': [], 'Order block · мечи': [] }, base = { bull: [], bear: [] };
+    const res = (j, e, dir, at) => { if (!(at > 0)) return null; const up = e + at, dn = e - at; for (let k = j + 1; k < Math.min(N, j + 1 + HZ); k++) { const x = B[k], hu = x.h >= up, hd = x.l <= dn; if (hu && hd) return null; if (hu) return dir === 'bull'; if (hd) return dir === 'bear'; } return null; };   // 1 ATR in its direction before 1 ATR against
+    const touch = (from, dir, edge) => { for (let j = from; j < Math.min(N - 1, from + 120); j++) if (dir === 'bull' ? B[j].l <= edge : B[j].h >= edge) return j; return -1; };
+    const add = (key, z) => { const j = touch(z.from, z.dir, z.dir === 'bull' ? z.top : z.bot); if (j < 0) return; const r = res(j, z.dir === 'bull' ? z.top : z.bot, z.dir, X[j].atr); if (r != null) tests[key].push(r); };
+    for (let i = 200; i < N - 2; i++) { const P = B[i - 1], Q = B[i + 1], at = X[i + 1].atr;
+      if (Q.l > P.h && Q.l - P.h >= 0.2 * at) add('FVG · бича', { dir: 'bull', from: i + 2, bot: P.h, top: Q.l });
+      if (Q.h < P.l && P.l - Q.h >= 0.2 * at) add('FVG · меча', { dir: 'bear', from: i + 2, bot: Q.h, top: P.l }); }
+    for (let j = 210; j < N - 1; j++) { const x = B[j], at = X[j].atr; let hi = -Infinity, lo = Infinity; for (let k = j - 10; k < j; k++) { hi = Math.max(hi, B[k].h); lo = Math.min(lo, B[k].l); }   // the same order block the ICT tab draws
+      const up = x.c > hi && x.c - x.o > 0.8 * at, dn = x.c < lo && x.o - x.c > 0.8 * at; if (!up && !dn) continue;
+      for (let k = j - 1; k >= j - 6; k--) { const y = B[k]; if (up && y.c < y.o) { add('Order block · бичи', { dir: 'bull', from: j + 1, bot: y.l, top: y.h }); break; } if (dn && y.c > y.o) { add('Order block · мечи', { dir: 'bear', from: j + 1, bot: y.l, top: y.h }); break; } } }
+    for (let i = 200; i < N - 1; i += 3) { for (const d of ['bull', 'bear']) { const r = res(i, B[i].c, d, X[i].atr); if (r != null) base[d].push(r); } }
+    const bp = d => base[d].filter(Boolean).length / base[d].length;
+    const rows = Object.entries(tests).map(([k, a]) => { const d = /бич/.test(k) ? 'bull' : 'bear', n = a.length, w = a.filter(Boolean).length, [lo, hi] = wilson(w, n), b0 = bp(d);
+      const v = n < 30 ? ['', 'малко случаи'] : lo > b0 ? ['L', 'работи'] : hi < b0 ? ['S', 'по-зле от случайно'] : ['', 'няма предимство'];
+      return `<tr><td>${k}</td><td>${f(n)}</td><td>${n ? f(w / n * 100) + '%' : '–'} <small>(${f(lo * 100)}–${f(hi * 100)})</small></td><td>${f(b0 * 100)}%</td><td class="${v[0]}">${v[1]}</td></tr>`; }).join('');
+    ICTR = `<table class="qt"><thead><tr><th>Зона</th><th>Случаи</th><th>Проработила</th><th>Случаен вход</th><th>Извод</th></tr></thead><tbody>${rows}</tbody></table>`
+      + `<p class="note">Всяка зона на 4h от ${new Date(B[200].t).getUTCFullYear()} насам, със същото правило като таба ICT. „Проработила“ значи, че когато цената се е върнала в зоната, е стигнала 1 ATR в посоката ѝ преди 1 ATR срещу нея (в рамките на 5 дни). Сравнено е със случаен вход в същата посока. В скобите е 95% диапазонът: ако в него влиза и случайният вход, зоната не дава предимство.</p>`;
+    el.innerHTML = ICTR;
+  } catch (e) { el.innerHTML = `<p class="err">Не стана: ${A().esc(e.message || e)}</p>`; }
+  finally { ictBusy = false; }
+}
+
+// ---------- 6. order flow imbalance at the best bid and ask, live (Cont, Kukanov and Stoikov, 2011) ----------
+let ofiWs = null, ofiAt = 0, ofiPrev = null; const OFI = [];   // one bucket per second: [sec, e, mid, depth sum, n]
+function ofiOpen() { let ws; try { ws = new WebSocket('wss://fstream.binance.com/public/stream?streams=btcusdt@bookTicker'); } catch (e) { return; } ofiWs = ws; ofiAt = Date.now(); ofiPrev = null;
+  ws.onmessage = ev => { if (ws !== ofiWs) return; let d; try { d = JSON.parse(ev.data).data; } catch (e) { return; } if (!d) return; ofiAt = Date.now();
+    const b = +d.b, B = +d.B, a = +d.a, Q = +d.A, p = ofiPrev; ofiPrev = { b, B, a, Q }; if (!p) return;
+    const e = (b >= p.b ? B : 0) - (b <= p.b ? p.B : 0) - (a <= p.a ? Q : 0) + (a >= p.a ? p.Q : 0), sec = Math.floor((d.T || Date.now()) / 1000);   // what was added on the bid minus what was added on the ask
+    let x = OFI[OFI.length - 1]; if (!x || x[0] !== sec) { x = [sec, 0, 0, 0, 0]; OFI.push(x); if (OFI.length > 900) OFI.shift(); } x[1] += e; x[2] = (a + b) / 2; x[3] += (B + Q) / 2; x[4]++; };
+  ws.onclose = ws.onerror = () => { if (ws === ofiWs) ofiWs = null; }; }
+function ofiDraw() {
+  const el = $('qofi'); if (!el) return; const now = Math.floor(Date.now() / 1000);
+  if (OFI.length < 3) { el.innerHTML = '<p class="note">Свързвам се с потока на най-добрата цена в Binance…</p>'; return; }
+  const win = s => { const a = OFI.filter(x => x[0] > now - s); if (a.length < 2) return null; const e = a.reduce((t, x) => t + x[1], 0), dep = a.reduce((t, x) => t + x[3], 0) / a.reduce((t, x) => t + x[4], 0); return { e, z: e / (dep || 1), dp: a[a.length - 1][2] - a[0][2] }; };
+  const bar = (n, s) => { const w = win(s); if (!w) return `<div class="ofr"><span>${n}</span><i></i><b>–</b></div>`; const v = Math.tanh(w.z / 4), pc = Math.abs(v) * 50;
+    return `<div class="ofr"><span>${n}</span><i><em class="${v >= 0 ? 'L' : 'S'}" style="${v >= 0 ? 'left:50%' : 'right:50%'};width:${pc}%"></em></i><b class="${w.e >= 0 ? 'L' : 'S'}">${sg(w.e, 1)} BTC</b><small>цена ${sg(w.dp, 1)} $</small></div>`; };
+  const g = []; for (let s = now - 600; s < now; s += 10) { const a = OFI.filter(x => x[0] >= s && x[0] < s + 10); if (a.length >= 5) g.push([a.reduce((t, x) => t + x[1], 0), a[a.length - 1][2] - a[0][2]]); }   // 10-second pieces: does the imbalance explain the move?
+  let r2 = null; if (g.length >= 20) { const mx = g.reduce((t, x) => t + x[0], 0) / g.length, my = g.reduce((t, x) => t + x[1], 0) / g.length; let sxy = 0, sxx = 0, syy = 0; for (const [x, y] of g) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; syy += (y - my) ** 2; } r2 = sxx && syy ? sxy * sxy / (sxx * syy) : 0; }
+  el.innerHTML = bar('10 секунди', 10) + bar('1 минута', 60) + bar('5 минути', 300)
+    + `<p class="note">Зелено: купувачите добавят на най-добрата цена или вдигат цената, по-бързо отколкото продавачите. Червено: обратното. ${r2 == null ? 'След около 4 минути тук ще излезе и доколко дисбалансът обяснява движението сега.' : `През последните 10 минути дисбалансът обяснява <b>${f(r2 * 100)}%</b> от движението на цената на всеки 10 секунди${r2 >= 0.3 ? ': сега книгата води цената' : r2 < 0.1 ? ': сега цената се движи от друго (сделки, новини)' : ''}.`} Записва се, докато този таб е отворен.</p>`;
+}
+setInterval(() => { const shown = (window.amsShown ? window.amsShown('quant') : document.querySelector('.layer.on')?.dataset.l === 'quant') && !document.hidden;
+  if (ofiWs && (!shown || Date.now() - ofiAt > 20e3)) { const w = ofiWs; ofiWs = null; try { w.close(); } catch (e) {} if (!shown) OFI.length = 0; }
+  if (shown && !ofiWs) ofiOpen(); if (shown) ofiDraw(); }, 1000);
+
 // ---------- wiring ----------
 let mcT = 0;
-window.addEventListener('amsbot', () => { regime(); if (Date.now() - mcT > 60e3) { mcT = Date.now(); monteCarlo(); } showIdeaSafe(); });
-window.addEventListener('amslayer', e => { if (e.detail === 'quant') { ideaUI(); monteCarlo(); } showIdeaSafe(); });
+const qShown = () => document.querySelector('.layer.on')?.dataset.l === 'quant' || (window.amsShown && window.amsShown('quant'));
+window.addEventListener('amsbot', () => { regime(); if (Date.now() - mcT > 60e3) { mcT = Date.now(); monteCarlo(); } showIdeaSafe(); if (qShown()) { probs(); garch(); } });
+const qOpen = () => { ideaUI(); monteCarlo(); trustBot(); probs(); garch(); ictCheck(); };
+window.addEventListener('amslayer', e => { if (e.detail === 'quant') qOpen(); showIdeaSafe(); });
 document.addEventListener('change', e => { if (e.target && (e.target.id === 'balIn' || e.target.id === 'mode')) monteCarlo(); });
 const showIdeaSafe = () => { if ($('qSide')) showIdea(); else A().setIdea(null); };
-if (document.querySelector('.layer.on')?.dataset.l === 'quant') { ideaUI(); monteCarlo(); }   // opened straight on Quant
+if (document.querySelector('.layer.on')?.dataset.l === 'quant') qOpen();   // opened straight on Quant
 }

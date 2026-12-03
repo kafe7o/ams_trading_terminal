@@ -111,7 +111,7 @@ const markers = LW.createSeriesMarkers(candles, []);
 const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true, ivw: true, ams: false }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
 const cv = document.createElement('canvas'); cv.className = 'ov'; $('chart').appendChild(cv);
 window.amsSetLines = () => setLines();
-window.ams = { get mark() { return mark; }, get tf() { return CTF; }, setTF: tf => TFMS[tf] ? setCTF(tf) : null, get sym() { return SYM; }, setSym, symbols, isBTC, isFx, symName, pf, sdec, bn: p => api('fapi', p), last: s => s === SYM ? mark : (TKR.get(s) ? +TKR.get(s).lastPrice : null), seedTickers: () => window.amsTickers(p => api('fapi', p)), tfs: () => Object.keys(TFMS), chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
+window.ams = { get mark() { return mark; }, get tf() { return CTF; }, setTF: tf => TFMS[tf] ? setCTF(tf) : null, get sym() { return SYM; }, setSym, symbols, isBTC, isFx, symName, pf, sdec, bn: p => api('fapi', p), last: s => s === SYM ? mark : (TKR.get(s) ? +TKR.get(s).lastPrice : null), seedTickers: () => window.amsTickers(p => api('fapi', p)), tfs: () => Object.keys(TFMS), chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, get optB() { return optB; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
 const showLayer = (k, keep) => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
   for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); if (keep !== false) { try { localStorage.setItem('ams_layer', k); } catch {} } requestAnimationFrame(() => window.amsRedraw && window.amsRedraw());
   const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'ivw', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
@@ -818,7 +818,7 @@ async function loadContext() {
 }
 
 // Options exist on a few contracts only (Binance's own list says which). The bot always gets bitcoin's; the Options tab shows the chosen contract's when it has options, otherwise bitcoin's.
-let OPTU = null, optInfoC = null, btcPx = 0, btcRv = 0, btcOpen = 0, optOn = null, OD = 0, OP = 0, OUNIT = 'BTC';   // OD, OP: decimals of the strikes and of the prices on the tab
+let optB = null, OPTU = null, optInfoC = null, btcPx = 0, btcRv = 0, btcOpen = 0, optOn = null, OD = 0, OP = 0, OUNIT = 'BTC';   // OD, OP: decimals of the strikes and of the prices on the tab
 const optInfo = () => optInfoC && Date.now() - optInfoC.at < 300e3 ? optInfoC.p : (optInfoC = { at: Date.now(), p: api('eapi', '/eapi/v1/exchangeInfo').then(j => { const had = OPTU; OPTU = new Set(j.optionSymbols.map(x => x.underlying)); if (!had) symLabels(); return j; }).catch(e => { optInfoC = null; throw e; }) }).p;
 const optShown = () => !isBTC() && OPTU && OPTU.has(SYM) ? SYM : 'BTCUSDT';
 const optBlank = () => { optOn = null; skew = null; last.drawLadder = last.drawGex = null;   // the contract on the tab changed: nothing of the old one stays on screen while the new one loads
@@ -834,7 +834,8 @@ async function loadOptions(S, rv, und = 'BTCUSDT') {
   let near = exps.filter(e => toT(e) - now > 864e5).slice(0, 6); if (!near.length) near = exps.filter(e => toT(e) > now).slice(0, 6);   // a contract with one expiry that is less than a day away still has it
   if (!near.length) throw new Error('няма активни падежи за ' + asset);
   const [marks, ...ois] = await Promise.all([api('eapi', '/eapi/v1/mark?underlying=' + und), ...near.map(e => api('eapi', `/eapi/v1/openInterest?underlyingAsset=${asset}&expiration=${e}`))]);
-  const mk = new Map(marks.map(m => [m.symbol, m])), show = und === optShown();   // the tab is drawn only by the contract it shows
+  const mk = new Map(marks.map(m => [m.symbol, m])), show = und === optShown();
+  if (main) optB = { S, at: now, marks, near: exps.filter(e => toT(e) > now).slice(0, 8).map(e => [e, toT(e)]) };   // bitcoin's chain for the Quant tab (probabilities by expiry)   // the tab is drawn only by the contract it shows
   if (show) { optOn = und; OUNIT = window.amsOptUnit = asset; OD = main ? 0 : Math.min(4, Math.max(0, ...info.optionSymbols.filter(s => s.underlying === und).map(s => (s.symbol.split('-')[2].split('.')[1] || '').length))); OP = main ? 0 : Math.max(OD, S >= 1000 ? 0 : S >= 100 ? 1 : S >= 1 ? 2 : 4);
     const ou = $('optund'); if (ou) ou.textContent = ' · ' + und; }
   if (show) { // IV surface (surface.js): every expiry's implied volatility by delta, out-of-the-money puts on the left and calls on the right
