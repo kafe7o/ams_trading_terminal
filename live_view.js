@@ -238,7 +238,8 @@ function paint() {
       g.fillStyle = amsA('bg', .78); g.fillRect(x - w / 2, y - 7, w, 14); g.fillStyle = b.red ? amsC('dn2') : amsC('up2'); g.fillText(s, x, y + 0.5);
     }
     g.font = '600 10.5px JetBrains Mono, Consolas, monospace'; g.textAlign = 'left';
-    for (const z of zl) { g.fillStyle = amsA('bg', .85); g.fillRect(6, z.ty - 8, z.w, 16); g.fillStyle = `rgb(${z.col})`; g.fillText(z.t, 11, z.ty + 0.5); }
+    zl.sort((p, q) => p.ty - q.ty); for (let i = 1; i < zl.length; i++) if (zl[i].ty - zl[i - 1].ty < 17) zl[i].ty = zl[i - 1].ty + 17;   // надписите на зоните не се качват един върху друг
+    for (const z of zl) { if (z.ty > plotB - 8) continue; g.fillStyle = amsA('bg', .85); g.fillRect(6, z.ty - 8, z.w, 16); g.fillStyle = `rgb(${z.col})`; g.fillText(z.t, 11, z.ty + 0.5); }
   }
   // order-flow events on the map: ◆ rejection, □ absorption (pulled orders only in the log)
   {
@@ -282,7 +283,7 @@ function paint() {
     g.strokeStyle = amsC('line'); g.beginPath(); g.moveTo(x0 + 0.5, top); g.lineTo(x0 + 0.5, plotB); g.stroke();
     for (const [k, q, s] of rows) { const w = (BOOK - 10) * Math.sqrt(q / mx); g.fillStyle = s === 'b' ? 'rgba(14,203,129,.75)' : 'rgba(246,70,93,.75)'; g.fillRect(x0 + 4, Y(k + step / 2), w, Math.max(1, px1 - 0.5)); }
     g.font = '10px JetBrains Mono, Consolas, monospace'; g.textAlign = 'right';
-    for (const [k, q] of rows.sort((a, b) => b[1] - a[1]).slice(0, 4)) { g.fillStyle = amsC('ink'); g.fillText(qc(q) + ' ' + unit(), x0 + BOOK - 4, Y(k) - 6); }
+    { const used = []; for (const [k, q] of rows.sort((a, b) => b[1] - a[1])) { const y = Y(k) - 6; if (used.some(u => Math.abs(u - y) < 12)) continue; used.push(y); g.fillStyle = amsC('ink'); g.fillText(qc(q) + ' ' + unit(), x0 + BOOK - 4, y); if (used.length >= 4) break; } }   // най-големите 4 нива, без застъпване
     g.fillStyle = amsC('mute'); g.textAlign = 'left'; g.fillText('книга сега', x0 + 6, top + 8);
   }
   // price axis
