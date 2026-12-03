@@ -90,10 +90,10 @@ h2 .sub{color:var(--mute);font-weight:400;margin-left:6px}
 .qrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}.qrow label{display:flex;flex-direction:column;gap:5px;color:var(--mute);font-size:11.5px}.qrow select{font:500 13px var(--mono);color:var(--ink);background:linear-gradient(180deg,var(--s3),var(--s1));border:1px solid var(--line2);border-radius:8px;padding:8px 9px;min-height:38px;width:100%}.btn{font:600 13px var(--sans);color:var(--onacc);background:var(--acc);border:0;border-radius:8px;padding:10px 14px;cursor:pointer;width:100%;box-shadow:0 0 16px rgba(var(--accrgb),.3)}.btn:disabled{opacity:.6;cursor:wait}.btn:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}.res{margin-top:12px}.qt{width:100%;border-collapse:collapse;font-size:12.5px}.qt th,.qt td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.qt th:first-child,.qt td:first-child{text-align:left;white-space:normal}
 .qt th{font:600 10.5px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}.qt th small,.qt td small{display:block;font:10.5px var(--mono);color:var(--mute);text-transform:none;letter-spacing:0}.qt td small{display:inline}.qt td:first-child small{display:block}
 .qt td{font-family:var(--mono);color:var(--ink)}.qt td:first-child{font-family:var(--sans);color:var(--body)}.qt td.L{color:var(--up)}.qt td.S{color:var(--dn)}.qt tr.sum td{color:var(--mute);border-bottom:0}
-.ofr{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.ofr span{font-size:12px;color:var(--mute)}.ofr b{font:600 13px var(--mono);text-align:right}.ofr b.L{color:var(--up)}.ofr b.S{color:var(--dn)}
-.ofr i{position:relative;height:8px;border-radius:4px;background:var(--s0)}.ofr i::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--line3)}.ofr em{position:absolute;top:0;bottom:0;border-radius:4px}.ofr em.L{background:var(--up)}.ofr em.S{background:var(--dn)}
-.ofr small{grid-column:3;justify-self:end;font:10.5px var(--mono);color:var(--mute)}
-@media(max-width:700px){.qt th,.qt td{padding:6px 5px;font-size:11.5px}.qt tr.sum td{white-space:normal}#sec-ictq .qt td:nth-child(4),#sec-ictq .qt th:nth-child(4){display:none}.ofr{grid-template-columns:70px minmax(0,1fr) auto}}
+
+
+
+@media(max-width:700px){.qt th,.qt td{padding:6px 5px;font-size:11.5px}.qt tr.sum td{white-space:normal}#sec-ictq .qt td:nth-child(4),#sec-ictq .qt th:nth-child(4){display:none}}
 .big3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}.big3 div{border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;background:linear-gradient(180deg,var(--s3),var(--s1))}.big3 b{display:block;font:700 20px var(--mono)}.big3 span{color:var(--mute);font-size:11px}.eq{width:100%;height:90px;display:block;border:1px solid var(--line);border-radius:8px;background:var(--s1)}
 .pgrp{display:flex;gap:6px;align-items:center;flex-basis:100%;flex-wrap:wrap}.pbtn{font:600 12px var(--sans);color:var(--ink);background:var(--s2);border:1px solid var(--line2);border-radius:7px;padding:6px 12px;cursor:pointer;transition:background .15s,border-color .15s,color .15s}.pbtn.L{border-color:rgba(14,203,129,.6);color:#0ecb81}.pbtn.S{border-color:rgba(246,70,93,.6);color:#f6465d}.pbtn.L.on{background:#0ecb81;color:#06100c}.pbtn.S.on{background:#f6465d;color:var(--ink)}.pbtn:hover{border-color:var(--ink)}.pbtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.phint{font-size:11.5px;color:var(--acc2)}
 .fun{display:grid;gap:6px}.fr small{display:block;color:var(--mute);font-size:11px;margin:3px 0 0 2px}.fb{position:relative;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--s1);font-size:12.5px}.fb i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(var(--accrgb),.28),rgba(var(--accrgb),.08));border-right:1px solid rgba(var(--accrgb),.6)}.fb span,.fb em{position:relative}.fb em{font:700 13px var(--mono);font-style:normal;color:var(--ink)}.fb b{color:var(--ink);margin-right:4px}.sub3{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:14px 0 8px}
@@ -310,6 +310,11 @@ header .cmdbtn+.live{margin-left:0}
 ::-webkit-scrollbar-thumb{background:var(--line3);border:3px solid transparent;border-radius:10px;background-clip:padding-box;min-height:36px}
 ::-webkit-scrollbar-thumb:hover{background:var(--acc);border-width:2px;background-clip:padding-box}::-webkit-scrollbar-thumb:active{background:var(--acc);border-width:2px;background-clip:padding-box}
 @supports (-moz-appearance:none){*{scrollbar-width:thin;scrollbar-color:var(--line3) transparent}}
+.cbpv{display:flex;align-items:baseline;gap:12px;margin:4px 0 2px}.cbpv b{font:700 30px/1 var(--mono);color:var(--ink)}.cbpv b.L{color:var(--up)}.cbpv b.S{color:var(--dn)}.cbpv span{font:12px var(--mono);color:var(--mute)}
+#cbp{display:block;width:100%;height:130px;margin-top:6px}#cbp g{} .cbpsvg{overflow:visible}
+.frtab{width:100%;border-collapse:collapse;font-size:12.5px}.frtab th{text-align:right;font:600 10.5px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--mute);padding:6px 8px;border-bottom:1px solid var(--line2)}.frtab th:first-child,.frtab td:first-child{text-align:left}
+.frtab td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);font-family:var(--mono);color:var(--ink);white-space:nowrap}.frtab td small{display:block;color:var(--mute);font-size:10.5px}.frtab td.L{color:var(--up)}.frtab td.S{color:var(--dn)}.frtab td.mute{color:var(--mute);text-align:left}.frtab tfoot td{font-weight:700;border-top:1px solid var(--line2);border-bottom:0}
+.whex{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--line2);border-radius:4px;font:500 9.5px var(--mono);color:var(--mute);vertical-align:1px}.whex2{display:grid;gap:4px;margin-top:4px}.whex2 div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:baseline;padding:4px 0;border-top:1px solid var(--line);font:11.5px var(--mono)}.whex2 span{color:var(--body)}.whex2 b.L{color:var(--up)}.whex2 b.S{color:var(--dn)}.whex2 small{grid-column:1/-1;color:var(--mute);font-size:10.5px}#whexf{margin-top:6px}#whexf[hidden]{display:none}
 .wmapwrap{position:relative}#wmap{display:block;width:100%;height:auto}.wsea{fill:var(--s0);stroke:var(--line2);stroke-width:.6}.wc{fill:var(--s4);stroke:var(--s0);stroke-width:.5}.wc.has:hover,.wc:hover{stroke:var(--ink);stroke-width:.9}
 .wev circle{fill:var(--acc);stroke:var(--bg);stroke-width:1.5;cursor:default}.wev text{font:700 9.5px var(--mono);fill:var(--onacc);pointer-events:none}
 .wtip{display:grid;gap:2px;max-width:280px;white-space:normal}.wtip span{font-size:11px;color:var(--mute)}
@@ -561,20 +566,28 @@ html.i18n-wait body{visibility:hidden}
     </div>
     <div class="layer" data-l="ict" role="tabpanel">
     <div class="lhead"><b>ICT</b><span class="btctag" title="Този таб показва данни за биткойн, каквото и да е избрано на графиката.">BTCUSDT.P</span><span>зони, ликвидност и структура по 4h свещите</span><em>обновява се на всяка минута</em></div>
-    <section class="key c5"><h2>ICT: зони и ликвидност<span class="sub">4h, от свещите</span></h2><div class="fl" id="f-ict"><span class="skel">Зареждане…</span></div><p class="note">FVG = празнина, която цената често идва да запълни. Order block = последната насрещна свещ преди силен ход. SMT = BTC и ETH не са съгласни за новия връх/дъно. Изметена ликвидност = цената мина зад стоповете на тълпата и се върна. Зоните са на графиката (бутон „ICT зони“).</p></section>
+    <section class="key c5"><h2>ICT: зони и ликвидност<span class="sub">4h, от свещите</span></h2><div class="fl" id="f-ict"><span class="skel">Зареждане…</span></div><p class="note">FVG = празнина, която цената често идва да запълни. Показват се само бичите FVG: в нашия тест (Quant) от 2019 насам само те имат малко предимство (55% срещу 50% за случаен вход); мечите FVG и order block-овете нямат, затова са махнати. SMT = BTC и ETH не са съгласни за новия връх/дъно. Изметена ликвидност = цената мина зад стоповете на тълпата и се върна. Зоните са на графиката (бутон „ICT зони“).</p></section>
     <section class="c7"><h2>Зоните сега<span class="sub">най-близките до цената</span></h2><div class="zl" id="ictzones"></div></section>
     </div>
     <div class="layer" data-l="of" role="tabpanel">
     <div class="lhead"><b>Orderflow</b><span class="btctag" title="Този таб показва данни за биткойн, каквото и да е избрано на графиката.">BTCUSDT.P</span><span>кой натиска във фючърсите и какво става в книгата</span><em>пазарът на минута, книгата всяка секунда</em></div>
     <section class="key c5"><h2>Orderflow: кой натиска<span class="sub">Binance фючърси</span></h2><div class="fl" id="f-of"><span class="skel">Зареждане…</span></div><p class="note">Данни в реално време, не тествани правила. Funding тествах като правило за 2020–2026 и не подобри бота.</p></section>
     <section class="c7"><h2>Събития в книгата<span class="sub" id="evsub">от записа на живо</span></h2><div class="evctl"><label class="sw"><input type="checkbox" id="snd"> Звук при отблъскване</label><span class="note" id="pullrate"></span></div><p class="evwhere">Събитията се хващат от книгата с поръчки. Самата книга с графиката е в <button type="button" class="lnk" data-go="live">Книга на живо</button>, там се виждат и върху цената.</p><div id="evlog" class="evlog"><span class="skel">Чакам данни от сървъра…</span></div></section>
-    </div>
+        <section id="sec-cbp" class="c5"><h2>Coinbase premium<span class="sub">на живо · Coinbase BTC/USD срещу Binance BTC/USDT спот</span></h2>
+      <div class="cbpv" id="cbpv"><b>–</b><span>свързвам се…</span></div><p class="vsay" id="cbpsay"></p>
+      <div class="vtop"><span class="tfs" role="group" aria-label="Период"><button type="button" class="tf on" data-cbs="1">24 ч</button><button type="button" class="tf" data-cbs="12">12 дни</button></span></div>
+      <svg id="cbp" class="cbpsvg" role="img" aria-label="Coinbase premium във времето"><g id="cbpsvg"></g></svg><div class="kv" id="cbpkv"></div>
+      <p class="note">Разликата между цената на BTC в Coinbase, където купуват американските институции и ETF-ите, и в Binance, където е останалият свят. Положителна значи, че в САЩ купуват по-силно, а отрицателна, че продават. Не е сигнал сама по себе си: гледа се заедно с цената.</p></section>
+    <section id="sec-fr" class="c7"><h2>Funding и позиции по борси<span class="sub">Binance, Bybit, OKX, Bitget · всеки 5 секунди</span></h2>
+      <div class="jwrap"><table class="frtab" id="frtab"><tbody><tr><td class="mute">Зареждане…</td></tr></tbody></table></div><p class="vsay" id="frsay"></p>
+      <p class="note">Funding е плащането между лонговете и шортовете на всеки 8 часа. Положителен значи, че лонговете плащат на шортовете (повече хора са в лонг с ливъридж), отрицателен обратното. „Общо“ е среднопретеглено по позициите. Отворените позиции са броени от едната страна навсякъде. Промяна за 24 часа има за Binance и Bybit, другите не я дават на страници.</p></section>
+</div>
     <div class="layer" data-l="opt" role="tabpanel">
     <div class="lhead"><b>Опции</b><span>отворени опции, гама, vanna, IV стени и skew<span id="optund"> · BTCUSDT</span></span><em>обновява се на всяка минута</em></div>
     <section id="sec-surf" class="c8"><h2>IV повърхност<span class="sub" id="surfsub"></span></h2><div class="surfwrap"><canvas id="surf" aria-label="Волатилност по делта и падеж"></canvas><div class="surftip" id="surftip" hidden></div><div class="surfbtn"><button type="button" data-surf="out" title="Отдалечи" aria-label="Отдалечи">−</button><button type="button" data-surf="in" title="Приближи" aria-label="Приближи">+</button><button type="button" data-surf="reset" title="Върни изгледа">↺</button></div></div><p class="note">Всяка линия назад е един падеж, отляво са путовете под цената, отдясно коловете над нея. Колкото по-високо и по-червено, толкова по-скъпи са опциите там, тоест пазарът очаква повече движение. Влачи, за да въртиш. Кликни върху нея и скролвай, за да приближиш.</p></section>
     <section class="key c4"><h2>Опции: за и против<span class="sub"></span></h2><div class="fl" id="f-opt"><span class="skel">Зареждане…</span></div><p class="note">GEX и vanna са по стандартното допускане, че дилърите са дълги колове и къси путове. Приблизителни са.</p></section>
     <section id="sec-skew" class="c4"><h2>IV стени и skew<span class="sub" id="skewsub"></span></h2><div class="ivref" id="ivref" role="group" aria-label="Откъде се мерят IV стените"><span>Стени от</span><button type="button" class="tf" data-r="open">отварянето на деня</button><button type="button" class="tf" data-r="now">цената сега</button></div><svg id="skewsvg" role="img" aria-label="Волатилност по страйкове"></svg><div class="kv" id="skewkv"></div><p class="note">Кривата показва колко скъпи са опциите на всяка цена: отляво путове под цената, отдясно колове над нея. Вдигната лява страна = пазарът плаща повече за защита от спад. Стените се местят, когато волатилността се смени.</p></section>
-    <section id="sec-options" class="ladder c4"><h2>Опции на Binance<span class="sub" id="optsub"></span></h2><svg id="ladder" role="img" aria-label="Отворени опции по страйк"></svg><div class="kv" id="optkv"></div></section>
+    <section id="sec-options" class="ladder c4"><h2>Отворени опции<span class="sub" id="optsub"></span></h2><svg id="ladder" role="img" aria-label="Отворени опции по страйк"></svg><div class="kv" id="optkv"></div></section>
     <section class="c4"><h2>GEX и vanna по страйкове<span class="sub" id="gexsub"></span></h2><svg id="gexsvg" role="img" aria-label="Гама и vanna експозиция по страйк"></svg><div class="kv" id="gexkv"></div></section>
     </div>
     <div class="layer" data-l="macro" role="tabpanel">
@@ -592,7 +605,6 @@ html.i18n-wait body{visibility:hidden}
     <section id="sec-trust" class="c5"><h2>Колко да вярваш на бота<span class="sub">95% диапазон от сделките му</span></h2><div id="qtrust"><span class="skel">Зареждане…</span></div></section>
     <section id="sec-prob" class="c7"><h2>Къде очакват опциите BTC<span class="sub">шанс на падежа, от цените на опциите</span></h2><div id="qprob"><span class="skel">Зареждане…</span></div></section>
     <section id="sec-garch" class="c5"><h2>Прогноза за волатилността<span class="sub">GARCH(1,1) по дневните свещи</span></h2><div id="qgarch"><span class="skel">Зареждане…</span></div></section>
-    <section id="sec-ofi" class="c7"><h2>Дисбаланс на най-добрата цена<span class="sub">на живо · Cont, Kukanov и Stoikov, 2011</span></h2><div id="qofi"><span class="skel">Зареждане…</span></div></section>
     <section id="sec-ictq" class="c12"><h2>Работят ли ICT зоните на BTC<span class="sub">4h свещи от 2019 насам, срещу случаен вход</span></h2><div id="qict"><span class="skel">Зареждане…</span></div></section>
     </div>
       <div class="layer" data-l="vol" role="tabpanel">
@@ -607,12 +619,13 @@ html.i18n-wait body{visibility:hidden}
       <div class="vtop"><b class="vnow" id="ivrvnow">…</b><span class="vchg" id="ivrvsub"></span></div>
       <div class="vwrap"><svg id="ivrvsvg" role="img" aria-label="Очаквана и реална волатилност"></svg><div class="vtip" hidden></div></div>
       <p class="vsay" id="ivrvsay"></p></section>
-    <section class="c5"><h2>Пут/кол по падежи<span class="sub">отворени опции на Binance</span></h2><div id="pcx"><span class="skel">Зареждане…</span></div></section>
+    <section class="c5"><h2>Пут/кол по падежи<span class="sub">отворени опции · Deribit за BTC и ETH</span></h2><div id="pcx"><span class="skel">Зареждане…</span></div></section>
     </div>
       <div class="layer" data-l="whale" role="tabpanel">
-    <div class="lhead"><b>Китове</b><span class="btctag" title="Този таб показва данни за биткойн, каквото и да е избрано на графиката.">BTCUSDT.P</span><span>големите пазарни поръчки на <span data-symname>BTCUSDT.P</span> в Binance</span><em>всяка секунда</em></div>
+    <div class="lhead"><b>Китове</b><span class="btctag" title="Този таб показва данни за биткойн, каквото и да е избрано на графиката.">BTCUSDT.P</span><span>големите пазарни поръчки на <span data-symname>BTCUSDT.P</span> · за BTC от Binance, Bybit, OKX, Coinbase и Bitget</span><em>всяка секунда</em></div>
     <section class="c8"><h2>Големи поръчки върху цената<span class="sub" id="whsince"></span></h2>
       <div class="whctl"><span class="tfs" role="group" aria-label="Период"><button type="button" class="tf" data-wh="1">1ч</button><button type="button" class="tf" data-wh="3">3ч</button><button type="button" class="tf" data-wh="6">6ч</button></span><button type="button" class="tf whnow" id="whnow" hidden title="Връща графиката до текущия момент">към сега →</button><span class="whl">поръчки над</span><span class="tfs" role="group" aria-label="Най-малка поръчка"><button type="button" class="tf" data-wm="250000">250 хил $</button><button type="button" class="tf" data-wm="500000">500 хил $</button><button type="button" class="tf" data-wm="1000000">1 млн $</button><button type="button" class="tf" data-wm="5000000">5 млн $</button></span></div>
+      <div class="whctl" id="whexf"><span class="whl">борса</span><span class="tfs" role="group" aria-label="Борса"><button type="button" class="tf on" data-wx="all">Всички</button><button type="button" class="tf" data-wx="Binance">Binance</button><button type="button" class="tf" data-wx="Bybit">Bybit</button><button type="button" class="tf" data-wx="OKX">OKX</button><button type="button" class="tf" data-wx="Coinbase">Coinbase</button><button type="button" class="tf" data-wx="Bitget">Bitget</button><button type="button" class="tf" data-wx="Binance спот">Binance спот</button></span></div>
       <div class="whwrap"><canvas id="whcv" aria-label="Големи поръчки върху 1-минутните свещи"></canvas><div class="surftip whtip" id="whtip" hidden></div></div>
       <p class="note">Всяко кръгче е една пазарна поръчка: зелено купува, червено продава, колкото по-голямо, толкова повече пари. Лентата отгоре показва кой надделява във всеки отрязък от времето. Пазарна поръчка значи, че някой е бързал и е платил цената на момента. Влачи графиката наляво и надясно, с колелцето приближаваш, двоен клик връща до сега.</p></section>
     <section class="c4"><h2>Кой надделява<span class="sub">за периода и размера вляво</span></h2><div id="whstats"><span class="skel">Зареждане…</span></div><div class="nh">Последни поръчки</div><div class="whlist" id="whlist"></div></section>
@@ -631,7 +644,7 @@ html.i18n-wait body{visibility:hidden}
       <p class="note">+1 значи, че двата актива се движат заедно ден след ден, 0 значи без връзка, −1 значи в обратни посоки. Корелацията описва миналото и се мени.</p></section>
     </div>
       <div class="layer" data-l="world" role="tabpanel">
-    <div class="lhead"><b>Свят</b><span>борсите на живо, доларът по света и силните новини за седмицата</span><em>таблото на живо, курсовете веднъж на ден</em></div>
+    <div class="lhead"><b>Свят</b><span>борсите на живо, корабите и силните новини за седмицата</span><em>таблото на живо, курсовете веднъж на ден</em></div>
     <section class="c12"><h2>Световни пазари на живо<span class="sub">борсовите договори в Binance, почти денонощно</span></h2><div class="wboard" id="wboard"><span class="skel">Зареждане…</span></div>
       <p class="note">Това са договори в Binance, които следват истинските активи (S&P 500 и Nasdaq 100 през фондовете SPY и QQQ). Търгуват се и когато борсите са затворени, затова цената може леко да се различава от официалната. Промяната е за последните 24 часа. Кликни актив за подробности и графика.</p></section>
     <section class="c12"><h2>Кораби на живо<span class="sub">AIS сигналите на танкерите по света · на секундата, където има приемници</span></h2>
@@ -642,12 +655,7 @@ html.i18n-wait body{visibility:hidden}
         <div class="surftip shtip" hidden></div><div class="shattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://openwaters.io/ais/" target="_blank" rel="noopener">Open Waters AIS</a></div></div>
       <div class="kv kv4" id="shsum"></div>
       <p class="note">Оранжевите са танкерите (петрол, газ, химикали), сините са товарните. Триъгълникът сочи накъде плава корабът, кръгчето значи, че стои. Посочи кораб за името му, кликни (или докосни) за профила: данни, пътуване, трасе до 7 дни, „Следи“ и „Само този“. Търсачката горе намира кораб по име или MMSI. На живо е там, където има приемници на брега: Северно море, Балтика, Сингапур. Хюстън идва с около половин минута закъснение, а Ормуз с минути и с малко кораби. Колко е закъснението в момента, пише горе вдясно. Източници: <span id="shsrc"></span>.</p></section>
-    <section class="c8"><h2>Доларът по света<span class="sub">валутата на всяка държава срещу долара · курсове на ЕЦБ</span></h2>
-      <div class="vtop"><span class="tfs" role="group" aria-label="Период"><button type="button" class="tf" data-wb="1">1 ден</button><button type="button" class="tf on" data-wb="5">1 седмица</button><button type="button" class="tf" data-wb="22">1 месец</button><button type="button" class="tf" data-wb="63">3 месеца</button></span><span class="wleg"><i class="S"></i>валутата пада срещу долара<i class="L"></i>валутата расте<i class="E"></i>силни новини тази седмица</span></div>
-      <div class="wmapwrap" id="wmapwrap"><svg id="wmap" role="img" aria-label="Карта на света по силата на валутите срещу долара"></svg><div class="surftip wtip" id="wtip" hidden></div></div>
-      <div class="kv kv4" id="wsum"></div><p class="vsay" id="wsay"></p>
-      <p class="note">Сивите държави нямат курс в данните на ЕЦБ. Курсовете са официалните дневни, излизат веднъж на работен ден следобед. Кликни държава за курса ѝ във времето и новините ѝ.</p></section>
-    <section class="c4"><h2>Силни новини по света<span class="sub">тази седмица · ForexFactory</span></h2><div class="wevlist" id="wevlist"><span class="skel">Зареждане…</span></div></section>
+    <section class="c12"><h2>Силни новини по света<span class="sub">тази седмица · ForexFactory</span></h2><div class="wevlist" id="wevlist"><span class="skel">Зареждане…</span></div></section>
     </div>
       <div class="layer" data-l="my" role="tabpanel">
     <div class="lhead"><b>Моето табло</b><span>картите, които сам си закачил от другите табове</span><em>всяка карта се обновява както в своя таб</em></div>
@@ -747,9 +755,9 @@ html.i18n-wait body{visibility:hidden}
 <script src="vol.js"></script>
 <script src="whale.js"></script>
 <script src="market.js"></script>
-<script src="worldmap.js"></script>
 <script src="world.js"></script>
 <script src="ships.js"></script>
+<script src="flows.js"></script>
 <script src="fed.js"></script>
 <script src="cmd.js"></script>
 <script src="alerts.js"></script>

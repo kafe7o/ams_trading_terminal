@@ -32,7 +32,32 @@ async function fxApi(p, sym) {
 }
 const fxHit = (h, p) => { if (h !== 'fapi') return null; const m = /[?&]symbol=([A-Z0-9]+)/.exec(p); return m && FXP.has(m[1]) ? m[1] : null; };
 const api0 = (h, p) => fetch(local ? `/p/${h}${p}` : h === 'eapi' && window.AMS_CLOUD ? `${window.AMS_CLOUD}/p/eapi${p}` : `https://${h}.binance.com${p}`) /* options: Binance gives them to a server, not to a page */.then(r => { if (!r.ok) throw new Error(h + ' ' + r.status); return r.json(); });
-const api = (h, p) => { const fx = fxHit(h, p); return fx ? fxApi(p, fx) : api0(h, p); };
+// ---------- options of BTC and ETH come from Deribit, the real market (~93% of the open options; Binance has ~7%), in the shape Binance gives them,
+// so the Options tab, the walls, max pain, GEX, the IV surface and the probabilities in Quant work unchanged. The other coins (BNB, SOL…) stay on Binance.
+const DERU = new Map([['BTCUSDT', 'BTC'], ['ETHUSDT', 'ETH']]), DERC = new Map(), MON = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+const nd = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI), Nd = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), y = 1 - nd(x) * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? y : 1 - y; };
+function derSum(A) {   // every option of one coin on Deribit, cached 30 s; Deribit allows pages to read it
+  const c = DERC.get(A); if (c && Date.now() - c.at < 30e3) return c.p;
+  const p = fetch(`https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=${A}&kind=option`).then(r => { if (!r.ok) throw new Error('Deribit ' + r.status); return r.json(); }).then(j => {
+    const now = Date.now(), out = [];
+    for (const x of j.result || []) { const m = /^([A-Z]+)-(\d{1,2})([A-Z]{3})(\d{2})-([\d.]+)-([CP])$/.exec(x.instrument_name); if (!m || !MON[m[3]]) continue;
+      const exp = Date.UTC(2000 + +m[4], MON[m[3]] - 1, +m[2], 8), e = m[4] + String(MON[m[3]]).padStart(2, '0') + m[2].padStart(2, '0'), K = +m[5], F = +x.underlying_price, iv = +x.mark_iv / 100, T = (exp - now) / 31536e6;
+      let delta = null, gamma = null, vega = null; if (F > 0 && iv > 0 && T > 0) { const sd = iv * Math.sqrt(T), d1 = (Math.log(F / K) + sd * sd / 2) / sd; delta = m[6] === 'C' ? Nd(d1) : Nd(d1) - 1; gamma = nd(d1) / (F * sd); vega = F * nd(d1) * Math.sqrt(T) / 100; }
+      out.push({ symbol: `${A}-${e}-${m[5]}-${m[6]}`, e, exp, K, t: m[6], oi: +x.open_interest || 0, markPrice: String((+x.mark_price || 0) * F), markIV: String(iv), delta: String(delta), gamma: String(gamma), vega: String(vega) }); }
+    if (!out.length) throw new Error('Deribit не върна опции за ' + A); return out; }).catch(e => { DERC.delete(A); throw e; });
+  DERC.set(A, { at: Date.now(), p }); return p;
+}
+async function eapi(p) {
+  if (p.startsWith('/eapi/v1/exchangeInfo')) { const [b, ...d] = await Promise.allSettled([api0('eapi', p), ...[...DERU.values()].map(derSum)]); const syms = [];
+    if (b.status === 'fulfilled') for (const s of b.value.optionSymbols || []) if (!DERU.has(s.underlying)) syms.push(s);
+    [...DERU.keys()].forEach((u, i) => { if (d[i].status === 'fulfilled') for (const o of d[i].value) syms.push({ symbol: o.symbol, underlying: u, strikePrice: String(o.K), side: o.t === 'C' ? 'CALL' : 'PUT', expiryDate: o.exp, src: 'deribit' }); });
+    if (!syms.length) throw (b.reason || d[0].reason || new Error('няма опции')); return { optionSymbols: syms }; }
+  let m = /^\/eapi\/v1\/mark\?underlying=([A-Z]+)$/.exec(p); if (m && DERU.has(m[1])) return (await derSum(DERU.get(m[1]))).map(({ symbol, markPrice, markIV, delta, gamma, vega }) => ({ symbol, markPrice, markIV, delta, gamma, vega }));
+  m = /^\/eapi\/v1\/openInterest\?underlyingAsset=([A-Z]+)&expiration=(\d{6})$/.exec(p); if (m && [...DERU.values()].includes(m[1])) return (await derSum(m[1])).filter(o => o.e === m[2]).map(o => ({ symbol: o.symbol, sumOpenInterest: String(o.oi) }));
+  return api0('eapi', p);
+}
+const optSrc = und => DERU.has(und) ? 'Deribit' : 'Binance';
+const api = (h, p) => { if (h === 'eapi') return eapi(p); const fx = fxHit(h, p); return fx ? fxApi(p, fx) : api0(h, p); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n, d = 0) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('bg-BG', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -233,13 +258,14 @@ function stopAdvice(side, entry, sl, atr) {   // Varchev: stops cluster ("сно
 }
 let stopAdv = null, ict = null, idea = null;
 
-// ---------- ICT on the 4h candles: fair value gaps, order blocks, liquidity sweeps, SMT with ETH ----------
+// ---------- ICT on the 4h candles: bullish fair value gaps, liquidity sweeps, SMT with ETH ----------
+// Only bullish FVGs: our own test (Quant tab, every zone on 4h since 2019) gave them 55% (51–58%) against 50% for a random entry; bearish FVGs (50%)
+// and order blocks (49–51%) had no edge, so they are not shown.
 function computeICT(X, E) {
-  const N = X.length, c = X[N - 1].c, a = X[N - 1].atr || 1, from = Math.max(12, N - 400), fvg = [], ob = [];
+  const N = X.length, c = X[N - 1].c, a = X[N - 1].atr || 1, from = Math.max(12, N - 400), fvg = [];
   for (let i = from; i < N; i++) {
     const A = X[i - 2], B = X[i], at = X[i].atr || a;
     if (B.l > A.h && B.l - A.h >= 0.2 * at) fvg.push({ kind: 'FVG', dir: 'bull', i: i - 1, bot: A.h, top: B.l });
-    if (B.h < A.l && A.l - B.h >= 0.2 * at) fvg.push({ kind: 'FVG', dir: 'bear', i: i - 1, bot: B.h, top: A.l });
   }
   for (const z of fvg) {   // shrink as price trades into the gap, drop when filled
     for (let j = z.i + 2; j < N && !z.gone; j++) {
@@ -248,28 +274,17 @@ function computeICT(X, E) {
     }
     if (z.top - z.bot < 0.1 * a) z.gone = true;
   }
-  for (let j = from; j < N; j++) {   // break of the last 10 candles' high/low with a strong body = displacement; OB = last opposite candle before it
-    const x = X[j], at = x.atr || a, prev = X.slice(j - 10, j);
-    const up = x.c > Math.max(...prev.map(p => p.h)) && x.c - x.o > 0.8 * at, dn = x.c < Math.min(...prev.map(p => p.l)) && x.o - x.c > 0.8 * at;
-    if (!up && !dn) continue;
-    for (let k = j - 1; k >= j - 6; k--) {
-      const y = X[k];
-      if (up && y.c < y.o) { ob.push({ kind: 'OB', dir: 'bull', i: k, bot: y.l, top: y.h }); break; }
-      if (dn && y.c > y.o) { ob.push({ kind: 'OB', dir: 'bear', i: k, bot: y.l, top: y.h }); break; }
-    }
-  }
-  for (const z of ob) for (let j = z.i + 1; j < N && !z.gone; j++) if (z.dir === 'bull' ? X[j].c < z.bot : X[j].c > z.top) z.gone = true;
   const near = (arr, n) => { const live = arr.filter(z => !z.gone), dist = z => c > z.top ? c - z.top : c < z.bot ? z.bot - c : 0;
     const uniq = []; for (const z of live.sort((p, q) => dist(p) - dist(q))) if (!uniq.some(u => u.kind === z.kind && u.dir === z.dir && Math.max(u.bot, z.bot) < Math.min(u.top, z.top))) uniq.push(z);
     return uniq.slice(0, n).map(z => ({ ...z, d: dist(z), inside: dist(z) === 0 })); };
-  const F = near(fvg, 6), O = near(ob, 4), F2 = [];
+  const F = near(fvg, 6), O = [], F2 = [];
   const inZ = [...F, ...O].filter(z => z.inside);
   if (inZ.length) { const z = inZ[0], bull = z.dir === 'bull';
-    F2.push({ n: 'Цената е в зона', v: `${z.kind} ${fmt(z.bot)}–${fmt(z.top)}`, f: bull ? 'long' : 'short', s: bull ? 0.6 : -0.6,
-      w: bull ? `бича ${z.kind === 'OB' ? 'order block' : 'празнина (FVG)'}: оттук цената често отскача нагоре` : `меча ${z.kind === 'OB' ? 'order block' : 'празнина (FVG)'}: оттук цената често се връща надолу` }); }
+    F2.push({ n: 'Цената е в зона', v: `${z.kind} ${fmt(z.bot)}–${fmt(z.top)}`, f: bull ? 'long' : 'short', s: bull ? 0.3 : -0.3,
+      w: 'бича празнина (FVG): в теста от 2019 насам в 55% от случаите цената отскача 1 ATR нагоре преди 1 ATR надолу (слабо предимство)' }); }
   else { const z = [...F, ...O].sort((p, q) => p.d - q.d)[0];
     F2.push({ n: 'Най-близка зона', v: z ? `${z.kind} ${pct((z.dir === 'bull' ? z.top : z.bot) / c * 100 - 100, 1)}` : 'няма', f: 'n', s: 0,
-      w: z ? `${z.dir === 'bull' ? 'бича' : 'меча'} ${z.kind} ${fmt(z.bot)}–${fmt(z.top)}; цената не е в нея` : 'няма отворени FVG/OB наблизо' }); }
+      w: z ? `${z.dir === 'bull' ? 'бича' : 'меча'} ${z.kind} ${fmt(z.bot)}–${fmt(z.top)}; цената не е в нея` : 'няма отворени бичи FVG наблизо' }); }
   // sweeps: a crowd stop pool from before the last 3 candles that was taken and price closed back
   const s0 = swings(X.slice(0, N - 3), 3, 12); let sweep = null;
   for (let i = N - 3; i < N && !sweep; i++) {
@@ -306,7 +321,7 @@ function renderICT() {
 function renderZones() {
   const I = curICT(); if (!I) { $('ictzones').innerHTML = '<p class="note">Смятам зоните…</p>'; return; }
   const fmt = v => isBTC() ? Number(v).toLocaleString('bg-BG', { maximumFractionDigits: 0 }) : pf(v), ict = I, c = I.c, rows = [...ict.fvg, ...ict.ob].sort((p, q) => p.d - q.d).slice(0, 8);
-  $('ictzones').innerHTML = rows.length ? rows.map(z => `<div class="z"><span class="k ${z.dir === 'bull' ? 'L' : 'S'}">${z.kind} ${z.dir === 'bull' ? 'бича' : 'меча'}</span><b>${fmt(z.bot)}–${fmt(z.top)}</b><small>${z.inside ? 'цената е вътре' : pct(((z.dir === 'bull' ? z.top : z.bot) / c - 1) * 100, 1)}</small></div>`).join('')
+  $('ictzones').innerHTML = rows.length ? rows.map(z => `<div class="z"><span class="k ${z.dir === 'bull' ? 'L' : 'S'}" title="в теста от 2019: 55% отскок 1 ATR нагоре">${z.kind} ${z.dir === 'bull' ? 'бича' : 'меча'} · 55%</span><b>${fmt(z.bot)}–${fmt(z.top)}</b><small>${z.inside ? 'цената е вътре' : pct(((z.dir === 'bull' ? z.top : z.bot) / c - 1) * 100, 1)}</small></div>`).join('')
     : '<p class="note">Няма отворени зони в последните 400 свещи.</p>';
 }
 let linesKey = '', ivw = null;
@@ -824,7 +839,7 @@ const optShown = () => !isBTC() && OPTU && OPTU.has(SYM) ? SYM : 'BTCUSDT';
 const optBlank = () => { optOn = null; skew = null; last.drawLadder = last.drawGex = null;   // the contract on the tab changed: nothing of the old one stays on screen while the new one loads
   for (const id of ['ladder', 'gexsvg', 'skewsvg']) { const el = $(id); if (el) el.innerHTML = ''; } for (const id of ['optkv', 'gexkv', 'skewkv']) { const el = $(id); if (el) el.innerHTML = '<span class="skel">Зареждане…</span>'; }
   for (const id of ['optsub', 'gexsub', 'skewsub', 'surfsub']) { const el = $(id); if (el) el.textContent = ''; } const ou = $('optund'); if (ou) ou.textContent = ' · ' + optShown(); if (window.amsSurface) window.amsSurface.set({ xs: [], z: [], yl: [], lo: 0, hi: 5, xl: [], xn: [] }); };
-const optErr = e => { $('ladder').innerHTML = ''; $('optkv').innerHTML = `<p class="err">Опциите не са достъпни: ${esc(e.message)}.${local ? '' : ' На сайта Binance не дава опциите; виждат се в терминала на компютъра (START_TERMINAL.bat).'}</p>`; };
+const optErr = e => { $('ladder').innerHTML = ''; $('optkv').innerHTML = `<p class="err">Опциите не са достъпни: ${esc(e.message)}. Опитвам пак.</p>`; };
 const kf = v => fmt(v, OD), kp = v => fmt(v, OP), kshort = k => OUNIT === 'BTC' ? (k % 1000 ? (k / 1000).toFixed(1) : k / 1000) + 'k' : fmt(k, OD);   // strikes and prices in the Options tab, in the decimals its contract has
 async function loadOptions(S, rv, und = 'BTCUSDT') {
   const main = und === 'BTCUSDT', asset = und.replace(/USDT$/, ''), pre = asset + '-';   // main: bitcoin, for the bot and the lines on the chart
@@ -848,7 +863,7 @@ async function loadOptions(S, rv, und = 'BTCUSDT') {
       yl.push(e.slice(4, 6) + '.' + e.slice(2, 4)); }
     const fl = z.flat(), lo = fl.length ? Math.floor(Math.min(...fl) / 5) * 5 : 0, hi = fl.length ? Math.max(lo + 5, Math.ceil(Math.max(...fl) / 5) * 5) : 5;
     if (window.amsSurface) window.amsSurface.set({ xs, z, yl, lo, hi, xl: xs.map(x => ({ 10: '10Δ пут', 25: '25Δ пут', 50: 'ATM', 75: '25Δ кол', 90: '10Δ кол' })[x] || ''), xn: xs.map(x => x === 50 ? 'ATM' : x < 50 ? x + 'Δ пут' : (100 - x) + 'Δ кол') });
-    const ss = $('surfsub'); if (ss) ss.textContent = z.length ? `${z.length} ${z.length === 1 ? 'падеж' : 'падежа'} · Binance опции · обновено ${new Date().toLocaleTimeString('bg-BG', { timeZone: 'Europe/Sofia' })}` : 'няма данни'; }
+    const ss = $('surfsub'); if (ss) ss.textContent = z.length ? `${z.length} ${z.length === 1 ? 'падеж' : 'падежа'} · ${optSrc(und)} опции · обновено ${new Date().toLocaleTimeString('bg-BG', { timeZone: 'Europe/Sofia' })}` : 'няма данни'; }
   const all = ois.flat().map(o => { const [, e, k, t] = o.symbol.split('-'); return { e, k: +k, t, oi: +o.sumOpenInterest, m: mk.get(o.symbol) }; }).filter(o => o.oi > 0);
   const calls = all.filter(o => o.t === 'C'), puts = all.filter(o => o.t === 'P');
   if (show) dispatchEvent(new CustomEvent('ams-opt', { detail: { und, asset, rows: near.map(e => ({ e, c: calls.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0), p: puts.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0) })).filter(r => r.c + r.p > 0)  } }));   // put/call by expiry for the Volatility tab (vol.js)
@@ -878,7 +893,7 @@ async function loadOptions(S, rv, und = 'BTCUSDT') {
   const dPain = pain ? (S / pain[0] - 1) * 100 : 0, days = Math.max(0, Math.round((toT(e1) - now) / 864e5));
   const gv = gexVanna(all, S, toT, now, show, main ? 1 : (btcPx || S) / S), pk = v => main ? fmt(v) : kf(v);
   if (show) { drawLadder(S, cM, pM, pain && pain[0]);
-  $('optsub').textContent = `${near.length} ${near.length === 1 ? 'падеж' : 'падежа'} до ${near[near.length - 1].slice(4, 6)}.${near[near.length - 1].slice(2, 4)}`;
+  $('optsub').textContent = `${optSrc(und)} · ${near.length} ${near.length === 1 ? 'падеж' : 'падежа'} до ${near[near.length - 1].slice(4, 6)}.${near[near.length - 1].slice(2, 4)}`;
   $('optkv').innerHTML = [['Max pain (' + e1.slice(4, 6) + '.' + e1.slice(2, 4) + ', след ' + days + ' д.)', pain ? pk(pain[0]) : '–'], ['Пут/кол', fmt(pcr, 2)],
     ['Стена кол (над цената)', cWall ? `${pk(cWall[0])} · ${fmt(cWall[1], 0)} ${asset}` : '–'], ['Стена пут (под цената)', pWall ? `${pk(pWall[0])} · ${fmt(pWall[1], 0)} ${asset}` : '–'],
     ['Гама на дилърите', `${gex >= 0 ? '+' : ''}${fmt(gex / 1e6, Math.abs(gex) < 1e6 ? 2 : 1)} млн $ / 1%`], ['Очаквана / реална волат.', `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`]]

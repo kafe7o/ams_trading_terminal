@@ -1,6 +1,7 @@
 // AMS терминал - таб „Китове“: големите пазарни поръчки като кръгчета върху 1-минутните свещи,
 // нетният им натиск отгоре и списък с последните. За биткойн ги записва сървърът (live.js) и страницата ги чете от /whale;
 // за друг инструмент ги записва браузърът, докато страницата е отворена (същият записвач, пуснат от live_view.js).
+// За биткойн браузърът слуша и Bybit, OKX, Coinbase, Bitget и Binance спот, докато страницата е отворена.
 {
 const root = document.querySelector('.layer[data-l="whale"]'), cv = document.getElementById('whcv');
 if (root && cv) {
@@ -11,6 +12,25 @@ if (root && cv) {
   let C = SB.C, W = SB.W, last = 0, err = '', hours = 3, span = 3 * 3600e3, off = 0, mult = 2, min = 500e3, hot = null, marks = [], drag = null, geo = null;
   const use = () => { C = S.C; W = S.W; last = S.last; err = S.err; min = S.base * mult; };   // span: how much time is on screen; off: how far back from now its right edge is
   const GREEN = '#0ecb81', RED = '#f6465d';
+  // ---------- the other exchanges for BTC (Bybit, OKX, Coinbase, Bitget, Binance spot): the browser listens while the page is open.
+  // One big order arrives there as many small fills: they are put back together (Coinbase by the taker's order id, the rest by exchange, side and millisecond).
+  const XW = new Map(), XS = { Bybit: 0, OKX: 0, Coinbase: 0, Bitget: 0, 'Binance спот': 0 }, XMIN = 100e3; let XT0 = 0; let exf = 'all';
+  const grp = new Map(); function piece(ex, key, t, side, q, p) { const k = ex + '|' + key; let g = grp.get(k); if (!g) { g = { ex, t, side, q: 0, pq: 0, at: 0 }; grp.set(k, g); } g.q += q; g.pq += p * q; g.at = Date.now(); XS[ex] = Date.now(); }
+  setInterval(() => { const now = Date.now(); for (const [k, g] of grp) if (now - g.at > (g.ex === 'Coinbase' ? 1200 : 400)) { grp.delete(k); const p = g.pq / g.q, u = p * g.q; if (u >= XMIN) XW.set(k + '|' + g.t, { t: g.t, p, q: g.q, u, side: g.side, ex: g.ex }); }
+    const cut = now - 6.5 * 3600e3; for (const [k, x] of XW) if (x.t < cut) XW.delete(k); }, 250);
+  const XWS = {}; function xopen(ex, url, sub, on) { if (XWS[ex]) return; let ws; try { ws = new WebSocket(url); } catch (e) { return; } XWS[ex] = ws;
+    ws.onopen = () => { if (sub) ws.send(JSON.stringify(sub)); }; ws.onmessage = e => { try { on(JSON.parse(e.data)); } catch (x) {} };
+    ws.onclose = () => { XWS[ex] = null; setTimeout(() => xopen(ex, url, sub, on), 5000); }; }
+  setInterval(() => { for (const [ex, ws] of Object.entries(XWS)) if (ws && ws.readyState === 1) { if (ex === 'Bitget') ws.send('ping'); if (ex === 'Bybit') ws.send('{"op":"ping"}'); } }, 20e3);   // Bybit и Bitget затварят без ping
+  let xon = false; const xstart = () => { if (xon) return; xon = true; XT0 = Date.now();
+    xopen('Bybit', 'wss://stream.bybit.com/v5/public/linear', { op: 'subscribe', args: ['publicTrade.BTCUSDT'] }, d => { if (d.topic && d.data) for (const x of d.data) piece('Bybit', x.T + x.S, +x.T, x.S === 'Buy' ? 'buy' : 'sell', +x.v, +x.p); });
+    xopen('OKX', 'wss://ws.okx.com:8443/ws/v5/public', { op: 'subscribe', args: [{ channel: 'trades', instId: 'BTC-USDT-SWAP' }] }, d => { if (d.arg && d.data) for (const x of d.data) piece('OKX', x.ts + x.side, +x.ts, x.side, +x.sz * 0.01, +x.px); });   // 1 договор = 0,01 BTC
+    xopen('Coinbase', 'wss://ws-feed.exchange.coinbase.com', { type: 'subscribe', product_ids: ['BTC-USD'], channels: ['matches'] }, d => { if (d.type === 'match') piece('Coinbase', d.taker_order_id, Date.parse(d.time), d.side === 'sell' ? 'buy' : 'sell', +d.size, +d.price); });   // side е на чакащата поръчка: купувачът е от другата страна
+    xopen('Bitget', 'wss://ws.bitget.com/v2/ws/public', { op: 'subscribe', args: [{ instType: 'USDT-FUTURES', channel: 'trade', instId: 'BTCUSDT' }] }, d => { if (d.arg && d.data) for (const x of d.data) piece('Bitget', x.ts + x.side, +x.ts, x.side, +x.size, +x.price); });
+    xopen('Binance спот', 'wss://stream.binance.com:9443/ws/btcusdt@aggTrade', null, d => { if (d.e === 'aggTrade') piece('Binance спот', d.T + (d.m ? 's' : 'b'), +d.T, d.m ? 'sell' : 'buy', +d.q, +d.p); });
+  };
+  if (matchMedia('(pointer: fine)').matches) xstart();   // на компютър от отварянето на страницата, на телефон от първото отваряне на таба (батерия)
+  const exOf = x => x.ex || 'Binance', pool = () => { const a = [...W.values()]; if (S !== SB) return a; return a.concat([...XW.values()]).filter(x => exf === 'all' || exOf(x) === exf); };
   function draw() {
     const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
@@ -29,7 +49,7 @@ if (root && cv) {
     const lastC = [...C.values()].reduce((a, c) => c[0] > a[0] ? c : a), yl = Math.max(TOP, Math.min(h - B, Y(lastC[4]))); ctx.strokeStyle = amsA('w', .3); ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(L, yl); ctx.lineTo(w - R, yl); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = amsC('acc'); ctx.fillRect(w - R + 2, yl - 9, R - 4, 18); ctx.fillStyle = amsC('onacc'); ctx.textAlign = 'left'; ctx.fillText(px(lastC[4]), w - R + 8, yl);
     // the whales in view, and their net pressure per time bucket in the strip on top
-    const ws = [...W.values()].filter(x => x.t >= t0 && x.t <= t1 + 60e3 && x.u >= min).sort((a, b) => b.u - a.u), bMs = span / 60, nb = 60, net = new Array(nb).fill(0);
+    const ws = pool().filter(x => x.t >= t0 && x.t <= t1 + 60e3 && x.u >= min).sort((a, b) => b.u - a.u), bMs = span / 60, nb = 60, net = new Array(nb).fill(0);
     for (const x of ws) net[Math.max(0, Math.min(nb - 1, Math.floor((x.t - t0) / bMs)))] += x.side === 'buy' ? x.u : -x.u;
     const mx = Math.max(...net.map(Math.abs), 1), mid = 30, bwid = (w - L - R) / nb;
     ctx.fillStyle = amsC('mute'); ctx.textAlign = 'left'; ctx.fillText('нетен натиск на китовете', L, 8); ctx.strokeStyle = amsA('w', .12); ctx.beginPath(); ctx.moveTo(L, mid); ctx.lineTo(w - R, mid); ctx.stroke();
@@ -46,8 +66,10 @@ if (root && cv) {
     $('whstats').innerHTML = !ws.length ? `<p class="note" style="display:block">Няма поръчки над ${usd(min)} в този отрязък.</p>` :
       `<div class="whsum"><b class="${bu >= su ? 'L' : 'S'}">${bu >= su ? '+' : '−'}${usd(Math.abs(bu - su))}</b><span>нетно ${bu >= su ? 'купуват' : 'продават'}</span></div><div class="whbar"><i style="width:${tot ? bu / tot * 100 : 50}%"></i></div>
        <div class="kv"><div><span>Купили · ${buy.length} ${buy.length === 1 ? 'поръчка' : 'поръчки'}</span><b class="L">${usd(bu)}</b></div><div><span>Продали · ${sell.length} ${sell.length === 1 ? 'поръчка' : 'поръчки'}</span><b class="S">${usd(su)}</b></div><div><span>Най-голямата</span><b>${usd(top.u)} · ${top.side === 'buy' ? 'покупка' : 'продажба'}</b></div><div><span>Кога и къде</span><b>${hm(top.t)} · ${px(top.p)}</b></div></div>`;
+    if (S === SB && ws.length && exf === 'all') { const by = new Map(); for (const x of ws) { const o = by.get(exOf(x)) || [0, 0]; o[x.side === 'buy' ? 0 : 1] += x.u; by.set(exOf(x), o); }
+      $('whstats').innerHTML += `<div class="nh">По борси</div><div class="whex2">${[...by].sort((p, q) => (q[1][0] + q[1][1]) - (p[1][0] + p[1][1])).map(([n, [b, sl]]) => `<div><span>${n}</span><b class="${b >= sl ? 'L' : 'S'}">${b >= sl ? '+' : '−'}${usd(Math.abs(b - sl))}</b><small>${usd(b)} / ${usd(sl)}</small></div>`).join('')}</div>`; }
     const rows = [...ws].sort((a, b) => b.t - a.t).slice(0, 40);
-    $('whlist').innerHTML = rows.length ? rows.map(x => `<div class="whr ${x.side === 'buy' ? 'L' : 'S'}"><span>${hm(x.t)}</span><b>${x.side === 'buy' ? 'покупка' : 'продажба'}</b><em>${usd(x.u)}</em><span>${x.q.toLocaleString('bg-BG', { maximumFractionDigits: 1 })} ${S.unit}</span><span>${px(x.p)}</span></div>`).join('') : '';
+    $('whlist').innerHTML = rows.length ? rows.map(x => `<div class="whr ${x.side === 'buy' ? 'L' : 'S'}"><span>${hm(x.t)}</span><b>${x.side === 'buy' ? 'покупка' : 'продажба'}</b><em>${usd(x.u)}${S === SB ? `<small class="whex">${exOf(x)}</small>` : ''}</em><span>${x.q.toLocaleString('bg-BG', { maximumFractionDigits: 1 })} ${S.unit}</span><span>${px(x.p)}</span></div>`).join('') : '';
   }
   function feed(T, d, alerts) {
     const fresh = !T.full && T.last > 0; if (T.full) { T.C.clear(); T.W.clear(); } for (const c of d.candles) T.C.set(c[0], c);
@@ -69,8 +91,8 @@ if (root && cv) {
     else { if (!SX || SX.sym !== sym) { SX = mk(); SX.sym = sym; SX.unit = sym.replace(/USD[TC1]?$/, ''); } S = SX;
       if (x && x.sym === sym && x.rec) { try { feed(SX, x.rec.whales(SX.since), false); SX.base = x.wmin; SX.unit = x.unit; SX.pd = x.pd; SX.note = `записва се в браузъра ти от ${hm(x.t0)}, докато страницата е отворена`; } catch (e) { SX.err = 'Данните за този инструмент не се заредиха. Пробвам пак след малко.'; } }
       else { SX.err = x && x.err ? 'Данните за този инструмент не се заредиха. Пробвам пак след малко.' : 'Свързвам се с Binance…'; SX.note = ''; } }
-    if (S !== was) { off = 0; hot = null; tip.hidden = true; $('whstats').innerHTML = '<span class="skel">Зареждане…</span>'; $('whlist').innerHTML = ''; } use(); buttons(); $('whsince').textContent = S.note;
-    if (window.amsShown ? window.amsShown('whale') : root.classList.contains('on')) draw();
+    if (S !== was) { off = 0; hot = null; tip.hidden = true; $('whstats').innerHTML = '<span class="skel">Зареждане…</span>'; $('whlist').innerHTML = ''; } use(); buttons(); $('whsince').textContent = S.note + (S === SB ? ` · другите борси: от ${hm(XT0)}, докато страницата е отворена` : ''); $('whexf').hidden = S !== SB;
+    if (window.amsShown ? window.amsShown('whale') : root.classList.contains('on')) { if (S === SB) xstart(); draw(); }
   }
   const MAXB = 6 * 3600e3, clamp = () => { span = Math.max(10 * 60e3, Math.min(MAXB, span)); off = Math.max(0, Math.min(MAXB - span, off)); const b = $('whnow'); if (b) b.hidden = off < 30e3;
     root.querySelectorAll('[data-wh]').forEach(x => x.classList.toggle('on', off < 30e3 && Math.abs(+x.dataset.wh * 3600e3 - span) < 1000)); };
@@ -83,8 +105,9 @@ if (root && cv) {
     const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; let best = null;
     for (const m of marks) { const d = Math.hypot(m.x - mx, m.y - my); if (d <= m.r + 3 && (!best || m.r < best.r)) best = m; }
     const was = hot; hot = best ? best.w : null; if (was !== hot) draw();
-    tip.hidden = !hot; if (hot) { tip.innerHTML = `<b class="${hot.side === 'buy' ? 'L' : 'S'}">${hot.side === 'buy' ? 'Покупка' : 'Продажба'} ${usd(hot.u)}</b><span>${hot.q.toLocaleString('bg-BG', { maximumFractionDigits: 2 })} ${S.unit} на ${px(hot.p)} · ${new Date(hot.t).toLocaleTimeString('bg-BG')}</span>`; tip.style.left = Math.min(cv.clientWidth - 230, Math.max(6, mx + 14)) + 'px'; tip.style.top = Math.max(6, my - 46) + 'px'; } });
+    tip.hidden = !hot; if (hot) { tip.innerHTML = `<b class="${hot.side === 'buy' ? 'L' : 'S'}">${hot.side === 'buy' ? 'Покупка' : 'Продажба'} ${usd(hot.u)}</b><span>${hot.q.toLocaleString('bg-BG', { maximumFractionDigits: 2 })} ${S.unit} на ${px(hot.p)} · ${new Date(hot.t).toLocaleTimeString('bg-BG')}${S === SB ? ' · ' + exOf(hot) : ''}</span>`; tip.style.left = Math.min(cv.clientWidth - 230, Math.max(6, mx + 14)) + 'px'; tip.style.top = Math.max(6, my - 46) + 'px'; } });
   cv.addEventListener('pointerleave', () => { if (drag) return; hot = null; tip.hidden = true; draw(); });
+  root.addEventListener('click', e => { const f = e.target.closest('[data-wx]'); if (!f) return; exf = f.dataset.wx; root.querySelectorAll('[data-wx]').forEach(x => x.classList.toggle('on', x === f)); draw(); });
   root.addEventListener('click', e => { if (e.target.closest('#whnow')) { off = 0; clamp(); draw(); return; } const b = e.target.closest('[data-wh],[data-wm]'); if (!b) return; if (b.dataset.wh) { hours = +b.dataset.wh; span = hours * 3600e3; off = 0; } else { mult = +b.dataset.wm / 250e3; min = S.base * mult; }
     if (b.dataset.wh) clamp(); else root.querySelectorAll('[data-wm]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('ams_whale', JSON.stringify({ hours, min: mult * 250e3 })); } catch (e2) {} draw(); });
   try { const s = JSON.parse(localStorage.getItem('ams_whale') || '{}'); if ([1, 3, 6].includes(s.hours)) { hours = s.hours; span = hours * 3600e3; } if ([250e3, 500e3, 1e6, 5e6].includes(s.min)) { mult = s.min / 250e3; min = s.min; } } catch (e) {}

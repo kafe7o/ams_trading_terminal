@@ -166,7 +166,7 @@ async function trustBot() {
 
 // ---------- 3. where the options expect BTC: probability at each expiry (Breeden-Litzenberger, as in Thomas's videos) ----------
 function probs() {
-  const el = $('qprob'), o = A().optB; if (!el) return; if (!o) { el.innerHTML = '<p class="note">Чакам опциите на Binance…</p>'; return; }
+  const el = $('qprob'), o = A().optB; if (!el) return; if (!o) { el.innerHTML = '<p class="note">Чакам опциите (Deribit)…</p>'; return; }
   const S = A().isBTC() && A().mark ? A().mark : o.S, now = Date.now(), list = o.near.filter(([, t]) => t - now > 6 * 3600e3).slice(0, 3);
   const cols = list.map(([e, t]) => { const T = (t - now) / 31536e6, sm = o.marks.filter(m => m.symbol.startsWith('BTC-' + e + '-') && +m.markIV > 0).map(m => { const p = m.symbol.split('-'); return { k: +p[2], c: p[3] === 'C', iv: +m.markIV }; });
     const pts = [...new Set(sm.map(x => x.k))].sort((a, b) => a - b).map(k => { const x = sm.find(y => y.k === k && y.c === k >= S) || sm.find(y => y.k === k); return [k, x.iv]; });   // the out-of-the-money side of each strike: the one that trades
@@ -182,7 +182,7 @@ function probs() {
   el.innerHTML = `<table class="qt"><thead><tr><th>Цената на падежа</th>${cols.map(c => `<th>${day(c.e)}<small>${c.T * 365 < 1.5 ? f(c.T * 8760) + ' ч' : f(c.T * 365) + ' д'}</small></th>`).join('')}</tr></thead><tbody>`
     + lv.map(([n, K, s]) => `<tr><td>${s < 0 ? 'под' : 'над'} ${f(K)} <small>${n}</small></td>${cols.map(c => { const p = s < 0 ? 1 - c.above(K) : c.above(K); return `<td class="${p >= 0.3 ? (s < 0 ? 'S' : 'L') : ''}">${pr(p)}</td>`; }).join('')}</tr>`).join('')
     + `<tr class="sum"><td>Средата</td>${cols.map(c => `<td>${f(c.mid)}</td>`).join('')}</tr><tr class="sum"><td>2 от 3 пъти между</td>${cols.map(c => `<td>${f(c.r68[0])}–<wbr>${f(c.r68[1])}</td>`).join('')}</tr></tbody></table>`
-    + `<p class="note">Смята се от цените на опциите на BTC в Binance при цена ${f(S)}: това е какво е заложил пазарът, не прогноза. Шансът цената само да докосне нивото преди падежа е около два пъти по-голям от шанса да е отвъд него на падежа.</p>`;
+    + `<p class="note">Смята се от цените на опциите на BTC в Deribit (около 93% от пазара на опции) при цена ${f(S)}: това е какво е заложил пазарът, не прогноза. Шансът цената само да докосне нивото преди падежа е около два пъти по-голям от шанса да е отвъд него на падежа.</p>`;
 }
 
 // ---------- 4. volatility forecast: GARCH(1,1) on the daily candles (Thomas: forecast the move before placing the stop) ----------
@@ -229,29 +229,6 @@ async function ictCheck() {
   } catch (e) { el.innerHTML = `<p class="err">Не стана: ${A().esc(e.message || e)}</p>`; }
   finally { ictBusy = false; }
 }
-
-// ---------- 6. order flow imbalance at the best bid and ask, live (Cont, Kukanov and Stoikov, 2011) ----------
-let ofiWs = null, ofiAt = 0, ofiPrev = null; const OFI = [];   // one bucket per second: [sec, e, mid, depth sum, n]
-function ofiOpen() { let ws; try { ws = new WebSocket('wss://fstream.binance.com/public/stream?streams=btcusdt@bookTicker'); } catch (e) { return; } ofiWs = ws; ofiAt = Date.now(); ofiPrev = null;
-  ws.onmessage = ev => { if (ws !== ofiWs) return; let d; try { d = JSON.parse(ev.data).data; } catch (e) { return; } if (!d) return; ofiAt = Date.now();
-    const b = +d.b, B = +d.B, a = +d.a, Q = +d.A, p = ofiPrev; ofiPrev = { b, B, a, Q }; if (!p) return;
-    const e = (b >= p.b ? B : 0) - (b <= p.b ? p.B : 0) - (a <= p.a ? Q : 0) + (a >= p.a ? p.Q : 0), sec = Math.floor((d.T || Date.now()) / 1000);   // what was added on the bid minus what was added on the ask
-    let x = OFI[OFI.length - 1]; if (!x || x[0] !== sec) { x = [sec, 0, 0, 0, 0]; OFI.push(x); if (OFI.length > 900) OFI.shift(); } x[1] += e; x[2] = (a + b) / 2; x[3] += (B + Q) / 2; x[4]++; };
-  ws.onclose = ws.onerror = () => { if (ws === ofiWs) ofiWs = null; }; }
-function ofiDraw() {
-  const el = $('qofi'); if (!el) return; const now = Math.floor(Date.now() / 1000);
-  if (OFI.length < 3) { el.innerHTML = '<p class="note">Свързвам се с потока на най-добрата цена в Binance…</p>'; return; }
-  const win = s => { const a = OFI.filter(x => x[0] > now - s); if (a.length < 2) return null; const e = a.reduce((t, x) => t + x[1], 0), dep = a.reduce((t, x) => t + x[3], 0) / a.reduce((t, x) => t + x[4], 0); return { e, z: e / (dep || 1), dp: a[a.length - 1][2] - a[0][2] }; };
-  const bar = (n, s) => { const w = win(s); if (!w) return `<div class="ofr"><span>${n}</span><i></i><b>–</b></div>`; const v = Math.tanh(w.z / 4), pc = Math.abs(v) * 50;
-    return `<div class="ofr"><span>${n}</span><i><em class="${v >= 0 ? 'L' : 'S'}" style="${v >= 0 ? 'left:50%' : 'right:50%'};width:${pc}%"></em></i><b class="${w.e >= 0 ? 'L' : 'S'}">${sg(w.e, 1)} BTC</b><small>цена ${sg(w.dp, 1)} $</small></div>`; };
-  const g = []; for (let s = now - 600; s < now; s += 10) { const a = OFI.filter(x => x[0] >= s && x[0] < s + 10); if (a.length >= 5) g.push([a.reduce((t, x) => t + x[1], 0), a[a.length - 1][2] - a[0][2]]); }   // 10-second pieces: does the imbalance explain the move?
-  let r2 = null; if (g.length >= 20) { const mx = g.reduce((t, x) => t + x[0], 0) / g.length, my = g.reduce((t, x) => t + x[1], 0) / g.length; let sxy = 0, sxx = 0, syy = 0; for (const [x, y] of g) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; syy += (y - my) ** 2; } r2 = sxx && syy ? sxy * sxy / (sxx * syy) : 0; }
-  el.innerHTML = bar('10 секунди', 10) + bar('1 минута', 60) + bar('5 минути', 300)
-    + `<p class="note">Зелено: купувачите добавят на най-добрата цена или вдигат цената, по-бързо отколкото продавачите. Червено: обратното. ${r2 == null ? 'След около 4 минути тук ще излезе и доколко дисбалансът обяснява движението сега.' : `През последните 10 минути дисбалансът обяснява <b>${f(r2 * 100)}%</b> от движението на цената на всеки 10 секунди${r2 >= 0.3 ? ': сега книгата води цената' : r2 < 0.1 ? ': сега цената се движи от друго (сделки, новини)' : ''}.`} Записва се, докато този таб е отворен.</p>`;
-}
-setInterval(() => { const shown = (window.amsShown ? window.amsShown('quant') : document.querySelector('.layer.on')?.dataset.l === 'quant') && !document.hidden;
-  if (ofiWs && (!shown || Date.now() - ofiAt > 20e3)) { const w = ofiWs; ofiWs = null; try { w.close(); } catch (e) {} if (!shown) OFI.length = 0; }
-  if (shown && !ofiWs) ofiOpen(); if (shown) ofiDraw(); }, 1000);
 
 // ---------- wiring ----------
 let mcT = 0;
