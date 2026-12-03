@@ -447,7 +447,7 @@ function showForming() {
   const el = $('px'), prev = +el.dataset.v || 0; el.textContent = pf(forming.c); el.dataset.v = forming.c;   // the header shows the same last price as the chart
   if (prev && prev !== forming.c) { el.classList.remove('up', 'dn'); void el.offsetWidth; el.classList.add(forming.c > prev ? 'up' : 'dn'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('up', 'dn'), 700); }
   if (hudI == null || hudI >= ovX.length - 1) hud(null);
-  lockOsc(); drawOv();
+  drawOv();   // no lockOsc here: a WINDOW scale stretched by hand stays stretched until a double click, as on TradingView
 }
 setInterval(tickLive, 2000);
 
