@@ -59,14 +59,15 @@ button{width:100%;height:46px;margin-top:6px;border:0;border-radius:9px;backgrou
 button:hover{filter:brightness(1.08)}button:active{transform:translateY(1px)}button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .err{margin:0 0 18px;padding:10px 12px;border:1px solid rgba(246,70,93,.5);border-radius:9px;background:rgba(246,70,93,.08);color:#ff9aa7;font-size:13px}
 .foot{margin-top:28px;font:11.5px var(--mono);color:var(--mute)}
-@media(max-width:820px){body{grid-template-columns:1fr}.art{display:none}main{align-content:start;padding-top:14vh}}
-@media(prefers-reduced-motion:no-preference){.art .ln{stroke-dasharray:2400;stroke-dashoffset:2400;animation:d 2.2s .15s cubic-bezier(.2,.7,.2,1) forwards}@keyframes d{to{stroke-dashoffset:0}}}
+@media(max-width:820px){body{grid-template-columns:1fr;grid-template-rows:150px 1fr}.art{border-right:0;border-bottom:1px solid var(--line)}.art .tag{display:none}main{align-content:start;padding-top:6vh}}
+@media(prefers-reduced-motion:no-preference){.art .ln{stroke-dasharray:1;stroke-dashoffset:1;animation:d 2s .25s linear forwards}@keyframes d{to{stroke-dashoffset:0}}
+.art .cd{transform-box:fill-box;transform-origin:center;transform:scaleY(0);opacity:0;animation:c .55s calc(.2s + var(--i) * 90ms) cubic-bezier(.2,.8,.2,1) forwards}@keyframes c{to{transform:scaleY(1);opacity:1}}}
 </style></head><body>
 <div class="art" aria-hidden="true"><svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice">
 <g stroke="#17181b" stroke-width="1">${[1, 2, 3, 4, 5].map(i => `<path d="M0 ${i * 100}H800"/>`).join('')}${[1, 2, 3, 4, 5, 6, 7].map(i => `<path d="M${i * 100} 0V600"/>`).join('')}</g>
 <g>${[[60, 392, 430, 380, 446, 1], [100, 404, 372, 360, 420, 0], [140, 372, 398, 362, 410, 1], [180, 398, 344, 330, 404, 0], [220, 344, 362, 336, 376, 1], [260, 362, 318, 306, 368, 0], [300, 318, 300, 284, 330, 0], [340, 300, 330, 290, 340, 1], [380, 330, 276, 262, 336, 0], [420, 276, 290, 262, 302, 1], [460, 290, 240, 226, 296, 0], [500, 240, 256, 228, 270, 1], [540, 256, 206, 196, 262, 0], [580, 206, 222, 194, 236, 1], [620, 222, 176, 162, 228, 0], [660, 176, 150, 138, 186, 0], [700, 150, 168, 140, 180, 1], [740, 168, 126, 112, 174, 0]]
-  .map(([x, o, c, hi, lo, dn]) => `<path d="M${x} ${hi}V${lo}" stroke="${dn ? '#f6465d' : '#0ecb81'}" stroke-width="1.5" opacity=".55"/><rect x="${x - 9}" y="${Math.min(o, c)}" width="18" height="${Math.abs(o - c)}" fill="${dn ? '#f6465d' : '#0ecb81'}" opacity=".55"/>`).join('')}</g>
-<path class="ln" d="M20 430C120 420 160 380 240 366S360 330 420 300S520 250 580 226S700 170 790 128" fill="none" stroke="#ff7a17" stroke-width="2"/></svg>
+  .map(([x, o, c, hi, lo, dn], i) => `<g class="cd" style="--i:${i}"><path d="M${x} ${hi}V${lo}" stroke="${dn ? '#f6465d' : '#0ecb81'}" stroke-width="1.5" opacity=".55"/><rect x="${x - 9}" y="${Math.min(o, c)}" width="18" height="${Math.abs(o - c)}" fill="${dn ? '#f6465d' : '#0ecb81'}" opacity=".55"/></g>`).join('')}</g>
+<path class="ln" pathLength="1" d="M20 430C120 420 160 380 240 366S360 330 420 300S520 250 580 226S700 170 790 128" fill="none" stroke="#ff7a17" stroke-width="2"/></svg>
 <div class="tag"><b>AMS терминал</b>BTCUSDT.P · бот · книга на живо · опции · макро</div></div>
 <main>
 <div class="brand"><svg width="40" height="40" viewBox="0 0 30 30" aria-hidden="true"><defs><clipPath id="lg"><circle cx="15" cy="15" r="11.7"/></clipPath></defs><circle cx="15" cy="15" r="11.7" fill="#0d0d0d"/><image href="/logo.png" x="3.3" y="3.3" width="23.4" height="23.4" clip-path="url(#lg)" preserveAspectRatio="xMidYMid slice"/><circle cx="15" cy="15" r="13" fill="none" stroke="#2c2f34" stroke-width="1.6"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="#ff7a17" stroke-width="1.6" stroke-linecap="round"/></svg>AMS терминал</div>

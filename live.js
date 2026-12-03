@@ -143,7 +143,7 @@ function start(rec, log = console.log, opt = {}) {   // opt.light: the website o
   const timers = [], socks = new Set(); let dead = false;   // stop(): the browser recorder of another contract is closed when you pick a different one
   // Binance blocks an address that asks too much (418/429) and makes the block longer if the asking goes on: once told to stop, nothing more is asked until the time it gave has passed
   let banUntil = 0, banN = 0;
-  const getJ = async u => { const fut = u.includes('fapi.binance.com'); if (fut && Date.now() < banUntil) throw new Error('пауза');
+  const getJ = async u => { const fut = u.includes('fapi.binance.com'); if (fut && Date.now() < banUntil) throw new Error('пауза'); if (fut && banUntil && /спря заявките/.test(rec.status.rest || '')) rec.status.rest = 'паузата от Binance изтече';   // the old notice must not stay after its hour has passed
     const r = await fetch(u);
     if (fut && (r.status === 418 || r.status === 429)) { const ra = +(r.headers && r.headers.get && r.headers.get('retry-after')) || 0; banN++; banUntil = Date.now() + Math.max(ra * 1000 + 5000, Math.min(6 * 3600e3, 5 * 60e3 * 2 ** (banN - 1)));
       rec.status.rest = 'Binance спря заявките от този адрес до ' + new Date(banUntil).toISOString().slice(11, 16) + ' UTC'; throw new Error(r.status); }
