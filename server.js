@@ -123,7 +123,7 @@ const server = http.createServer((req, res) => {
   const m = req.url.match(/^\/p\/(fapi|eapi)(\/.*)$/) || req.url.match(/^\/p\/(drb)(\/api\/v2\/public\/get_volatility_index_data\?.*)$/);
   if (m) return proxy(m[1], m[2], res);
   const f = path.join(__dirname, pathOnly === '/' ? 'index.html' : path.basename(pathOnly));
-  if (!f.startsWith(__dirname) || !fs.existsSync(f) || /^(auth|server)\.js$|^\.|\.(bat|yaml|yml|md)$|^package\.json$/.test(path.basename(f))) { res.writeHead(404); return res.end('not found'); }
+  if (!f.startsWith(__dirname) || f.includes(path.sep + 'tests' + path.sep) || !fs.existsSync(f) || /^(auth|server)\.js$|^\.|\.(bat|yaml|yml|md)$|^package\.json$/.test(path.basename(f))) { res.writeHead(404); return res.end('not found'); }
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); fs.createReadStream(f).on('error', () => { try { res.destroy(); } catch (e) {} }).pipe(res);
 });
 server.on('error', e => { if (e.code === 'EADDRINUSE') { console.log('Терминалът вече върви в друг прозорец. Този може да го затвориш.'); process.exit(0); } throw e; });
