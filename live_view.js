@@ -79,7 +79,7 @@ async function pull() {
 }
 
 // ---------- view state ----------
-const ON = (() => { try { return Object.assign({ heat: true, fp: true, liq: true, book: true, ev: true }, JSON.parse(localStorage.getItem('ams_live') || '{}')); } catch { return { heat: true, fp: true, liq: true, book: true, ev: true }; } })();
+const ON = (() => { try { return Object.assign({ heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }, JSON.parse(localStorage.getItem('ams_live') || '{}')); } catch { return { heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }; } })();
 const V = { tf: +(localStorage.getItem('ams_tf') || 1), barW: 12, off: 0, pz: 1, mouse: null, drag: null };
 let bars = [], heatAgg = new Map(), qRef = 1;
 
@@ -162,6 +162,18 @@ function paint() {
   g.strokeStyle = amsA('w', .05); g.lineWidth = 1;
   for (let p = Math.ceil(pLo / pStep) * pStep; p <= pHi; p += pStep) { g.beginPath(); g.moveTo(0, Math.round(Y(p)) + 0.5); g.lineTo(R, Math.round(Y(p)) + 0.5); g.stroke(); }
 
+  // карта на бъдещите ликвидации (оценка, liqmap.js): ленти от десния край; червено под цената = лонгове, които ще изгорят, ако цената слезе дотам,
+  // зелено над цената = шортове, ако се качи. Най-голямото струпване над и под цената е „магнит“ с надпис.
+  const lmLab = [];
+  if (ON.lmap && window.amsLiqMap) { const lm = window.amsLiqMap.get(X() ? X().sym : 'BTCUSDT');
+    if (lm && lm.ok) { const st = lm.step, hpx = Math.max(1, (plotB - top) / (pHi - pLo) * st), maxW = Math.min(260, R * 0.3), vis = [];
+      for (const [B, red] of [[lm.L, true], [lm.S, false]]) for (const [k, v] of B) if (k >= pLo - st && k <= pHi + st && (red ? k < last : k > last)) vis.push([k, v, red]);
+      const mx = Math.max(1, ...vis.map(x => x[1]));
+      for (const [k, v, red] of vis) { const w = maxW * v / mx; g.fillStyle = red ? `rgba(246,70,93,${(0.25 + 0.55 * v / mx).toFixed(3)})` : `rgba(14,203,129,${(0.25 + 0.55 * v / mx).toFixed(3)})`; g.fillRect(R - w, Y(k + st / 2), w, Math.max(1, hpx - 0.5)); }
+      const mag = red => { let best = null; const B = red ? lm.L : lm.S; for (const [k] of B) { if (red ? k >= last : k <= last) continue; if (Math.abs(k - last) / last > 0.12) continue; let s3 = 0; for (let d = -2; d <= 2; d++) s3 += B.get(k + d * st) || 0; if (!best || s3 > best[1]) best = [k, s3]; } return best; };
+      for (const red of [false, true]) { const b = mag(red); if (!b || b[1] < 1e6) continue; const y = Y(b[0]); if (y < top + 8 || y > plotB - 8) continue;
+        lmLab.push({ x: R - 6, y, c: red ? amsC('dn2') : amsC('up2'), t: `магнит ${red ? '↓' : '↑'} ${pb(b[0])} · ${red ? 'лонгове' : 'шортове'} ${usd(b[1])} · ${b[0] > last ? '+' : '−'}${fmt(Math.abs(b[0] / last - 1) * 100, 1)}%` }); } }
+    else if (lm && lm.err) lmLab.push({ x: R - 6, y: top + 12, c: amsC('mute'), t: 'картата на ликвидациите не се зареди: ' + lm.err }); }
   // candles / footprint
   const showCells = ON.fp && bw >= 64;
   for (let i = i0; i <= i1; i++) {
@@ -193,28 +205,10 @@ function paint() {
   }
 
   // liquidations: red = longs closed by force, green = shorts closed by force. Close ones in a candle are added into one bubble
-  // and the $ amount is written in it (or next to it). Zones = the prices where most was liquidated in the whole record.
+  // and the $ amount is written in it (or next to it).
   if (ON.liq) {
     const ms = V.tf * 60e3, idx = new Map(), tA = bars[i0].t, tB = bars[i1].t + ms, kf = v => v >= 1e6 ? fmt(v / 1e6, v >= 1e7 ? 0 : 1) + 'М' : v >= 1e3 ? fmt(v / 1e3, 0) + 'к' : '<1к';
     for (let i = i0; i <= i1; i++) idx.set(bars[i].t, i);
-    const zl = [];
-    { // zones
-      const zb = Math.max(step, Math.round(last * 0.001 / step) * step), bins = { long: new Map(), short: new Map() };
-      for (const L of D.liq) { const k = Math.floor(L.p / zb), o = bins[L.side].get(k) || { v: 0, n: 0 }; o.v += L.p * L.q; o.n++; bins[L.side].set(k, o); }
-      g.font = '600 10.5px JetBrains Mono, Consolas, monospace'; g.textAlign = 'left';
-      for (const side of ['long', 'short']) {
-        const B = bins[side], mx = Math.max(0, ...[...B.values()].map(o => o.v)), th = Math.max(150e3, mx * 0.3), Z = [];
-        for (const k of [...B.keys()].sort((x, y) => x - y)) { const o = B.get(k); if (o.v < th) continue; const z = Z[Z.length - 1]; if (z && k - z.k1 <= 1) { z.k1 = k; z.v += o.v; z.n += o.n; } else Z.push({ k0: k, k1: k, v: o.v, n: o.n }); }
-        const red = side === 'long', col = red ? '246,70,93' : '14,203,129';
-        for (const z of Z.sort((x, y) => y.v - x.v).slice(0, 3)) {
-          const y0 = Y((z.k1 + 1) * zb), y1 = Y(z.k0 * zb); if (y1 < top || y0 > plotB) continue;
-          g.fillStyle = `rgba(${col},.09)`; g.fillRect(0, y0, R, Math.max(4, y1 - y0));
-          g.strokeStyle = `rgba(${col},.55)`; g.lineWidth = 1; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, y0 + 0.5); g.lineTo(R, y0 + 0.5); g.moveTo(0, Math.max(y0 + 4, y1) - 0.5); g.lineTo(R, Math.max(y0 + 4, y1) - 0.5); g.stroke(); g.setLineDash([]);
-          const t = `зона: ликвидирани ${red ? 'лонгове' : 'шортове'} ${usd(z.v)} · ${z.n} бр.`, w = g.measureText(t).width + 10, ty = Math.max(top + 9, Math.min(plotB - 9, y0 - 9));
-          zl.push({ t, w, ty, col });
-        }
-      }
-    }
     const grp = new Map(), band = Math.max(step, (pHi - pLo) / (plotB - top) * 14);   // about 14 px of price
     for (const L of D.liq) {
       if (L.t < tA || L.t >= tB) continue;
@@ -237,10 +231,8 @@ function paint() {
       if (hit(x, y, w)) continue; used.push({ x, y, w }); out++;
       g.fillStyle = amsA('bg', .78); g.fillRect(x - w / 2, y - 7, w, 14); g.fillStyle = b.red ? amsC('dn2') : amsC('up2'); g.fillText(s, x, y + 0.5);
     }
-    g.font = '600 10.5px JetBrains Mono, Consolas, monospace'; g.textAlign = 'left';
-    zl.sort((p, q) => p.ty - q.ty); for (let i = 1; i < zl.length; i++) if (zl[i].ty - zl[i - 1].ty < 17) zl[i].ty = zl[i - 1].ty + 17;   // надписите на зоните не се качват един върху друг
-    for (const z of zl) { if (z.ty > plotB - 8) continue; g.fillStyle = amsA('bg', .85); g.fillRect(6, z.ty - 8, z.w, 16); g.fillStyle = `rgb(${z.col})`; g.fillText(z.t, 11, z.ty + 0.5); }
   }
+  for (const m of lmLab) { g.font = '600 10.5px JetBrains Mono, Consolas, monospace'; g.textAlign = 'right'; const w = g.measureText(m.t).width + 10; g.fillStyle = amsA('bg', .88); g.fillRect(m.x - w, m.y - 8, w, 16); g.fillStyle = m.c; g.fillText(m.t, m.x - 5, m.y + 0.5); }   // магнитите отгоре, за да се четат
   // order-flow events on the map: ◆ rejection, □ absorption (pulled orders only in the log)
   {
     const ms = V.tf * 60e3, idx = new Map(); for (let i = i0; i <= i1; i++) idx.set(bars[i].t, i);
@@ -307,6 +299,8 @@ function paint() {
     const lines = [`${hm(b.t)} · ${pb(p)} $`, qb + qa > 0 ? `в книгата: ${qf(qb + qa)} ${unit()} (${qb >= qa ? 'купувачи' : 'продавачи'})` : 'в книгата: празно', b.hasFp ? `сделки тук: купени ${qf(buy)} · продадени ${qf(sell)}` : 'сделки: преди записа', `свещ: делта ${b.buy - b.sell >= 0 ? '+' : ''}${qf(b.buy - b.sell)} ${unit()}`];
     const near = D.liq.filter(L => Math.abs(Y(L.p) - M.y) < 10 && Math.abs(L.t - b.t - V.tf * 30e3) < V.tf * 60e3);
     if (near.length) { const sum = sd => near.filter(L => L.side === sd).reduce((a, L) => a + L.p * L.q, 0), l = sum('long'), sh = sum('short'); if (l) lines.push(`ликвидирани лонгове: ${usd(l)}`); if (sh) lines.push(`ликвидирани шортове: ${usd(sh)}`); }
+    if (ON.lmap && window.amsLiqMap) { const lm = window.amsLiqMap.get(X() ? X().sym : 'BTCUSDT'); if (lm && lm.ok) { const kk = Math.round(p / lm.step) * lm.step; let l = 0, sh = 0; for (let d = -1; d <= 1; d++) { l += lm.L.get(kk + d * lm.step) || 0; sh += lm.S.get(kk + d * lm.step) || 0; }
+      if (l >= 1e4 && p < last) lines.push(`ще изгорят тук лонгове: ~${usd(l)} (оценка)`); if (sh >= 1e4 && p > last) lines.push(`ще изгорят тук шортове: ~${usd(sh)} (оценка)`); } }
     for (const e of D.ev.filter(e => Math.abs(Y(e.p) - M.y) < 9 && Math.floor(e.t / (V.tf * 60e3)) * V.tf * 60e3 === b.t).slice(-2)) lines.push(evText(e));
     g.font = '11px JetBrains Mono, Consolas, monospace'; const tw = Math.max(...lines.map(l => g.measureText(l).width)) + 18, th = lines.length * 16 + 10;
     let tx = M.x + 14, ty = M.y + 14; if (tx + tw > R) tx = M.x - tw - 14; if (ty + th > plotB) ty = M.y - th - 14;
@@ -385,7 +379,7 @@ for (const b of document.querySelectorAll('.tf[data-tf]')) { b.classList.toggle(
   b.addEventListener('click', () => { V.tf = +b.dataset.tf; V.off = 0; V.barW = V.tf === 1 ? 12 : 16; dirty = true; document.querySelectorAll('.tf[data-tf]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('ams_tf', V.tf); } catch {} draw(); }); }
 function setHint() {
   const live = !host.hidden, h = $('hint'); if (!h) return;
-  const t = live ? `по-ярко = повече ${unit()} в книгата · ◆ отблъскване · □ поглъщане · ● ликвидации в $ (червено: лонгове, зелено: шортове) · колелце = време · влачи скалата вдясно = цена · влачи = мести` + (D !== DB ? ' · за този инструмент записът върви, докато страницата е отворена' : (window.ams && window.ams.isFx && window.ams.isFx() ? ' · книгата е на BTCUSDT.P: за валутните двойки няма книга' : '') + (LOCAL || (window.AMS_CLOUD && !DB.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена')) : ''; if (h.dataset.raw !== t) { h.dataset.raw = t; h.textContent = t; } h.hidden = !live;
+  const t = live ? `по-ярко = повече ${unit()} в книгата · ◆ отблъскване · □ поглъщане · ● станали ликвидации в $ (червено: лонгове, зелено: шортове) · ленти вдясно = къде ще изгорят позиции, ако цената стигне дотам (оценка) · колелце = време · влачи скалата вдясно = цена · влачи = мести` + (D !== DB ? ' · за този инструмент записът върви, докато страницата е отворена' : (window.ams && window.ams.isFx && window.ams.isFx() ? ' · книгата е на BTCUSDT.P: за валутните двойки няма книга' : '') + (LOCAL || (window.AMS_CLOUD && !DB.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена')) : ''; if (h.dataset.raw !== t) { h.dataset.raw = t; h.textContent = t; } h.hidden = !live;
 }
 const setView = v => {
   const live = v === 'live', tv = v === 'tv', fr = $('tvframe'); if (live && !window.AMS_CLOUD) ensureRec();
