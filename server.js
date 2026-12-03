@@ -127,6 +127,22 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); fs.createReadStream(f).on('error', () => { try { res.destroy(); } catch (e) {} }).pipe(res);
 });
 server.on('error', e => { if (e.code === 'EADDRINUSE') { console.log('Терминалът вече върви в друг прозорец. Този може да го затвориш.'); process.exit(0); } throw e; });
+
+// Finnhub (free key in FINNHUB_KEY): before anything is moved onto it, find out what the free plan really gives. The answer shows in /health, the key never leaves the server.
+async function fhProbe() {
+  const key = (process.env.FINNHUB_KEY || '').trim(), st = rec.status.fh = { key: key ? 'има (' + key.length + ' знака)' : 'няма' }; if (!key) return;
+  const rest = async (name, path) => { try { const r = await fetch('https://finnhub.io/api/v1' + path + (path.includes('?') ? '&' : '?') + 'token=' + key), t = await r.text(); st[name] = r.status + ' ' + t.replace(/\s+/g, ' ').slice(0, 110); } catch (e) { st[name] = 'грешка ' + String(e.message || e).slice(0, 60); } };
+  const now = Math.floor(Date.now() / 1000);
+  await rest('quote', '/quote?symbol=AAPL'); await rest('stockCandle', `/stock/candle?symbol=AAPL&resolution=60&from=${now - 5 * 86400}&to=${now}`);
+  await rest('fxCandle', `/forex/candle?symbol=OANDA:EUR_USD&resolution=60&from=${now - 2 * 86400}&to=${now}`); await rest('fxRates', '/forex/rates?base=USD'); await rest('fxSymbols', '/forex/symbol?exchange=oanda');
+  try { const ws = new WebSocket('wss://ws.finnhub.io?token=' + key), n = {}; st.ws = 'свързвам'; let first = '';
+    ws.onopen = () => { st.ws = 'отворен'; for (const s of ['AAPL', 'OANDA:EUR_USD', 'OANDA:USD_JPY', 'FXCM:EUR/USD', 'FX:EURUSD', 'BINANCE:BTCUSDT']) ws.send(JSON.stringify({ type: 'subscribe', symbol: s })); };
+    ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } if (m.type === 'trade') for (const d of m.data || []) n[d.s] = (n[d.s] || 0) + 1; else if (!first && m.type !== 'ping') first = String(ev.data).slice(0, 120); st.wsMsgs = n; if (first) st.wsOther = first; };
+    ws.onerror = () => { st.ws = 'грешка'; }; ws.onclose = e => { st.ws += ' · затворен ' + (e.code || ''); };
+    setTimeout(() => { st.ws += ' · слушах 60 s'; try { ws.close(); } catch (e) {} }, 60e3);
+  } catch (e) { st.ws = 'грешка ' + String(e.message || e).slice(0, 60); }
+}
+
 if (require.main === module) (async () => {
   rec.load();
   // During a deploy Render starts this new version while the previous one is still answering at the public address.
@@ -140,6 +156,7 @@ if (require.main === module) (async () => {
   };
   if (CLOUD) {
     await handoff(); live.start(rec);
+    fhProbe();
     server.listen(+process.env.PORT, '0.0.0.0', () => console.log('AMS терминал в облака на порт ' + process.env.PORT));
     const me = process.env.RENDER_EXTERNAL_URL;   // the free Render plan sleeps after 15 min without visits: knock on our own door every 10 min
     if (me) setInterval(() => fetch(me + '/ping').catch(() => {}), 10 * 60e3);
