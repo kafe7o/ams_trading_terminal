@@ -850,7 +850,7 @@ async function loadOptions(S, rv, und = 'BTCUSDT') {
     const ss = $('surfsub'); if (ss) ss.textContent = z.length ? `${z.length} падежа · Binance опции · на минута` : 'няма данни'; }
   const all = ois.flat().map(o => { const [, e, k, t] = o.symbol.split('-'); return { e, k: +k, t, oi: +o.sumOpenInterest, m: mk.get(o.symbol) }; }).filter(o => o.oi > 0);
   const calls = all.filter(o => o.t === 'C'), puts = all.filter(o => o.t === 'P');
-  if (main) dispatchEvent(new CustomEvent('ams-opt', { detail: near.map(e => ({ e, c: calls.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0), p: puts.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0) })).filter(r => r.c + r.p > 0) }));   // put/call by expiry for the Volatility tab (vol.js)
+  if (show) dispatchEvent(new CustomEvent('ams-opt', { detail: { und, asset, rows: near.map(e => ({ e, c: calls.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0), p: puts.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0) })).filter(r => r.c + r.p > 0)  } }));   // put/call by expiry for the Volatility tab (vol.js)
   const pcr = puts.reduce((s, o) => s + o.oi, 0) / (calls.reduce((s, o) => s + o.oi, 0) || 1);
   const e1 = near.find(e => toT(e) - now < 8 * 864e5) || near[0], x1 = all.filter(o => o.e === e1);
   const strikes = [...new Set(x1.map(o => o.k))].sort((a, b) => a - b);
