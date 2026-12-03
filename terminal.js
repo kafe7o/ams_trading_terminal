@@ -1024,6 +1024,54 @@ async function loadHead() {   // everything about a contract that is not BTC: th
     if (X.length > 80) { ictS = computeICT(X, []); ictS.sym = S; ictS.src = X; ictS.c = X[X.length - 1].c; VS.ict = ictS.factors; } } catch (e) { VS.ict = []; }
   renderFactors(); renderZones(); drawOv();
 }
+// ---------- Varchev's two rules for US stocks and index funds (he teaches them for stocks and indices): no entries in the first 30 minutes after the US open, and where the price stands against its 200-day average ----------
+const NYH = '2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24'.split(' ');   // NYSE holidays (nyse.com)
+const NYE = ['2026-11-27', '2026-12-24', '2027-11-26'];   // the days NYSE closes at 13:00
+const NYF = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' });
+const nyAt = t => { const p = {}; for (const x of NYF.formatToParts(new Date(t))) p[x.type] = x.value; return { d: `${p.year}-${p.month}-${p.day}`, m: +p.hour * 60 + +p.minute, wd: p.weekday }; };
+const nyDay = p => !/Sat|Sun/.test(p.wd) && !NYH.includes(p.d);
+function usSession(t) {   // open now (and for how many minutes), or when it opens next
+  const p = nyAt(t); if (nyDay(p) && p.m >= 570 && p.m < (NYE.includes(p.d) ? 780 : 960)) return { open: true, since: p.m - 570 };
+  for (let k = 0; k < 12; k++) { let c = t + (k * 1440 + 570 - p.m) * 60e3; c += (570 - nyAt(c).m) * 60e3;   /* the second step fixes the hour when the clocks change in between */
+    if (c > t && nyDay(nyAt(c))) return { open: false, next: Math.floor(c / 60e3) * 60e3 }; }
+  return { open: false, next: null };
+}
+const usKind = () => { const s = SLIST && SLIST.find(x => x[0] === SYM); return !!s && s[3] === 'EQUITY'; };
+const dur = m => { m = Math.max(1, Math.ceil(m)); const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return d ? `${d} д ${h} ч` : h ? `${h} ч ${m % 60} мин` : `${m} мин`; };
+const VIDX = { SPY: ['SP500', 'S&P 500'], QQQ: ['NASDAQ100', 'Nasdaq 100'] };   // for the two index funds the index itself is measured (FRED has its whole history)
+let V200 = null;   // { sym, at, ...result }
+async function loadV200() {
+  const S = SYM, base = (SLIST.find(x => x[0] === S) || [])[1], ix = VIDX[base];
+  try {
+    if (ix) { const s = await fredS(ix[0]); if (s.length < 200) throw new Error('FRED'); const L = s.slice(-200), last = L[199];
+      V200 = { sym: S, at: Date.now(), name: ix[1], px: last[1], sma: L.reduce((a, x) => a + x[1], 0) / 200, asof: last[0], dec: 0 }; }
+    else { const a = await api('fapi', `/fapi/v1/klines?symbol=${S}&interval=1d&limit=500`);
+      const D = a.filter(x => x[6] < Date.now()).filter(x => { const d = new Date(x[0]), wd = d.getUTCDay(); return wd > 0 && wd < 6 && !NYH.includes(d.toISOString().slice(0, 10)); }).map(x => +x[4]);
+      V200 = D.length < 200 ? { sym: S, at: Date.now(), n: D.length } : { sym: S, at: Date.now(), name: base, sma: D.slice(-200).reduce((p, c) => p + c, 0) / 200, live: true }; }
+  } catch (e) { V200 = { sym: S, at: Date.now() - 3540e3, err: e.message }; }   // an error is tried again after a minute
+}
+const VCLOCK = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 3.4V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+function vRules() {
+  const el = $('vrow'); if (!el) return; const us = usKind(); document.body.dataset.kind = us ? 'us' : ''; if (!us) { el.innerHTML = ''; el.dataset.h = ''; return; }
+  const now = Date.now(), ss = usSession(now), hm = t => new Date(t).toLocaleTimeString('bg-BG', { timeZone: 'Europe/Sofia', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(/[^\d:]/g, '');
+  const A = ss.open && ss.since < 30 ? ['no', '✗', `Първите 30 минути след отварянето на САЩ: не влизай. Остават ${30 - ss.since} мин.`]
+    : ss.open ? ['ok', '✓', `Борсата в САЩ е отворена от ${dur(ss.since)}. Първите 30 минути минаха.`]
+    : ss.next ? ['wait', VCLOCK, `Борсата в САЩ е затворена. Отваря след ${dur((ss.next - now) / 60e3)} (${hm(ss.next)} софийско време).`]
+    : ['wait', VCLOCK, 'Борсата в САЩ е затворена.'];
+  const whyA = 'Правило на Бисер Варчев: акции и индекси не се търгуват в първите 30 минути след отварянето на борсата в САЩ.';
+  const v = V200 && V200.sym === SYM ? V200 : null; if (!v || now - v.at > 3600e3) loadV200().then(vRules);
+  let B, whyB = 'Варчев гледа дневната графика спрямо 200-дневната средна.'; const whyC = ' Тук тя е по дневните свещи на договора в Binance, само в дните, в които борсата в САЩ работи.';
+  if (!v) B = ['wait', VCLOCK, '200-дневна средна: зарежда се…'];
+  else if (v.err) B = ['wait', VCLOCK, '200-дневната средна не се зареди. Пробвам пак след минута.'];
+  else if (v.n != null) { B = ['wait', VCLOCK, `200-дневна средна: още няма. Договорът има ${v.n} борсови дни история, трябват 200.`]; whyB += whyC; }
+  else { const px = v.live ? mark : v.px, d = v.live ? sdec() : v.dec;
+    if (px == null) B = ['wait', VCLOCK, '200-дневна средна: чакам цената…'];
+    else { const up = px >= v.sma; B = [up ? 'up' : 'dn', up ? '▲' : '▼', ` е ${up ? 'над' : 'под'} 200-дневната си средна: ${fmt(px, d)} срещу ${fmt(v.sma, d)} (${pct((px / v.sma - 1) * 100, 1)}).`, v.name];
+      whyB += v.live ? whyC : ` Това е самият индекс по данни на FRED, последно затваряне ${bg(v.asof).slice(0, 5)}.`; } }
+  const html = '<b class="vtag">Варчев</b>' + [[A, whyA], [B, whyB]].map(([r, why]) => `<div class="vr ${r[0]}"><i>${r[1]}</i><span>${r[3] ? `<b>${esc(r[3])}</b>` : ''}${esc(r[2])}<small>${esc(why)}</small></span></div>`).join('');
+  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } el.onclick = () => el.classList.toggle('more');   // on a phone the explanation opens with a tap
+}
+setInterval(vRules, 15000);
 // ---------- changing the contract: the chart, the header, the live stream, the drawings, the positions and the alerts go with it ----------
 function symLabels() {
   document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = 'of ict'; document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
@@ -1037,13 +1085,13 @@ async function setSym(sym) {
   if (!/^[A-Z0-9]{3,24}$/.test(sym || '') || sym === SYM) return; try { await symbols(); } catch (e) {}
   SYM = sym; try { localStorage.setItem('ams_sym', sym); } catch (e) {}
   userMoved = false; firstDraw = true; forming = null; mark = prevMark = null; liveAt = liveAt && Date.now(); $('px').textContent = '…'; delete $('px').dataset.v;
-  setPriceFmt(); symLabels(); applyStrat(); delete VS.of; delete VS.ict; ictS = null; renderFactors(); renderZones(); dispatchEvent(new CustomEvent('ams-sym', { detail: sym }));
+  setPriceFmt(); symLabels(); vRules(); applyStrat(); delete VS.of; delete VS.ict; ictS = null; renderFactors(); renderZones(); dispatchEvent(new CustomEvent('ams-sym', { detail: sym }));
   for (const id of ['chg', 'fund', 'oi']) if (!isBTC()) $(id).textContent = '…';
   try { if (needAlt()) await loadAlt(); } catch (e) { $('px').textContent = 'няма данни'; return; } if (sym !== SYM) return;
   drawCurrent(); linesKey = ''; try { setLines(); } catch (e) {} drawOv(); tickPrice(); tickLive();
   if (isBTC()) { try { recompute(); } catch (e) {} tickCtx(); } else loadHead().catch(() => {});
 }
 async function tickCtx() { loadHead().catch(() => {}); try { await loadContext(); } catch (e) { $('f-of').innerHTML = `<p class="err">Пазарните данни не се заредиха (${esc(e.message)}). Пробвам пак след минута.</p>`; } }
-symLabels(); if (!isBTC()) symbols().then(() => { setPriceFmt(); linesKey = ''; }).catch(() => {});
+symLabels(); if (!isBTC()) symbols().then(() => { setPriceFmt(); linesKey = ''; vRules(); }).catch(() => {});
 (async () => { startStream(); await tickPrice(); await tickBot(); await tickCtx(); tickMacro(); setInterval(tickMacro, 3600e3); setInterval(tickPrice, 5000); setInterval(tickBot, 30000); setInterval(tickCtx, 60000); })();
 }
