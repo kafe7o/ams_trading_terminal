@@ -34,10 +34,10 @@ function tr(s) {
 window.amsLang = lang; window.T = s => lang === 'en' ? (tr(String(s)) || s) : s; window.amsLangMiss = () => [...missed];
 if (lang === 'en' || collect) {
   const ATTRS = ['title', 'placeholder', 'aria-label', 'alt'], mine = new WeakMap();
-  const text = n => { const v = n.nodeValue, par = n.parentNode; if (!v || mine.get(n) === v || (par && /^(SCRIPT|STYLE|TEXTAREA)$/.test(par.tagName))) return; const t = tr(v); if (t != null && t !== v) { mine.set(n, t); if (lang === 'en') n.nodeValue = t; } };
+  const text = n => { const v = n.nodeValue, par = n.parentNode; if (!v || mine.get(n) === v || (par && (/^(SCRIPT|STYLE|TEXTAREA|PRE)$/.test(par.tagName) || (par.closest && par.closest('pre'))))) return; const t = tr(v); if (t != null && t !== v) { mine.set(n, t); if (lang === 'en') n.nodeValue = t; } };
   const attrs = el => { for (const a of ATTRS) { const v = el.getAttribute && el.getAttribute(a); if (v && CYR.test(v)) { const t = tr(v); if (t != null && lang === 'en') el.setAttribute(a, t); } } };
-  const walk = root => { if (root.nodeType === 3) return text(root); if (root.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA)$/.test(root.tagName)) return; attrs(root);
-    const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeType === 1 && /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const walk = root => { if (root.nodeType === 3) return text(root); if (root.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA|PRE)$/.test(root.tagName) || root.closest('pre')) return;   // code in the editor is never translated attrs(root);
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeType === 1 && /^(SCRIPT|STYLE|TEXTAREA|PRE)$/.test(n.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
     for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.nodeType === 3) text(n); else attrs(n); } };
   walk(document.body); if (CYR.test(document.title)) { const t = tr(document.title); if (t && lang === 'en') document.title = t; }
   new MutationObserver(list => { for (const m of list) { if (m.type === 'characterData') text(m.target); else if (m.type === 'attributes') attrs(m.target); else for (const n of m.addedNodes) walk(n); } })

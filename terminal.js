@@ -45,7 +45,10 @@ const clamp = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
 let SYM = (() => { try { const v = localStorage.getItem('ams_sym'); return /^[A-Z0-9]{3,24}$/.test(v || '') ? v : 'BTCUSDT'; } catch (e) { return 'BTCUSDT'; } })();
 let PREF = {}; const readPref = () => { try { PREF = JSON.parse(localStorage.getItem('ams_ui') || '{}') || {}; } catch (e) { PREF = {}; } }; readPref();   // Settings → Графика
 const isFx = s => FXP.has(s || SYM);   // a currency pair from Kraken: spot, so no funding, no open interest, no futures order flow
-const symName = s => isFx(s) ? FXP.get(s || SYM)[0] : (s || SYM) + '.P';
+// how a contract is called on screen: a coin keeps the TradingView name of its perpetual (BTCUSDT.P); a stock, a fund or a commodity is called by its own ticker (NVDA, XAU), because "NVDAUSDT.P" reads like a mistake
+const symRow = s => SLIST && SLIST.find(x => x[0] === (s || SYM));
+const symName = s => { if (isFx(s)) return FXP.get(s || SYM)[0]; const r = symRow(s); return r && !/^(COIN|INDEX)$/.test(r[3]) ? r[1] : (s || SYM) + '.P'; };
+const symSrc = () => { if (isFx()) return 'валута · Kraken'; const r = symRow(), k = r ? r[3] : 'COIN'; return (/EQUITY/.test(k) ? 'акция · договор в ' : k === 'COMMODITY' ? 'стока · договор в ' : k === 'PREMARKET' ? 'pre-IPO · договор в ' : k === 'FX' ? 'валута · договор в ' : '') + 'Binance'; };
 const isBTC = () => SYM === 'BTCUSDT';                       // the bot, the options and the recorder are for this contract only
 const btcFam = () => /^BTC(USDT|USDC|USD1?)$/.test(SYM);     // AMS (your strategy) shows only on bitcoin
 const amsOn = () => !!OV.ams && btcFam();
@@ -116,7 +119,7 @@ const showLayer = (k, keep) => { for (const b of document.querySelectorAll('.ly'
   document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]); });
   if (typeof setLines === 'function' && ovX) { setLines(); drawOv(); } window.dispatchEvent(new CustomEvent('amslayer', { detail: k })); };
 document.querySelectorAll('.ly').forEach(b => b.addEventListener('click', () => showLayer(b.dataset.l)));
-window.amsShowLayer = k => showLayer(k, false);   // the tabs on top (index.html): they show a level, but the panel beside the chart remembers only what you picked in it
+window.amsShowLayer = k => { const b = document.querySelector('.ly[data-l="' + k + '"]'); if (b && b.hidden && !document.body.classList.contains('panels')) return sideFor(); showLayer(k, false); };   // the tabs on top (index.html): they show a level, but the panel beside the chart remembers only what you picked in it
 queueMicrotask(() => showLayer((() => { try { return localStorage.getItem('ams_layer') || 'bot'; } catch { return 'bot'; } })()));   // after the whole script is set up window.amsDebug = { swings: (...a) => swings(ovX, ...a), stopAdvice: (...a) => stopAdvice(...a) };
 let ovX = null, botTr = [], ovLines = [], walls = null, botStop = null, raf = 0;
 const drawOv = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paintOv); };
@@ -742,10 +745,12 @@ function factorHTML(f, cand) {
   return `<div class="f"><div class="n">${esc(f.n)}<span class="tag ${c}">${tag}${vs}</span></div><div class="v">${esc(f.v)}</div><div class="bar"><div style="${side}"></div></div><div class="w">${esc(f.w)}</div></div>`;
 }
 function renderFactors() {
-  const cand = bot && bot.cand, l = factors.filter(f => f.f === 'long').length, s = factors.filter(f => f.f === 'short').length, tot = Math.max(1, l + s);
+  const other = !isBTC(), cand = other ? null : bot && bot.cand, mine = other ? Object.values(VS).flat() : factors;   // on another contract the panel counts only that contract's own levels: the bot is bitcoin's
+  const l = mine.filter(f => f.f === 'long').length, s = mine.filter(f => f.f === 'short').length, tot = Math.max(1, l + s);
   $('nL').textContent = `${l} лонг`; $('nS').textContent = `${s} шорт`;
+  { const sv = $('symhead'); if (sv && other) sv.innerHTML = `<b>${esc(symName())}</b><span>${esc(symSrc())}</span><p>Ботът и стратегията AMS са само за биткойн, затова тук няма сигнал от бота.</p><p>${isFx() ? 'Долу са нивата на този инструмент по ICT.' : OPTU && OPTU.has(SYM) ? 'Долу са нивата на този инструмент по ICT, Orderflow и Опции.' : 'Долу са нивата на този инструмент по ICT и Orderflow.'}</p>`; }
   $('track').innerHTML = `<div style="left:0;width:${100 * l / tot}%;background:var(--up);color:var(--up)"></div><div style="right:0;width:${100 * s / tot}%;background:var(--dn);color:var(--dn)"></div>`;
-  $('candtxt').textContent = `Всички нива заедно: ${l} за лонг, ${s} за шорт` + (cand ? ` · за ${SIDE[cand]} на бота: ${cand === 'long' ? l : s} за, ${cand === 'long' ? s : l} против` : '') + '.';
+  $('candtxt').textContent = (other ? 'Нивата на този инструмент: ' : 'Всички нива заедно: ') + `${l} за лонг, ${s} за шорт` + (cand ? ` · за ${SIDE[cand]} на бота: ${cand === 'long' ? l : s} за, ${cand === 'long' ? s : l} против` : '') + '.';
   for (const k of Object.keys(FS)) {
     const el = $('f-' + k); if (!el) continue; const own = !isBTC() && VS[k], list = own || FS[k];
     if (list.length) el.innerHTML = list.map(f => factorHTML(f, own ? null : cand)).join(''); else if (own) el.innerHTML = '<p class="note">За този инструмент Binance не дава тези данни.</p>';
@@ -1180,12 +1185,21 @@ function amsTip(b) {
     addEventListener('pointerdown', e => { if (amsTipEl && !amsTipEl.hidden && !tg.contains(e.target)) amsTip(null); }, true); addEventListener('scroll', () => amsTip(null), true); new MutationObserver(() => { const m = $('toolsmenu'); if (m.hidden) { amsTip(null); return; }
       if (matchMedia('(max-width:700px)').matches) { m.style.right = 'auto'; m.style.left = Math.min(0, innerWidth - 8 - m.offsetWidth - $('tools').getBoundingClientRect().left) + 'px'; } else m.style.left = m.style.right = '';   // on a phone the menu must not hang out of the screen
     }).observe($('toolsmenu'), { attributes: true, attributeFilter: ['hidden'] }); } }
+// the panel beside the chart on another contract: no bot, no bitcoin macro or quant, only the levels that exist for it
+function sideFor() {
+  const ok = isBTC() ? null : (document.body.dataset.follow || '').split(' ').filter(k => ['ict', 'of', 'opt'].includes(k));
+  for (const b of document.querySelectorAll('.ly')) b.hidden = !!ok && !ok.includes(b.dataset.l);
+  if (document.body.classList.contains('panels')) return;   // a tab on top is open: it decides what shows
+  const cur = (document.querySelector('.ly.on') || {}).dataset, want = (() => { try { return localStorage.getItem('ams_layer') || 'bot'; } catch (e) { return 'bot'; } })();
+  if (ok) { if (!cur || !ok.includes(cur.l)) showLayer(ok.includes(want) ? want : ok[0], false); } else if (!cur || cur.l !== want) showLayer(want, false);
+}
+window.amsSideFor = sideFor;
 // ---------- changing the contract: the chart, the header, the live stream, the drawings, the positions and the alerts go with it ----------
 function symLabels() {
   document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = isFx() ? 'ict' : 'of ict live whale' + (OPTU && OPTU.has(SYM) ? ' opt' : ''); document.documentElement.style.setProperty('--symname', JSON.stringify(symName()));
-  for (const el of document.querySelectorAll('[data-symname]')) el.textContent = symName(); const bs = $('bsrc'); if (bs) bs.textContent = isFx() ? 'Kraken' : 'Binance';
+  for (const el of document.querySelectorAll('[data-symname]')) el.textContent = symName(); const bs = $('bsrc'); if (bs) bs.textContent = symSrc();
   const bt = $('btf'); if (bt) bt.textContent = CTF === '1d' ? '1D' : CTF;
-  const vl = $('volhl'); if (vl) vl.textContent = isBTC() ? 'волатилност (90 дни)' : 'оборот за 24 часа';
+  sideFor(); const vl = $('volhl'); if (vl) vl.textContent = isBTC() ? 'волатилност (90 дни)' : 'оборот за 24 часа';
   const tg = document.querySelector('#toolsmenu .tg[data-k=ams]'); if (tg) { tg.disabled = false; tg.title = ''; tg.setAttribute('aria-disabled', !btcFam()); tg.dataset.lock = window.T ? window.T('само BTC') : 'само BTC'; if (btcFam()) amsTip(null); }
   $('chart').setAttribute('aria-label', `Графика ${symName()} ${CTF}`);
 }
@@ -1200,6 +1214,6 @@ async function setSym(sym) {
   if (isBTC()) { try { recompute(); } catch (e) {} tickCtx(); } else loadHead().catch(() => {});
 }
 async function tickCtx() { loadHead().catch(() => {}); try { await loadContext(); } catch (e) { $('f-of').innerHTML = `<p class="err">Пазарните данни не се заредиха (${esc(e.message)}). Пробвам пак след минута.</p>`; } }
-symLabels(); if (!isBTC()) symbols().then(() => { setPriceFmt(); linesKey = ''; vRules(); }).catch(() => {});
+symLabels(); if (!isBTC()) symbols().then(() => { setPriceFmt(); symLabels(); linesKey = ''; vRules(); }).catch(() => {});
 (async () => { startStream(); await tickPrice(); await tickBot(); await tickCtx(); tickMacro(); setInterval(tickMacro, 3600e3); setInterval(tickPrice, 5000); setInterval(tickBot, 30000); setInterval(tickCtx, 60000); })();
 }

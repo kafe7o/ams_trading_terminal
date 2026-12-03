@@ -4,7 +4,7 @@
 const ME = window.AMS_ME || (() => { try { return window.parent !== window ? window.parent.AMS_ME : null; } catch (e) { return null; } })();
 if (ME) {
   const top = !!window.AMS_ME, LS = localStorage, rawSet = Storage.prototype.setItem, rawDel = Storage.prototype.removeItem;
-  const KEYS = ['ams_pos', 'ams_draw', 'ams_draw_opts', 'ams_set', 'ams_ov', 'ams_journal', 'ams_ivref', 'ams-vela', 'ams_alerts', 'ams_whale', 'ams_pins', 'ams_ui', 'ams_ind', 'ams_pine', 'ams_tfpins', 'ams_winh', 'ams_sym', 'ams_symfav', 'ams_draw_x', 'ams_pos_x'];
+  const KEYS = ['ams_pos', 'ams_draw', 'ams_draw_opts', 'ams_set', 'ams_ov', 'ams_journal', 'ams_ivref', 'ams-vela', 'ams_alerts', 'ams_whale', 'ams_pins', 'ams_ui', 'ams_ind', 'ams_pine', 'ams_indfav', 'ams_tfpins', 'ams_winh', 'ams_sym', 'ams_symfav', 'ams_draw_x', 'ams_pos_x'];
   const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
   let rev = (ME.state && ME.state.rev) || 0, dirty = false, timer = null;
   const apply = k => { for (const key of KEYS) { if (key in k) rawSet.call(LS, key, k[key]); else rawDel.call(LS, key); } };
