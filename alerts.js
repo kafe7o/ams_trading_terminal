@@ -4,7 +4,7 @@
 const KEY = 'ams_alerts', $ = id => document.getElementById(id);
 let A = { price: [], whale: 0, bot: false, sound: true, snd: 'beep', vol: 0.6 }; try { A = Object.assign(A, JSON.parse(localStorage.getItem(KEY) || '{}')); if (!Array.isArray(A.price)) A.price = []; } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(A)); } catch (e) {} if (window.amsSetLines) window.amsSetLines(); };   // the levels are also lines on the chart
-const px = v => Math.round(v).toLocaleString('bg-BG'), usd = v => v >= 1e6 ? (v / 1e6).toLocaleString('bg-BG', { maximumFractionDigits: 1 }) + ' млн $' : Math.round(v / 1e3) + ' хил $';
+const px = v => (+v).toLocaleString('bg-BG', { maximumFractionDigits: v < 10 ? 5 : v < 1000 ? 2 : 1 }), cur = () => (window.ams && window.ams.sym) || 'BTCUSDT', symOf = a => a.s || 'BTCUSDT', usd = v => v >= 1e6 ? (v / 1e6).toLocaleString('bg-BG', { maximumFractionDigits: 1 }) + ' млн $' : Math.round(v / 1e3) + ' хил $';
 const price = () => { const m = window.ams && +window.ams.mark; return m > 0 ? m : null; };
 const box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('aria-live', 'polite'); document.body.appendChild(box);
 let ac = null;
@@ -17,14 +17,17 @@ function fire(title, body, cls, quiet) {   // quiet = a short confirmation: no s
   if (quiet) return; if (A.sound) beep(); try { if (window.Notification && Notification.permission === 'granted') new Notification(title, { body, tag: title + body }); } catch (e) {}
 }
 // price levels: each fires once, when the price reaches it from the side it was on when it was added
-setInterval(() => { const p = price(); if (!p || !A.price.length) return; const hit = A.price.filter(a => a.dir === 'up' ? p >= a.p : p <= a.p); if (!hit.length) return;
-  A.price = A.price.filter(a => !hit.includes(a)); save(); for (const a of hit) fire('Цената стигна ' + px(a.p), 'BTC е на ' + px(p) + (a.dir === 'up' ? ' · мина нагоре' : ' · мина надолу'), a.dir === 'up' ? 'L' : 'S'); render(); }, 2000);
+let seeded = 0;
+setInterval(() => { if (!A.price.length) return; const c = cur(), lastOf = a => symOf(a) === c ? price() : (window.ams && window.ams.last ? window.ams.last(symOf(a)) : null);   // an alert on another contract reads its price from the stream of all contracts
+  if (A.price.some(a => symOf(a) !== c) && Date.now() - seeded > 60e3 && window.ams && window.ams.seedTickers) { seeded = Date.now(); window.ams.seedTickers().catch(() => {}); }
+  const hit = A.price.filter(a => { const p = lastOf(a); return p > 0 && (a.dir === 'up' ? p >= a.p : p <= a.p); }); if (!hit.length) return;
+  A.price = A.price.filter(a => !hit.includes(a)); save(); for (const a of hit) fire(symOf(a) + '.P стигна ' + px(a.p), 'сега е ' + px(lastOf(a) || a.p) + (a.dir === 'up' ? ' · мина нагоре' : ' · мина надолу'), a.dir === 'up' ? 'L' : 'S'); render(); }, 2000);
 addEventListener('ams-whale', e => { const x = e.detail; if (A.whale && x && x.u >= A.whale) fire((x.side === 'buy' ? 'Кит купува ' : 'Кит продава ') + usd(x.u), x.q.toLocaleString('bg-BG', { maximumFractionDigits: 1 }) + ' BTC на ' + px(x.p), x.side === 'buy' ? 'L' : 'S'); });
 { const st = $('state'); let last = null; if (st) new MutationObserver(() => { const v = st.textContent.trim(); if (!v || /Зареждане/.test(v)) return; if (last != null && v !== last && A.bot) fire('Ботът: ' + v, 'преди беше: ' + last); last = v; }).observe(st, { childList: true, characterData: true, subtree: true }); }
 let host = null;
 function render() {
   if (!host || !host.isConnected) return; const p = price(), perm = !window.Notification ? 'none' : Notification.permission;
-  $('alprice').innerHTML = A.price.length ? A.price.slice().sort((a, b) => b.p - a.p).map(a => `<div class="alr"><b>${px(a.p)}</b><span>${a.dir === 'up' ? 'когато се качи дотам' : 'когато падне дотам'}${p ? ' · на ' + Math.abs((a.p / p - 1) * 100).toFixed(1).replace('.', ',') + '% от цената' : ''}</span><button type="button" data-del="${a.id}" aria-label="Махни">✕</button></div>`).join('') : '<p class="alnone">Няма зададени нива.</p>';
+  $('alprice').innerHTML = A.price.length ? A.price.slice().sort((a, b) => b.p - a.p).map(a => `<div class="alr"><b>${px(a.p)}</b><span>${symOf(a)}.P · ${a.dir === 'up' ? 'когато се качи дотам' : 'когато падне дотам'}${p && symOf(a) === cur() ? ' · на ' + Math.abs((a.p / p - 1) * 100).toFixed(1).replace('.', ',') + '% от цената' : ''}</span><button type="button" data-del="${a.id}" aria-label="Махни">✕</button></div>`).join('') : '<p class="alnone">Няма зададени нива.</p>';
   $('alwhale').value = String(A.whale); $('albot').checked = !!A.bot; $('alsound').checked = !!A.sound; $('alsnd').value = A.snd; $('alvol').value = String(A.vol);
   $('alperm').innerHTML = perm === 'granted' ? '<span class="ok">Известията от браузъра са разрешени.</span>' : perm === 'denied' ? '<span>Известията от браузъра са забранени за този сайт. Разрешават се от катинарчето до адреса.</span>' : perm === 'none' ? '<span>Този браузър няма известия. Остават звукът и съобщението в страницата.</span>' : '<button type="button" id="alask">Разреши известия от браузъра</button>';
 }
@@ -43,11 +46,12 @@ function mount(el) {
     if (e.target.closest('#alask')) Notification.requestPermission().then(render); if (e.target.closest('#altest')) beep(); });
   el.addEventListener('change', e => { const t = e.target; if (t.id === 'alwhale') A.whale = +t.value; else if (t.id === 'albot') A.bot = t.checked; else if (t.id === 'alsound') A.sound = t.checked; else if (t.id === 'alsnd') { A.snd = t.value; beep(); } else if (t.id === 'alvol') { A.vol = +t.value; beep(); } else return; save(); });
   el.querySelector('#aladd').addEventListener('submit', e => { e.preventDefault(); const inp = $('alin'), v = +inp.value.replace(/\s/g, '').replace(',', '.'), p = price(); if (!(v > 0) || !p) { inp.focus(); return; }
-    A.price.push({ id: Date.now(), p: v, dir: v >= p ? 'up' : 'down' }); save(); inp.value = ''; render(); });
+    A.price.push({ id: Date.now(), p: v, dir: v >= p ? 'up' : 'down', s: cur() }); save(); inp.value = ''; render(); });
 }
 const open = () => { if (window.amsSettings) window.amsSettings.open('alerts'); };
 // from the plus on the chart: a level at this price; it rings once, when the price gets there
-const add = v => { const p = price(); v = Math.round(v * 10) / 10; if (!(v > 0) || !p) return false; A.price.push({ id: Date.now(), p: v, dir: v >= p ? 'up' : 'down' }); save(); render();
-  fire('Аларма на ' + v.toLocaleString('bg-BG', { minimumFractionDigits: 1 }), v >= p ? 'ще звънне, когато цената се качи дотам' : 'ще звънне, когато цената падне дотам', '', true); return true; };
-window.amsAlerts = { open, fire, mount, add, list: () => A.price };
+const add = v => { const p = price(), d = window.ams && window.ams.sdec ? window.ams.sdec() : 1; v = +(+v).toFixed(d); if (!(v > 0) || !p) return false; A.price.push({ id: Date.now(), p: v, dir: v >= p ? 'up' : 'down', s: cur() }); save(); render();
+  fire('Аларма на ' + px(v) + ' · ' + cur() + '.P', v >= p ? 'ще звънне, когато цената се качи дотам' : 'ще звънне, когато цената падне дотам', '', true); return true; };
+window.amsAlerts = { open, fire, mount, add, list: s => s ? A.price.filter(a => symOf(a) === s) : A.price };
+addEventListener('ams-sym', () => { render(); });
 }

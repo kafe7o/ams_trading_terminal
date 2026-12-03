@@ -10,6 +10,19 @@ const bg = t => new Date(t).toLocaleString('bg-BG', { timeZone: 'Europe/Sofia', 
 const SIDE = { long: 'ЛОНГ', short: 'ШОРТ' };
 const clamp = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
 
+// ---------- the chosen contract: BTCUSDT.P by default, any Binance futures contract from the symbol window ----------
+let SYM = (() => { try { const v = localStorage.getItem('ams_sym'); return /^[A-Z0-9]{3,24}$/.test(v || '') ? v : 'BTCUSDT'; } catch (e) { return 'BTCUSDT'; } })();
+const isBTC = () => SYM === 'BTCUSDT';                       // the bot, the options and the recorder are for this contract only
+const btcFam = () => /^BTC(USDT|USDC|USD1?)$/.test(SYM);     // AMS (your strategy) shows only on bitcoin
+const amsOn = () => !!OV.ams && btcFam();
+let SLIST = (() => { try { const c = JSON.parse(localStorage.getItem('ams_syms') || 'null'); return c && Date.now() - c.at < 864e5 && Array.isArray(c.list) ? c.list : null; } catch (e) { return null; } })(), slistP = null;
+// every tradable perpetual: [symbol, base, quote, kind, decimals of the price]; read once a day, it is a big file
+const symbols = () => SLIST ? Promise.resolve(SLIST) : slistP || (slistP = api('fapi', '/fapi/v1/exchangeInfo').then(j => {
+  SLIST = j.symbols.filter(s => s.status === 'TRADING' && /PERPETUAL$/.test(s.contractType)).map(s => { const tk = String((s.filters.find(f => f.filterType === 'PRICE_FILTER') || {}).tickSize || '0.01').replace(/0+$/, ''), d = (tk.split('.')[1] || '').length; return [s.symbol, s.baseAsset, s.quoteAsset, s.underlyingType || 'COIN', d]; });
+  try { localStorage.setItem('ams_syms', JSON.stringify({ at: Date.now(), list: SLIST })); } catch (e) {} return SLIST; }).finally(() => { slistP = null; }));
+const sdec = () => { if (isBTC()) return 1; const s = SLIST && SLIST.find(x => x[0] === SYM); return s ? s[4] : 2; };   // how many decimals the price of this contract has
+const pf = v => fmt(v, sdec());
+const money = v => v >= 1e9 ? fmt(v / 1e9, 2) + ' млрд $' : v >= 1e6 ? fmt(v / 1e6, 1) + ' млн $' : fmt(v / 1e3) + ' хил $';
 async function klinesN(sym, interval, n) {
   let out = [], end = Date.now();
   while (out.length < n) {
@@ -35,7 +48,7 @@ const e24 = mkLine(amsC('acc'), 0, 1), e39 = mkLine(amsC('mute'), 0, 1, 2), kS =
 const winH = () => { let v = 0; try { v = +localStorage.getItem('ams_winh'); } catch (e) {} const tot = chart.panes().reduce((s, p) => s + p.getHeight(), 0) || 800; return Math.round(Math.min(v >= 60 ? v : 260, Math.max(90, tot * 0.6))); }; window.amsWinH = winH;
 const kLv = [80, 77, 25, 20].map(lv => kS.createPriceLine({ price: lv, color: amsA('mute', .7), lineStyle: 2, lineWidth: 1, axisLabelVisible: false }));
 chart.panes()[1].setHeight(winH());
-for (const s of [candles, e24, e39]) s.applyOptions({ priceFormat: { type: 'price', precision: 1, minMove: 0.1 } });   // prices as on TradingView: 59000.1
+const setPriceFmt = () => { const d = sdec(); for (const s of [candles, e24, e39]) s.applyOptions({ priceFormat: { type: 'price', precision: d, minMove: +Math.pow(10, -d).toFixed(d) } }); }; setPriceFmt();   // prices as on TradingView: 59000.1, and as many decimals as the contract has
 // WINDOW pane always 0-100 like TradingView, thin lines; it cannot drift into a zoomed-in mess
 for (const s of [kS, dS]) s.applyOptions({ lineWidth: 1, lastValueVisible: true, priceFormat: { type: 'price', precision: 1, minMove: 0.1 }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
 const lockOsc = () => kS.priceScale().applyOptions({ autoScale: true, scaleMargins: { top: 0.06, bottom: 0.06 } }); lockOsc();
@@ -48,10 +61,10 @@ function hud(i) {
   i = i == null || i < 0 || i >= X.length ? X.length - 1 : i; hudI = live ? null : i;
   const x = live ? forming : X[i], ch = (x.c / x.o - 1) * 100, k = 2 / 25, k2 = 2 / 40; let a = X[0].c, b2 = X[0].c;
   for (let j = 1; j <= i; j++) { a = X[j].c * k + a * (1 - k); b2 = X[j].c * k2 + b2 * (1 - k2); }
-  $('hud').innerHTML = `<span class="t">BTCUSDT.P · ${CTF === '1d' ? '1D' : CTF}</span> <span class="m">${bg(x.t)}${live ? ' · на живо' : ''}</span><br>`
+  $('hud').innerHTML = `<span class="t">${SYM}.P · ${CTF === '1d' ? '1D' : CTF}</span> <span class="m">${bg(x.t)}${live ? ' · на живо' : ''}</span><br>`
     + `O <b>${fmt(x.o)}</b> H <b>${fmt(x.h)}</b> L <b>${fmt(x.l)}</b> C <b class="${ch >= 0 ? 'L' : 'S'}">${fmt(x.c)}</b> <span class="${ch >= 0 ? 'L' : 'S'}">${pct(ch)}</span><br>`
-    + (OV.ams ? `<span class="e1">EMA 24 ${fmt(a)}</span> · <span class="e2">EMA 39 ${fmt(b2)}</span><br><span class="m">↓↑ стрелки = твоят код · ┄ сделки на бота (посочи ги)</span>` : '<span class="m">┄ сделки на бота (посочи ги) · стратегията се пуска от Инструменти</span>');
-  const h2 = $('hud2'); if (!OV.ams) return; h2.style.top = (chart.panes()[0].getHeight() + 8) + 'px';
+    + (amsOn() ? `<span class="e1">EMA 24 ${fmt(a)}</span> · <span class="e2">EMA 39 ${fmt(b2)}</span><br><span class="m">↓↑ стрелки = твоят код · ┄ сделки на бота (посочи ги)</span>` : '<span class="m">┄ сделки на бота (посочи ги) · стратегията се пуска от Инструменти</span>');
+  const h2 = $('hud2'); if (!amsOn()) return; h2.style.top = (chart.panes()[0].getHeight() + 8) + 'px';
   h2.innerHTML = `<span class="t">WINDOW</span> <span class="k">%K ${x.k == null ? '–' : fmt(x.k, 1)}</span> · <span class="d">%D ${x.d == null ? '–' : fmt(x.d, 1)}</span> <span class="m">· зони 77 / 25</span>`;
 }
 chart.subscribeCrosshairMove(p => { const i = p && p.logical != null ? Math.round(p.logical) : null; if (i !== hudI) hud(i); });
@@ -61,7 +74,7 @@ const markers = LW.createSeriesMarkers(candles, []);
 const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true, ivw: true, ams: false }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
 const cv = document.createElement('canvas'); cv.className = 'ov'; $('chart').appendChild(cv);
 window.amsSetLines = () => setLines();
-window.ams = { get mark() { return mark; }, get tf() { return CTF; }, setTF: tf => TFMS[tf] ? setCTF(tf) : null, tfs: () => Object.keys(TFMS), chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
+window.ams = { get mark() { return mark; }, get tf() { return CTF; }, setTF: tf => TFMS[tf] ? setCTF(tf) : null, get sym() { return SYM; }, setSym, symbols, isBTC, pf, sdec, bn: p => api('fapi', p), last: s => s === SYM ? mark : (TKR.get(s) ? +TKR.get(s).lastPrice : null), seedTickers: () => window.amsTickers(p => api('fapi', p)), tfs: () => Object.keys(TFMS), chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
 const showLayer = k => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
   for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); try { localStorage.setItem('ams_layer', k); } catch {} requestAnimationFrame(() => window.amsRedraw && window.amsRedraw());
   const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'ivw', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
@@ -85,15 +98,15 @@ const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLog
   const hl = document.createElement('i'), lb = document.createElement('b'), vl = document.createElement('i'), tl = document.createElement('b'); let lx = null, lt = null;
   hl.className = 'cpline'; lb.className = 'cplabel'; vl.className = 'cpvline'; tl.className = 'cptime'; hl.hidden = lb.hidden = vl.hidden = tl.hidden = true; host.append(hl, vl, lb, tl, pb, pm);
   const hold = on => { hl.hidden = lb.hidden = !on; vl.hidden = !on || lx == null; tl.hidden = !on || lx == null || lt == null; if (!on) return; const w = candles.priceScale().width(), y = parseFloat(pb.style.top) + 10, th = chart.timeScale().height();
-    hl.style.top = y + 'px'; hl.style.right = w + 'px'; lb.style.top = (y - 9) + 'px'; lb.style.width = w + 'px'; lb.textContent = pv.toFixed(1);
+    hl.style.top = y + 'px'; hl.style.right = w + 'px'; lb.style.top = (y - 9) + 'px'; lb.style.width = w + 'px'; lb.textContent = pv.toFixed(sdec());
     if (lx != null) { vl.style.left = lx + 'px'; vl.style.bottom = th + 'px'; tl.style.left = lx + 'px'; tl.style.bottom = Math.max(0, th - 22) / 2 + 'px'; if (lt != null) tl.textContent = bg(lt * 1000); } };   // the hour under the chart stays too
   pb.addEventListener('pointerenter', () => hold(true)); pb.addEventListener('pointerleave', () => { if (pm.hidden) hold(false); });
   const close = () => { pm.hidden = true; pb.hidden = true; hold(false); };
   chart.subscribeCrosshairMove(p => { if (!pm.hidden || pb.matches(':hover')) return; clearTimeout(ht);
     const y = p && p.point && (p.paneIndex == null || p.paneIndex === 0) && p.point.y <= chart.panes()[0].getHeight() ? p.point.y : null, v = y == null ? null : candles.coordinateToPrice(y);
     if (v == null) { ht = setTimeout(() => { if (pm.hidden && !pb.matches(':hover')) pb.hidden = true; }, 250); return; }   // it stays while the mouse is on its way to it
-    pv = Math.round(v * 10) / 10; lx = p.point.x; lt = typeof p.time === 'number' ? p.time : null; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; });
-  const openMenu = at => { if (pv == null) return; const s = fmt(pv, 1), ic = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+    pv = +v.toFixed(sdec()); lx = p.point.x; lt = typeof p.time === 'number' ? p.time : null; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; });
+  const openMenu = at => { if (pv == null) return; const s = pf(pv), ic = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
     pm.innerHTML = `<button type="button" role="menuitem" data-c="alert">${ic('M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8zM6.5 14h3')}Аларма на ${s}</button><button type="button" role="menuitem" data-c="line">${ic('M2 8h12')}Хоризонтална линия на ${s}</button><hr><button type="button" role="menuitem" data-c="all">${ic('M3 4.5h10M3 8h10M3 11.5h10')}Всички аларми</button>`;
     pm.hidden = false; hold(true);
     if (at) { pm.style.right = 'auto'; pm.style.left = Math.max(4, Math.min(at.x + 6, host.clientWidth - pm.offsetWidth - 6)) + 'px'; pm.style.top = Math.max(4, Math.min(at.y + 6, host.clientHeight - pm.offsetHeight - 6)) + 'px'; }
@@ -103,7 +116,7 @@ const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLog
   // right click: the same menu at the mouse, never the browser's own menu
   host.addEventListener('contextmenu', e => { e.preventDefault(); const r = host.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (pm.contains(e.target) || x > chart.timeScale().width() || y > chart.panes()[0].getHeight()) return; const v = candles.coordinateToPrice(y); if (v == null) return;
-    pv = Math.round(v * 10) / 10; lx = x; const lg = chart.timeScale().coordinateToLogical(x), bar = lg == null || !ovX ? null : ovX[Math.round(lg)]; lt = bar ? bar.t / 1000 : null;
+    pv = +v.toFixed(sdec()); lx = x; const lg = chart.timeScale().coordinateToLogical(x), bar = lg == null || !ovX ? null : ovX[Math.round(lg)]; lt = bar ? bar.t / 1000 : null;
     pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; openMenu({ x, y }); });
   pm.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = b.dataset.c;
     if (c === 'alert' && window.amsAlerts) window.amsAlerts.add(pv); else if (c === 'line' && window.amsDrawAdd) window.amsDrawAdd('hline', pv); else if (c === 'all' && window.amsAlerts) window.amsAlerts.open(); close(); });
@@ -123,7 +136,7 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(drawOv); chart.subscribeCro
   const check = () => { if (!ovX || document.body.classList.contains('panels')) return; let h, s;
     try { h = chart.panes().map(x => x.getHeight()).join(','); s = h + '|' + chart.timeScale().width() + '|' + candles.priceToCoordinate(1e4) + '|' + candles.priceToCoordinate(1e5); } catch (e) { return; }
     if (s === sig) return; sig = s; cancelAnimationFrame(raf); paintOv(); if (h !== hs) { hs = h; hud(hudI); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsInd) window.amsInd.fit(); keepWin(); } };
-  let kw = 0; const keepWin = () => { clearTimeout(kw); kw = setTimeout(() => { try { if (!OV.ams || performance.now() < 8000 || kS.getPane().paneIndex() !== 1) return; const p = chart.panes(), tot = p.reduce((s, q) => s + q.getHeight(), 0), v = p[1].getHeight(); if (tot > 300 && v >= 60) localStorage.setItem('ams_winh', String(v)); } catch (e) {} }, 700); };   /* remembered a moment after the border stops moving */
+  let kw = 0; const keepWin = () => { clearTimeout(kw); kw = setTimeout(() => { try { if (!amsOn() || performance.now() < 8000 || kS.getPane().paneIndex() !== 1) return; const p = chart.panes(), tot = p.reduce((s, q) => s + q.getHeight(), 0), v = p[1].getHeight(); if (tot > 300 && v >= 60) localStorage.setItem('ams_winh', String(v)); } catch (e) {} }, 700); };   /* remembered a moment after the border stops moving */
   const ro = new ResizeObserver(check);   // fires after the chart has resized its panes and before the browser paints: the same frame, no catching up
   const watch = () => { requestAnimationFrame(watch); const tr = document.querySelectorAll('#chart tr'); if (tr.length !== rows) { rows = tr.length; ro.disconnect(); tr.forEach(r => ro.observe(r)); } check(); };
   requestAnimationFrame(watch); }
@@ -134,7 +147,7 @@ document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.
 // Off = a clean chart; the bot keeps working either way.
 let lastMk = [];
 function applyStrat() {
-  const on = !!OV.ams, inMain = kS.getPane().paneIndex() === 0;
+  const on = amsOn(), inMain = kS.getPane().paneIndex() === 0;
   for (const s of [e24, e39, kS, dS]) s.applyOptions({ visible: on });
   if (on && inMain) { const n = chart.panes().length; kS.moveToPane(n); dS.moveToPane(n); const wp = chart.panes()[n]; if (n > 1 && wp && wp.moveTo) wp.moveTo(1);   /* indicators may already have panes: WINDOW gets its own, right under the price */
     chart.panes()[1].setHeight(winH()); lockOsc(); }
@@ -250,16 +263,17 @@ function renderICT() {
 let linesKey = '', ivw = null;
 function setLines() {   // horizontal levels as price lines on the candle series; rebuilt only when they change, so the labels never blink
   const want = [];
-  const add = (price, color, title, style = 2) => want.push({ price: Math.round(price), color, title, lineStyle: style, lineWidth: 1, axisLabelVisible: true });
+  const dp = Math.pow(10, sdec()), add = (price, color, title, style = 2) => want.push({ price: isBTC() ? Math.round(price) : Math.round(price * dp) / dp, color, title, lineStyle: style, lineWidth: 1, axisLabelVisible: true });
   if (!ovX) return;
   if (OV.pool) { const s = swings(ovX, 3, 2); for (const o of s.up) add(o.p, '#8b8f96', `сноп стопове на шортове${o.n > 1 ? ' ×' + o.n : ''}`); for (const o of s.dn) add(o.p, '#8b8f96', `сноп стопове на лонгове${o.n > 1 ? ' ×' + o.n : ''}`); }
-  if (OV.wall && walls) { if (walls.c) add(walls.c, '#4c8dff', 'кол стена', 1); if (walls.p) add(walls.p, '#4c8dff', 'пут стена', 1); if (walls.pain) add(walls.pain, '#4c8dff', 'max pain', 3); }
-  if (OV.ivw && ivw) for (const k of [2, 1, -1, -2]) add(ivw.ref + k * ivw.s, '#b388ff', `IV ${k > 0 ? '+' : '−'}${Math.abs(k)}σ днес`, k % 2 ? 2 : 3);   // options-implied move for today, from the day's open
-  if (OV.stop && botStop) add(botStop.p, '#f6465d', botStop.t, 2);
-  if (window.amsAlerts && window.amsAlerts.list) for (const a of window.amsAlerts.list()) add(a.p, amsC('acc'), 'аларма', 3);   // your price alerts stand on the chart until they ring
-  if (OV.stop && stopAdv) add(stopAdv.sl, amsC('acc'), 'стоп зад сноповете', 1);
-  if (idea) { add(idea.e, amsC('ink'), 'идея: вход', 2); add(idea.sl, '#f6465d', 'идея: стоп', 2); add(idea.tp, '#0ecb81', 'идея: цел', 2); }
-  if (OV.book) { for (const w of bookWalls('b')) add(w.p, amsC('acc2'), `стена купувачи ${fmt(w.q)} BTC`, 0); for (const w of bookWalls('a')) add(w.p, amsC('acc2'), `стена продавачи ${fmt(w.q)} BTC`, 0); }
+  const B = isBTC();   // option walls, the bot's stop, the order book and your idea are BTC prices: on another contract they would be nonsense
+  if (B && OV.wall && walls) { if (walls.c) add(walls.c, '#4c8dff', 'кол стена', 1); if (walls.p) add(walls.p, '#4c8dff', 'пут стена', 1); if (walls.pain) add(walls.pain, '#4c8dff', 'max pain', 3); }
+  if (B && OV.ivw && ivw) for (const k of [2, 1, -1, -2]) add(ivw.ref + k * ivw.s, '#b388ff', `IV ${k > 0 ? '+' : '−'}${Math.abs(k)}σ днес`, k % 2 ? 2 : 3);   // options-implied move for today, from the day's open
+  if (B && OV.stop && botStop) add(botStop.p, '#f6465d', botStop.t, 2);
+  if (window.amsAlerts && window.amsAlerts.list) for (const a of window.amsAlerts.list(SYM)) add(a.p, amsC('acc'), 'аларма', 3);   // your price alerts stand on the chart until they ring
+  if (B && OV.stop && stopAdv) add(stopAdv.sl, amsC('acc'), 'стоп зад сноповете', 1);
+  if (B && idea) { add(idea.e, amsC('ink'), 'идея: вход', 2); add(idea.sl, '#f6465d', 'идея: стоп', 2); add(idea.tp, '#0ecb81', 'идея: цел', 2); }
+  if (B && OV.book) { for (const w of bookWalls('b')) add(w.p, amsC('acc2'), `стена купувачи ${fmt(w.q)} BTC`, 0); for (const w of bookWalls('a')) add(w.p, amsC('acc2'), `стена продавачи ${fmt(w.q)} BTC`, 0); }
   const key = JSON.stringify(want); if (key === linesKey) return; linesKey = key;
   for (const l of ovLines) candles.removePriceLine(l); ovLines = want.map(o => candles.createPriceLine(o));
 }
@@ -273,7 +287,7 @@ function paintOv() {
   const Y = p => candles.priceToCoordinate(p);
   let lo = Infinity, hi = -Infinity; for (let i = a; i <= b; i++) { lo = Math.min(lo, X[i].l); hi = Math.max(hi, X[i].h); }
   const NB = 64, step = (hi - lo) / NB, bin = p => Math.min(NB - 1, Math.max(0, Math.floor((p - lo) / step)));
-  if (OV.ict && ict) {   // FVG and order block zones, from where they formed to now
+  if (isBTC() && OV.ict && ict) {   // FVG and order block zones, from where they formed to now
     const xs = i => chart.timeScale().logicalToCoordinate(i);
     g.font = '10px JetBrains Mono, monospace'; g.textBaseline = 'top';
     for (const z of [...ict.fvg, ...ict.ob]) {
@@ -339,7 +353,7 @@ function paintOv() {
     }
     g.globalAlpha = 1;
   }
-  if (OV.ams && snsMarks.length) {   // weekly SNS arrows, drawn like hand-drawn TradingView arrows: up at 45°, down at -45°, above the candles with their label
+  if (amsOn() && snsMarks.length) {   // weekly SNS arrows, drawn like hand-drawn TradingView arrows: up at 45°, down at -45°, above the candles with their label
     const idx = new Map(X.map((x, i) => [x.t, i])), L = 44;
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.font = '600 11px JetBrains Mono, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'bottom';
     for (const m of snsMarks) {
@@ -364,12 +378,12 @@ let stopLine = null, firstDraw = true, snsMarks = [];
 // The bot decides only on closed candles; this is just so the chart, the price label on the right and the indicators move with the market.
 let forming = null, lastEma = null;
 async function tickLive() {
-  if (!ovX || !bot || !bot.raw || streamLive()) return;   // the live stream below brings the candle several times a second; this is the fallback when it is down
-  const tf = CTF;   // a request still in flight when the timeframe changes must not draw on the new chart
-  try { const x = (await api('fapi', `/fapi/v1/klines?symbol=BTCUSDT&interval=${tf}&limit=1`))[0]; if (tf !== CTF) return; const f = { t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], tf };
+  if (!ovX || streamLive()) return;   // the live stream below brings the candle several times a second; this is the fallback when it is down
+  const tf = CTF, sym = SYM;   // a request still in flight when the timeframe or the contract changes must not draw on the new chart
+  try { const x = (await api('fapi', `/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=1`))[0]; if (tf !== CTF || sym !== SYM) return; const f = { t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], tf };
     if (!forming || forming.tf !== tf || f.t !== forming.t || f.c !== forming.rc) forming = { ...f, rc: f.c }; } catch (e) { return; }
   const L = window.amsLive && window.amsLive.data;   // every trade from the recorder, between the REST updates
-  if (L && L.candles.size) { let m = null; for (const c of L.candles.values()) if (!m || c.t > m.t) m = c;
+  if (isBTC() && L && L.candles.size) { let m = null; for (const c of L.candles.values()) if (!m || c.t > m.t) m = c;
     if (m && m.t >= forming.t && Date.now() - m.t < 120e3) { forming.c = m.c; forming.h = Math.max(forming.h, m.c); forming.l = Math.min(forming.l, m.c); } }
   showForming();
 }
@@ -379,7 +393,7 @@ function showForming() {
   candles.update({ time: t, open: forming.o, high: forming.h, low: forming.l, close: forming.c });
   // your scripts are strategy() in Pine v4: TradingView calculates them only when a candle closes, so K/D and the EMAs stay on the last closed candle
   const lc = ovX[ovX.length - 1]; forming.k = lc.k; forming.d = lc.d;
-  const el = $('px'), prev = +el.dataset.v || 0; el.textContent = fmt(forming.c, 1); el.dataset.v = forming.c;   // the header shows the same last price as the chart
+  const el = $('px'), prev = +el.dataset.v || 0; el.textContent = pf(forming.c); el.dataset.v = forming.c;   // the header shows the same last price as the chart
   if (prev && prev !== forming.c) { el.classList.remove('up', 'dn'); void el.offsetWidth; el.classList.add(forming.c > prev ? 'up' : 'dn'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('up', 'dn'), 700); }
   if (hudI == null || hudI >= ovX.length - 1) hud(null);
   lockOsc(); drawOv();
@@ -387,23 +401,23 @@ function showForming() {
 setInterval(tickLive, 2000);
 
 // ---------- one live connection from this browser to Binance: the forming candle, the mark price with funding every second, the last price of every contract ----------
-const TKR = new Map(); let sock = null, sockTf = '', sockAt = 0, sockT0 = 0, tkrSeed = 0, fraf = 0;
+const TKR = new Map(); let sock = null, sockTf = '', sockSym = '', sockAt = 0, sockT0 = 0, tkrSeed = 0, fraf = 0;
 function streamLive() { return Date.now() - sockAt < 5000; } window.amsStreamLive = streamLive;
 // the 24h numbers of every contract: read once over REST, then kept fresh by the stream (market.js and world.js draw from this)
 window.amsTickers = async get => { if (!TKR.size || !streamLive() || Date.now() - tkrSeed > 900e3) { for (const x of await get('/fapi/v1/ticker/24hr')) TKR.set(x.symbol, x); tkrSeed = Date.now(); } return [...TKR.values()]; };
 function openStream() {
-  let ws; sockTf = CTF; sockT0 = Date.now();
-  try { ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=btcusdt@kline_${sockTf}/btcusdt@markPrice@1s/!miniTicker@arr`); } catch (e) { return; }
+  let ws; sockTf = CTF; sockSym = SYM; sockT0 = Date.now(); const s = sockSym.toLowerCase();
+  try { ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${s}@kline_${sockTf}/${s}@markPrice@1s/!miniTicker@arr`); } catch (e) { return; }
   sock = ws;
   ws.onmessage = ev => { if (ws !== sock) return; let d; try { d = JSON.parse(ev.data).data; } catch (e) { return; } if (!d) return; sockAt = Date.now();
-    if (d.e === 'kline') { const k = d.k; if (k.i !== CTF || !ovX || !bot || !bot.raw) return; forming = { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, rc: +k.c, tf: k.i };
+    if (d.e === 'kline') { const k = d.k; if (k.i !== CTF || d.s !== SYM || !ovX) return; forming = { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, rc: +k.c, tf: k.i };
       if (document.hidden) showForming(); else { cancelAnimationFrame(fraf); fraf = requestAnimationFrame(showForming); } }
-    else if (d.e === 'markPriceUpdate') onMark(+d.p, +d.T);
+    else if (d.e === 'markPriceUpdate') { if (d.s === SYM) onMark(+d.p, +d.T); }
     else if (Array.isArray(d)) for (const x of d) { const k = TKR.get(x.s); if (!k) continue; k.lastPrice = x.c; k.openPrice = x.o; k.highPrice = x.h; k.lowPrice = x.l; k.volume = x.v; k.quoteVolume = x.q; k.priceChange = String(+x.c - +x.o); k.priceChangePercent = (+x.o ? (+x.c / +x.o - 1) * 100 : 0).toFixed(3); } };
   ws.onclose = ws.onerror = () => { if (ws === sock) sock = null; };
 }
 const startStream = () => { openStream(); setInterval(() => { const now = Date.now();   // reconnects by itself: when the timeframe changes, when the line drops, when it goes quiet
-  if (sock && (sockTf !== CTF || (sock.readyState === 1 && now - Math.max(sockAt, sockT0) > 15000) || (sock.readyState === 0 && now - sockT0 > 10000))) { const w = sock; sock = null; try { w.close(); } catch (e) {} }
+  if (sock && (sockTf !== CTF || sockSym !== SYM || (sock.readyState === 1 && now - Math.max(sockAt, sockT0) > 15000) || (sock.readyState === 0 && now - sockT0 > 10000))) { const w = sock; sock = null; try { w.close(); } catch (e) {} }
   if (!sock && now - sockT0 > 2000) openStream(); }, 1000); };
 
 function drawChart(X, res, allow) {
@@ -427,7 +441,7 @@ function drawChart(X, res, allow) {
       const up = a.dir === 'up', both = a.size === 2;   // up arrow: market up this week; green = long+short, red = long only. Down arrow: red = long+short, green = short only
       snsMarks.push({ t: x.t, up, color: up === both ? '#0ecb81' : '#f6465d', text: both ? 'SNS LONG+SHORT' : up ? 'SNS LONG' : 'SNS SHORT' }); } }
   botTr = res.trades.concat(res.pos ? [res.pos] : []);   // drawn quietly on the overlay; the numbers show when you point at the trade
-  mk.sort((a, b) => a.time - b.time); lastMk = mk; markers.setMarkers(OV.ams ? mk : []);
+  mk.sort((a, b) => a.time - b.time); lastMk = mk; markers.setMarkers(amsOn() ? mk : []);
   if (stopLine) { candles.removePriceLine(stopLine); stopLine = null; }
   if (res.pos) stopLine = candles.createPriceLine({ price: res.pos.sl, color: '#f6465d', lineStyle: 0, lineWidth: 1, axisLabelVisible: true, title: 'стоп' });
   ovX = X; if (forming) candles.update({ time: forming.t / 1000, open: forming.o, high: forming.h, low: forming.l, close: forming.c });
@@ -463,21 +477,21 @@ const setLayer = (k, list) => { FS[k] = list; factors = Object.values(FS).flat()
 // ---------- chart timeframe: 1h / 4h / 1D. The bot, its trades and SNS stay on 4h; on 1h and 1D the chart shows your indicators on those candles ----------
 const TFMS = { '1m': 60e3, '3m': 180e3, '5m': 300e3, '15m': 900e3, '30m': 1800e3, '1h': 3600e3, '2h': 7200e3, '4h': 4 * 3600e3, '6h': 6 * 3600e3, '8h': 8 * 3600e3, '12h': 12 * 3600e3, '1d': 864e5, '3d': 3 * 864e5, '1w': 7 * 864e5, '1M': 30 * 864e5 };   // every Binance interval; the month's length is only used for timing the refresh
 let CTF = (() => { try { const v = localStorage.getItem('ams_ctf'); return TFMS[v] ? v : '4h'; } catch { return '4h'; } })(), ALT = null;
+const altOk = () => !!ALT && ALT.tf === CTF && ALT.sym === SYM, needAlt = () => !isBTC() || CTF !== '4h';
 async function loadAlt() {
-  const tf = CTF, B = await klinesN('BTCUSDT', tf, tf === '1h' ? 1500 : 1000), now = Date.now();
-  if (tf === CTF) ALT = { tf, bars: indicators(B.filter(b => (b.closeT || b.t + TFMS[tf]) < now)) };   // closed candles only, like the 4h chart
+  const tf = CTF, sym = SYM, B = await klinesN(sym, tf, tf === '1h' ? 1500 : 1000), now = Date.now();
+  if (tf === CTF && sym === SYM) ALT = { tf, sym, bars: indicators(B.filter(b => (b.closeT || b.t + TFMS[tf]) < now)) };   // closed candles only, like the 4h chart
 }
 function drawCurrent() {
-  if (!bot || !bot.res) return;
-  if (CTF === '4h') drawChart(bot.res.bars, bot.res, bot.raw.allow);
-  else if (ALT && ALT.tf === CTF) drawChart(ALT.bars, { trades: [], pos: null }, null);
+  if (isBTC() && CTF === '4h') { if (bot && bot.res) drawChart(bot.res.bars, bot.res, bot.raw.allow); }
+  else if (altOk()) drawChart(ALT.bars, { trades: [], pos: null }, null);
 }
 async function setCTF(tf) {
-  CTF = tf; try { localStorage.setItem('ams_ctf', tf); } catch {}
+  CTF = tf; try { localStorage.setItem('ams_ctf', tf); } catch {} symLabels();
   document.querySelectorAll('.tf[data-ctf]').forEach(b => { b.classList.toggle('on', b.dataset.ctf === tf); b.setAttribute('aria-pressed', b.dataset.ctf === tf); });
   userMoved = false; firstDraw = true; forming = null;
-  const fx = api('fapi', `/fapi/v1/klines?symbol=BTCUSDT&interval=${tf}&limit=1`).catch(() => null);   // the live candle, fetched alongside, so the new chart is drawn with it
-  if (tf !== '4h' && (!ALT || ALT.tf !== tf)) { try { await loadAlt(); } catch (e) { return; } }
+  const fx = api('fapi', `/fapi/v1/klines?symbol=${SYM}&interval=${tf}&limit=1`).catch(() => null);   // the live candle, fetched alongside, so the new chart is drawn with it
+  if (needAlt() && !altOk()) { try { await loadAlt(); } catch (e) { return; } }
   const x = (await fx || [])[0]; if (tf !== CTF) return;
   if (x) forming = { t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], rc: +x[4], tf };
   drawCurrent(); tickLive();
@@ -609,7 +623,7 @@ function renderBot() {
   $('statewhy').innerHTML = why;
   $('score').textContent = `${rulesOk.filter(Boolean).length}/${rulesOk.length}`;
   renderAcct(); renderPos(); drawDial();
-  $('volh').textContent = `${fmt(L1.pct * 100)} / 100${L1.pct > CFG.volCap ? ' · буря' : ''}`; $('volh').style.color = L1.pct > CFG.volCap ? 'var(--acc)' : '';
+  if (isBTC()) { $('volh').textContent = `${fmt(L1.pct * 100)} / 100${L1.pct > CFG.volCap ? ' · буря' : ''}`; $('volh').style.color = L1.pct > CFG.volCap ? 'var(--acc)' : ''; }
   renderFunnel(res);
   // taken trades plus the signals the rules skipped in the last 14 days (grey), so a missing trade has a reason next to it
   const shortWhy = w => /прозорец/.test(w) ? 'пропусна: извън часовете' : /SNS/.test(w) ? 'пропусна: SNS забранява' : /буря/.test(w) ? 'пропусна: буря (волатилност)' : /Варчев/.test(w) ? 'пропусна: няма потвърждение по Варчев' : 'пропусна: ' + w;
@@ -633,7 +647,7 @@ function renderAcct() {
 function renderPos() {
   const p = bot && bot.res.pos, el = $('pos');
   if (!p) { el.hidden = true; return; }
-  const live = mark || bot.res.last.c, pts = p.side === 'short' ? p.entry - live : live - p.entry, usd = pts * p.units;
+  const live = (isBTC() && mark) || bot.res.last.c, pts = p.side === 'short' ? p.entry - live : live - p.entry, usd = pts * p.units;
   el.hidden = false;
   el.innerHTML = [['Вход', `${fmt(p.entry)} · ${bg(p.entryT)}`], ['Стоп', `${fmt(p.sl)} (${fmt(p.dist)} п.)`], ['Лот', `${fmt(p.units, 2)} BTC`], ['Сега', `<span class="${usd >= 0 ? 'L' : 'S'}">${usd >= 0 ? '+' : ''}${fmt(usd)} $</span>`]]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
@@ -698,11 +712,11 @@ async function loadContext() {
   const F = [];
   const fr = +prem.lastFundingRate * 100, pCh = +t24.priceChangePercent;
   bot && (bot.nextFunding = prem.nextFundingTime);
-  $('fund').textContent = pct(fr, 4); $('chg').textContent = pct(pCh); $('chg').style.color = pCh >= 0 ? 'var(--up)' : 'var(--dn)';
+  if (isBTC()) { $('fund').textContent = pct(fr, 4); $('chg').textContent = pct(pCh); $('chg').style.color = pCh >= 0 ? 'var(--up)' : 'var(--dn)'; }
   F.push({ n: 'Funding', v: pct(fr, 4) + ' / 8ч', f: fr > 0.03 ? 'short' : fr < -0.01 ? 'long' : 'n', s: -fr / 0.05,
     w: fr > 0.03 ? 'лонговете плащат много: тълпата е в лонг' : fr < -0.01 ? 'шортовете плащат: тълпата е в шорт' : 'нормално ниво, тълпата не е претоварена' });
   const oiNow = +oiH[oiH.length - 1].sumOpenInterestValue, oiCh = (oiNow / +oiH[0].sumOpenInterestValue - 1) * 100;
-  $('oi').textContent = `${fmt(oiNow / 1e9, 2)} млрд $ · ${pct(oiCh, 1)}`;
+  if (isBTC()) $('oi').textContent = `${fmt(oiNow / 1e9, 2)} млрд $ · ${pct(oiCh, 1)}`;
   const oiF = oiCh > 2 && pCh < -1 ? 'long' : oiCh > 2 && pCh > 1 ? 'short' : 'n';
   F.push({ n: 'Отворени позиции за 24ч', v: pct(oiCh, 1), f: oiF, s: oiF === 'long' ? 0.6 : oiF === 'short' ? -0.6 : 0,
     w: oiF === 'long' ? 'цената пада, а шортовете се трупат: гориво за отскок нагоре' : oiF === 'short' ? 'цената расте, а лонговете се трупат: гориво за срив' : oiCh < -2 ? 'позициите се затварят: движението губи сила' : `без силна промяна (цената ${pct(pCh, 1)})` });
@@ -900,15 +914,16 @@ const clock = () => { if (liveAt && Date.now() - liveAt < 20000) $('upd').innerH
 setInterval(clock, 1000);
 function onMark(p, nextFunding) {
   prevMark = mark; mark = p;
-  const el = $('px'); if (!forming) el.textContent = fmt(mark, 1);
+  const el = $('px'); if (!forming) el.textContent = pf(mark);
   if (!forming && prevMark != null && mark !== prevMark) { el.classList.remove('up', 'dn'); el.classList.add(mark > prevMark ? 'up' : 'dn'); setTimeout(() => el.classList.remove('up', 'dn'), 900); }
   const left = nextFunding - Date.now(); $('fundt').textContent = left > 0 ? `funding · след ${Math.floor(left / 3600e3)}ч ${Math.floor(left % 3600e3 / 60e3)}м` : 'funding';
   liveAt = Date.now(); clock(); $('dot').className = 'dot';
-  if (bot && bot.res.pos) renderPos();
+  if (isBTC() && bot && bot.res.pos) renderPos();
 }
 async function tickPrice() {
   if (streamLive()) return;   // the stream brings the mark price every second
-  try { const p = await api('fapi', '/fapi/v1/premiumIndex?symbol=BTCUSDT'); onMark(+p.markPrice, +p.nextFundingTime);
+  const sym = SYM;
+  try { const p = await api('fapi', `/fapi/v1/premiumIndex?symbol=${sym}`); if (sym === SYM) onMark(+p.markPrice, +p.nextFundingTime);
   } catch (e) { liveAt = 0; $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; }
 }
 // ---------- macro: FRED (Fed balance sheet, TGA, reverse repo, dollar, yields, Fed funds) and CFTC COT for CME bitcoin ----------
@@ -978,9 +993,37 @@ async function loadMacro() {
 async function tickMacro() { try { await loadMacro(); } catch (e) { $('f-macro').innerHTML = `<p class="err">Макро: ${esc(e.message)}</p>`; } }
 async function tickBot() {
   try { if (!bot || Date.now() > bot.lastClose + 4 * 3600e3 + 20e3) await loadBot();
-    if (CTF !== '4h' && (!ALT || ALT.tf !== CTF || Date.now() > ALT.bars[ALT.bars.length - 1].t + 2 * TFMS[CTF] + 20e3)) { await loadAlt(); drawCurrent(); } }
+    if (needAlt() && (!altOk() || Date.now() > ALT.bars[ALT.bars.length - 1].t + 2 * TFMS[CTF] + 20e3)) { await loadAlt(); drawCurrent(); } }
   catch (e) { $('state').textContent = 'Няма данни от Binance'; $('statewhy').textContent = e.message + '. Проверявам пак след 30 секунди.'; }
 }
-async function tickCtx() { try { await loadContext(); } catch (e) { $('f-of').innerHTML = `<p class="err">Пазарните данни не се заредиха (${esc(e.message)}). Пробвам пак след минута.</p>`; } }
+async function loadHead() {   // the numbers in the header for a contract that is not BTC (for BTC the bot's own context fills them)
+  if (isBTC()) return; const S = SYM;
+  const [prem, t24, oiH] = await Promise.all([api('fapi', `/fapi/v1/premiumIndex?symbol=${S}`), api('fapi', `/fapi/v1/ticker/24hr?symbol=${S}`), api('fapi', `/futures/data/openInterestHist?symbol=${S}&period=4h&limit=7`).catch(() => null)]);
+  if (S !== SYM) return; const pCh = +t24.priceChangePercent;
+  $('fund').textContent = pct(+prem.lastFundingRate * 100, 4); $('chg').textContent = pct(pCh); $('chg').style.color = pCh >= 0 ? 'var(--up)' : 'var(--dn)';
+  if (oiH && oiH.length) { const now = +oiH[oiH.length - 1].sumOpenInterestValue; $('oi').textContent = `${money(now)} · ${pct((now / +oiH[0].sumOpenInterestValue - 1) * 100, 1)}`; } else $('oi').textContent = '–';
+  $('volh').textContent = money(+t24.quoteVolume); $('volh').style.color = '';
+}
+// ---------- changing the contract: the chart, the header, the live stream, the drawings, the positions and the alerts go with it ----------
+function symLabels() {
+  document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
+  for (const el of document.querySelectorAll('[data-symname]')) el.textContent = SYM + '.P';
+  const bt = $('btf'); if (bt) bt.textContent = CTF === '1d' ? '1D' : CTF;
+  const vl = $('volhl'); if (vl) vl.textContent = isBTC() ? 'волатилност (90 дни)' : 'оборот за 24 часа';
+  const tg = document.querySelector('#toolsmenu .tg[data-k=ams]'); if (tg) { tg.disabled = !btcFam(); tg.title = btcFam() ? '' : 'AMS работи само на биткойн (BTCUSDT.P). Избери BTC, за да го пуснеш.'; }
+  $('chart').setAttribute('aria-label', `Графика ${SYM}.P ${CTF}`);
+}
+async function setSym(sym) {
+  if (!/^[A-Z0-9]{3,24}$/.test(sym || '') || sym === SYM) return; try { await symbols(); } catch (e) {}
+  SYM = sym; try { localStorage.setItem('ams_sym', sym); } catch (e) {}
+  userMoved = false; firstDraw = true; forming = null; mark = prevMark = null; liveAt = liveAt && Date.now(); $('px').textContent = '…'; delete $('px').dataset.v;
+  setPriceFmt(); symLabels(); applyStrat(); dispatchEvent(new CustomEvent('ams-sym', { detail: sym }));
+  for (const id of ['chg', 'fund', 'oi']) if (!isBTC()) $(id).textContent = '…';
+  try { if (needAlt()) await loadAlt(); } catch (e) { $('px').textContent = 'няма данни'; return; } if (sym !== SYM) return;
+  drawCurrent(); linesKey = ''; try { setLines(); } catch (e) {} drawOv(); tickPrice(); tickLive();
+  if (isBTC()) { try { recompute(); } catch (e) {} tickCtx(); } else loadHead().catch(() => {});
+}
+async function tickCtx() { loadHead().catch(() => {}); try { await loadContext(); } catch (e) { $('f-of').innerHTML = `<p class="err">Пазарните данни не се заредиха (${esc(e.message)}). Пробвам пак след минута.</p>`; } }
+symLabels(); if (!isBTC()) symbols().then(() => { setPriceFmt(); linesKey = ''; }).catch(() => {});
 (async () => { startStream(); await tickPrice(); await tickBot(); await tickCtx(); tickMacro(); setInterval(tickMacro, 3600e3); setInterval(tickPrice, 5000); setInterval(tickBot, 30000); setInterval(tickCtx, 60000); })();
 }

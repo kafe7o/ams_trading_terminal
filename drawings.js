@@ -58,11 +58,14 @@ const KEYS = { t: 'trend', h: 'hline', j: 'hray', v: 'vline', c: 'crossline', f:
 const DEFC = { prange: '#2196F3', drange: '#2196F3', dprange: '#2196F3', arrowup: '#0ecb81', arrowdown: '#f6465d', text: '#e8e9eb', emoji: '#e8e9eb', marker: '#ffd23f', plabel: '#2196F3' };
 const SEL0 = { arrow: 0 }, TXT = new Set(['text', 'note']);
 
-let D = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } })();
+// they belong to the contract they were made on: BTC's stay under the old key, the others in one map
+const KEYX = KEY + '_x'; let csym = (window.ams && window.ams.sym) || 'BTCUSDT';
+const loadFor = s => { try { return s === 'BTCUSDT' ? JSON.parse(localStorage.getItem(KEY) || '[]') : (JSON.parse(localStorage.getItem(KEYX) || '{}')[s] || []); } catch { return []; } };
+let D = loadFor(csym);
 let O = (() => { try { return { magnet: false, stay: false, lock: false, hide: false, ...JSON.parse(localStorage.getItem(OPT) || '{}') }; } catch { return { magnet: false, stay: false, lock: false, hide: false }; } })();
 let tool = 'cross', pointer = O.pointer || 'cross', emo = O.emo || '🚀', draft = null, free = null, ruler = null, sel = null, drag = null, hov = null, cur = '', undo = [];
 const last = Object.fromEntries(GROUPS.map(([g, l]) => [g, (O.last || {})[g] && l.includes(O.last[g]) ? O.last[g] : l[0]]));
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch {} };
+const save = () => { try { if (csym === 'BTCUSDT') localStorage.setItem(KEY, JSON.stringify(D)); else { const m = JSON.parse(localStorage.getItem(KEYX) || '{}'); if (D.length) m[csym] = D; else delete m[csym]; localStorage.setItem(KEYX, JSON.stringify(m)); } } catch {} };
 const saveO = () => { try { localStorage.setItem(OPT, JSON.stringify({ ...O, pointer, emo, last })); } catch {} };
 const snap = () => { undo.push(JSON.stringify(D)); if (undo.length > 60) undo.shift(); };
 const host = $('chart');
@@ -390,5 +393,6 @@ const fit = () => { if (matchMedia('(max-width:700px)').matches) { bar.style.rem
   const n = bar.querySelectorAll(':scope > .dgb:not(.drawtoggle), :scope > .dg').length, pane = (() => { try { return A().chart.panes()[0].getHeight(); } catch { return host.clientHeight; } })(), free = Math.min(host.clientHeight, pane) - bar.offsetTop - 10 - 8 - 2 * 9;   // stay above the WINDOW pane
   bar.style.setProperty('--bh', Math.max(20, Math.min(32, Math.floor(free / n) - 1)) + 'px'); };
 new ResizeObserver(fit).observe(host); fit(); window.amsDrawFit = fit;
+addEventListener('ams-sym', e => { csym = e.detail; D = loadFor(csym); sel = null; draft = free = ruler = null; undo = []; showSel(); if (A()) A().redraw(); });
 window.amsDrawAdd = (type, p) => { const X = A().ovX; if (!X || !X.length) return; snap(); D.push({ id: Date.now(), type, color: DEFC[type] || COLORS[0], pts: [{ t: X[X.length - 1].t, p }] }); save(); A().redraw(); };   // from the plus on the chart
 }

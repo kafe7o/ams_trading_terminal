@@ -5,9 +5,13 @@
 const $ = id => document.getElementById(id);
 const A = () => window.ams, f = (n, d = 0) => A().fmt(n, d);
 const KEY = 'ams_pos';
-let P = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } })();
+// they belong to the contract they were made on: BTC's stay under the old key, the others in one map
+const KEYX = KEY + '_x'; let csym = (window.ams && window.ams.sym) || 'BTCUSDT';
+const loadFor = s => { try { return s === 'BTCUSDT' ? JSON.parse(localStorage.getItem(KEY) || '[]') : (JSON.parse(localStorage.getItem(KEYX) || '{}')[s] || []); } catch { return []; } };
+let P = loadFor(csym);
 let mode = null, sel = null, drag = null, hover = null, hovId = null;   // like TradingView: texts only when selected or under the mouse
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {} };
+const save = () => { try { if (csym === 'BTCUSDT') localStorage.setItem(KEY, JSON.stringify(P)); else { const m = JSON.parse(localStorage.getItem(KEYX) || '{}'); if (P.length) m[csym] = P; else delete m[csym]; localStorage.setItem(KEYX, JSON.stringify(m)); } } catch {} };
+addEventListener('ams-sym', e => { csym = e.detail; P = loadFor(csym); sel = null; if (A() && A().redraw) A().redraw(); });
 const ts = () => A().chart.timeScale();
 const idxOf = t => { const X = A().ovX; if (!X) return null; let lo = 0, hi = X.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (X[m].t < t) lo = m + 1; else hi = m; } return lo; };
 const riskNow = () => A().CFG.risk[A().myStep()];
