@@ -111,7 +111,7 @@ function label(g, cx, y, lines, bg, up) {   // centred box with one or more line
 }
 const dur = ms => { const a = Math.abs(ms), d = Math.floor(a / 864e5), h = Math.round((a % 864e5) / 3600e3); return d ? `${d}д ${h}ч` : `${h}ч`; };
 function moveText(d) { const [p0, p1] = d.pts, dp = p1.p - p0.p, l0 = logicalOf(p0.t), l1 = logicalOf(p1.t), n = Math.round(l1 - l0);
-  return { price: `${dp >= 0 ? '+' : '−'}${fmtP(Math.abs(dp))} (${dp >= 0 ? '+' : '−'}${Math.abs(dp / p0.p * 100).toFixed(2).replace('.', ',')}%)`, time: `${Math.abs(n)} свещи · ${dur(p1.t - p0.t)}`, up: dp >= 0 }; }
+  return { price: `${dp >= 0 ? '+' : '−'}${fmtP(Math.abs(dp))} (${dp >= 0 ? '+' : '−'}${Math.abs(dp / p0.p * 100).toFixed(2).replace('.', window.amsDec || ',')}%)`, time: `${Math.abs(n)} свещи · ${dur(p1.t - p0.t)}`, up: dp >= 0 }; }
 const isHigh = (P, i) => { const a = P[i - 1] || P[i + 1], b = P[i + 1] || P[i - 1]; return P[i].y <= Math.min(a.y, b.y); };
 const PATL = { xabcd: ['X', 'A', 'B', 'C', 'D'], abcd: ['A', 'B', 'C', 'D'], hs: ['', 'Л. рамо', '', 'Глава', '', 'Д. рамо', ''], elliott: ['0', '1', '2', '3', '4', '5'] };
 function textBox(d, a) {

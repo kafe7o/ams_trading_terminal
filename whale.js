@@ -34,7 +34,7 @@ if (root && cv) {
     const big = Math.max(...ws.map(x => x.u), min * 4);
     for (const x of ws) { const cx = X(x.t), cy = Y(x.p), r = 4 + Math.sqrt(x.u / big) * 20, col = x.side === 'buy' ? GREEN : RED, on = hot && hot.t === x.t && hot.p === x.p;
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.3); ctx.fillStyle = col + (on ? '66' : '2e'); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = on ? 2.2 : 1.3; ctx.stroke(); ctx.lineWidth = 1;
-      if (r > 15) { ctx.fillStyle = amsC('ink'); ctx.textAlign = 'center'; ctx.fillText(x.u >= 1e6 ? (x.u / 1e6).toFixed(1).replace('.', ',') + 'М' : Math.round(x.u / 1e3) + 'к', cx, cy); }
+      if (r > 15) { ctx.fillStyle = amsC('ink'); ctx.textAlign = 'center'; ctx.fillText(x.u >= 1e6 ? (x.u / 1e6).toFixed(1).replace('.', window.amsDec || ',') + 'М' : Math.round(x.u / 1e3) + 'к', cx, cy); }
       marks.push({ x: cx, y: cy, r, w: x }); }
     panel(ws);
   }

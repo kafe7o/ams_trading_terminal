@@ -3,12 +3,17 @@
 // Числата се пазят, както са. Каквото го няма в речника, остава на български.
 {
 let lang = 'bg'; try { lang = (JSON.parse(localStorage.getItem('ams_ui') || '{}') || {}).lang === 'en' ? 'en' : 'bg'; } catch (e) {}
+// in English the numbers are written the English way too (67,244.5 instead of 67 244,5): every number in the terminal is formatted with 'bg-BG', so it is enough to swap the locale here
+if (lang === 'en') { const nl = Number.prototype.toLocaleString; Number.prototype.toLocaleString = function (l, o) { return nl.call(this, l === 'bg-BG' ? 'en-US' : l, o); }; }
+window.amsDec = lang === 'en' ? '.' : ',';   // for the few numbers written by hand with toFixed
 const D = window.AMS_EN || {}, CYR = /[Ѐ-ӿ]/, NUM = /\d+(?:[\s .,:]\d+)*/g, cache = new Map(), missed = new Set();
 const collect = /[?&]langcollect/.test(location.search);
+// a decimal comma written by hand in a Bulgarian text (0,5 · 1,75) becomes a point; 5,600 is already an English thousand and stays
+const enNum = x => lang === 'en' && /^\d+,\d+$/.test(x) && (!/,\d{3}$/.test(x) || /^0,/.test(x)) ? x.replace(',', '.') : x;
 const one = s => {   // one piece of text: as it is, or with its numbers taken out and put back
   if (!CYR.test(s)) return s; let t = D[s]; if (t != null) return t;
   const nums = [], k = s.replace(NUM, m => { nums.push(m); return '{' + (nums.length - 1) + '}'; }); t = D[k];
-  if (t != null) return t.replace(/\{(\d+)\}/g, (_, i) => nums[+i] == null ? '' : nums[+i]);
+  if (t != null) return t.replace(/\{(\d+)\}/g, (_, i) => nums[+i] == null ? '' : enNum(nums[+i]));
   return null;
 };
 const SEPS = [' · ', ' | ', ' / ', '; ', ': '], norm = s => { const nums = []; return s.replace(NUM, x => { nums.push(x); return '{' + (nums.length - 1) + '}'; }); };

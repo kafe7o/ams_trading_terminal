@@ -48,7 +48,7 @@ if (cv) {
     if (drag) { yaw = drag.yaw + (e.clientX - drag.x) * 0.008; pitch = Math.max(0.08, Math.min(1.35, drag.pitch + (e.clientY - drag.y) * 0.006)); hot = null; if (tip) tip.hidden = true; draw(); return; }
     if (!D) return; const [mx, my] = at(e); let best = null, bd = 26 * 26; for (const p of pts) { const d = (p.x - mx) ** 2 + (p.y - my) ** 2; if (d < bd) { bd = d; best = p; } }
     const was = hot; hot = best; if ((was && was.i) !== (hot && hot.i) || (was && was.j) !== (hot && hot.j)) draw();
-    if (tip) { tip.hidden = !hot; if (hot) { tip.innerHTML = `<b>${D.z[hot.i][hot.j].toFixed(1).replace('.', ',')}%</b> ${D.xn[hot.j]} · падеж ${D.yl[hot.i]}`; tip.style.left = Math.min(cv.clientWidth - 190, Math.max(6, hot.x + 12)) + 'px'; tip.style.top = Math.max(6, hot.y - 34) + 'px'; } } });
+    if (tip) { tip.hidden = !hot; if (hot) { tip.innerHTML = `<b>${D.z[hot.i][hot.j].toFixed(1).replace('.', window.amsDec || ',')}%</b> ${D.xn[hot.j]} · падеж ${D.yl[hot.i]}`; tip.style.left = Math.min(cv.clientWidth - 190, Math.max(6, hot.x + 12)) + 'px'; tip.style.top = Math.max(6, hot.y - 34) + 'px'; } } });
   const up = () => { drag = null; cv.classList.remove('grab'); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('pointerleave', () => { if (drag) return; armed = false; hot = null; if (tip) tip.hidden = true; draw(); });
   cv.addEventListener('wheel', e => { if (!armed) return; e.preventDefault(); zoom = Math.max(0.6, Math.min(2.4, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, { passive: false });   // the page scrolls as usual until you click the surface

@@ -145,7 +145,8 @@ function start(rec, log = console.log, opt = {}) {   // opt.light: the website o
       rec.status.rest = 'Binance спря заявките от този адрес до ' + new Date(banUntil).toISOString().slice(11, 16) + ' UTC'; throw new Error(r.status); }
     if (!r.ok) throw new Error(r.status); if (fut) { banN = 0; rec.status.rest = 'ok'; } return r.json(); };
   const seed = () => getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(r => { rec.seedKlines(r); rec.status.seed = 'ok'; }).catch(e => { rec.status.seed = 'грешка ' + (e.message || e); setTimeout(seed, Math.max(30e3, banUntil - Date.now() + 5000)); });   // the cloud server may start before its network is up: try again
-  seed();
+  if (rec.whales().nc >= 120) rec.status.seed = 'пренесени свещи, не питам Binance';   // the candles came from the previous version of the server: no need to knock on an address that Binance may be blocking
+  else seed();
   // (Reading the past trades again after a restart was tried and removed: it is hundreds of requests, and the cloud server's shared address got blocked by Binance, which stopped the order book too.)
   // Order book = Binance futures + spot, summed per $10. Each book is kept up to date from Binance's stream of changes, with one snapshot at the start
   // when Binance allows it. Nothing is asked every few seconds any more: the cloud server shares its address with others and got blocked for that.

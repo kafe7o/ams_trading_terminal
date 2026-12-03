@@ -6,7 +6,7 @@ if (root && MAP) {
   const $ = id => document.getElementById(id), local = ['localhost', '127.0.0.1'].includes(location.hostname);
   const bn = p => fetch(local ? '/p/fapi' + p : 'https://fapi.binance.com' + p).then(r => { if (!r.ok) throw new Error('Binance ' + r.status); return r.json(); });
   const num = (v, d = 1) => v.toLocaleString('bg-BG', { minimumFractionDigits: d, maximumFractionDigits: d }), pct = (v, d = 1) => (v >= 0 ? '+' : '−') + num(Math.abs(v), d) + '%';
-  const land = (() => { try { const f = new Intl.DisplayNames(['bg'], { type: 'region' }); return (a, n) => { try { return a ? f.of(a) : n; } catch (e) { return n; } }; } catch (e) { return (a, n) => n; } })();
+  const land = (() => { try { const f = new Intl.DisplayNames([window.amsLang === 'en' ? 'en' : 'bg'], { type: 'region' }); return (a, n) => { try { return a ? f.of(a) : n; } catch (e) { return n; } }; } catch (e) { return (a, n) => n; } })();
 
   // ---------- live board
   const G = [['Индекси', [['SPY', 'S&P 500'], ['QQQ', 'Nasdaq 100']]], ['Метали', [['XAU', 'Злато'], ['XAG', 'Сребро'], ['XPT', 'Платина'], ['COPPER', 'Мед']]], ['Енергия', [['CL', 'Петрол WTI']]],
