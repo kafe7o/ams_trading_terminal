@@ -6,7 +6,11 @@ const PORT = 8787, HOSTS = { fapi: 'fapi.binance.com', eapi: 'eapi.binance.com',
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png' };
 const auth = require('./auth.js');   // login for the cloud site; on your PC there is no login
 const live = require('./live.js'), rec = live.createRecorder({ file: path.join(__dirname, 'live_cache.json') });
-const xw = require('./xwhale.js').createX();   // китовете на BTC от Bybit, OKX, Coinbase, Bitget и Binance спот, денонощно
+const xw = require('./xwhale.js').createX();
+// здравето на процеса: от колко време върви, памет, процесор и забавяне, за да се вижда отвън дали сървърът се е рестартирал или е претоварен
+const diag = { lag: 0, cpu: 0 }; { let c0 = process.cpuUsage(), t0 = Date.now(), e0 = Date.now();
+  setInterval(() => { const n = Date.now(); diag.lag = Math.max(0, n - e0 - 1000); e0 = n; }, 1000).unref();
+  setInterval(() => { const c = process.cpuUsage(c0), n = Date.now(); diag.cpu = Math.round((c.user + c.system) / 1000 / (n - t0) * 1000) / 10; c0 = process.cpuUsage(); t0 = n; }, 60e3).unref(); }   // китовете на BTC от Bybit, OKX, Coinbase, Bitget и Binance спот, денонощно
 const cache = new Map();   // short cache so many panels do not hammer Binance
 const paused = new Map();   // host -> until when Binance told this address to stop asking (418/429)
 async function proxy(host, rest, res) {
@@ -88,7 +92,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=3600' }); return res.end(img); }   // the logo is not a secret: the sign-in page shows it in the browser tab too
   if (pathOnly === '/health') {   // how the recorder is doing, without signing in: nothing private, only counts and states
     const w = rec.whales(Date.now()); res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    return res.end(JSON.stringify({ ver: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7), now: w.now, since: w.since, filled: w.filled, candles: w.nc, whales: w.nw, status: rec.status, xwhales: xw.size, xstatus: xw.status }));
+    return res.end(JSON.stringify({ ver: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7), now: w.now, since: w.since, filled: w.filled, candles: w.nc, whales: w.nw, status: rec.status, xwhales: xw.size, xstatus: xw.status, proc: { up: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1048576), cpu: diag.cpu, lagMs: diag.lag } }));
   }
   if (AUTH) {
     if (pathOnly === '/login') return auth.loginRoute(req, res);
@@ -155,15 +159,21 @@ if (require.main === module) (async () => {
   // Before taking over, ask it for everything it has recorded (order book heat, candles, whales, events), so a deploy does not wipe the record.
   const handoff = async () => {
     const me = process.env.RENDER_EXTERNAL_URL, cookie = auth.selfCookie && auth.selfCookie(); if (!me) return; if (!cookie) { rec.status.carry = 'няма акаунти, няма пренасяне'; return; }
-    try { const get = async p => { const r = await fetch(me + p, { headers: { cookie }, redirect: 'manual', signal: AbortSignal.timeout(25000) }); if (r.status !== 200) throw new Error('отговор ' + r.status); return r.json(); };
+    for (let k = 1; k <= 3; k++) { if (await handoff1(me, cookie, k)) return; await new Promise(r => setTimeout(r, 8000)); }   // старата версия може да е заета: още два опита
+  };
+  const handoff1 = async (me, cookie, k) => {
+    try { const get = async p => { const r = await fetch(me + p, { headers: { cookie }, redirect: 'manual', signal: AbortSignal.timeout(30000) }); if (r.status !== 200) throw new Error('отговор ' + r.status); return r.json(); };
       const [d, w] = await Promise.all([get('/live?since=0'), get('/whale?since=0')]), n = rec.restore(d, w);
       rec.status.carry = `пренесени от предишната версия: ${n.candles} свещи, ${n.whales} кита`; console.log(rec.status.carry);
       try { const x = await get('/xwhale?since=0'); rec.status.carry += `, ${xw.restore(x.whale)} от другите борси`; } catch (e) { /* the previous version did not have them yet */ }
-    } catch (e) { rec.status.carry = 'не се пренесоха (' + String(e.message || e).slice(0, 60) + ')'; console.log('Пренасяне: ' + rec.status.carry); }
+      try { const h = await get('/health'); rec.status.carryLog = [`${new Date().toISOString().slice(11, 16)} от ${h.ver || '?'} (вървеше ${Math.round(((h.proc && h.proc.up) || 0) / 60)} мин): ${rec.status.carry}, опит ${k}`].concat((h.status && h.status.carryLog) || []).slice(0, 6); } catch (e) {}
+      return true;
+    } catch (e) { rec.status.carry = 'не се пренесоха (' + String(e.message || e).slice(0, 60) + `, опит ${k})`; console.log('Пренасяне: ' + rec.status.carry);
+      rec.status.carryLog = [`${new Date().toISOString().slice(11, 16)}: ${rec.status.carry}`].concat(rec.status.carryLog || []).slice(0, 6); return false; }
   };
   if (CLOUD) {
     await handoff(); live.start(rec); xw.start();
-    fhProbe();
+    // fhProbe() е спряна: валутите са махнати, а пробата товареше сървъра 2 минути при всяко пускане
     server.listen(+process.env.PORT, '0.0.0.0', () => console.log('AMS терминал в облака на порт ' + process.env.PORT));
     const me = process.env.RENDER_EXTERNAL_URL;   // the free Render plan sleeps after 15 min without visits: knock on our own door every 10 min
     if (me) setInterval(() => fetch(me + '/ping').catch(() => {}), 10 * 60e3);
