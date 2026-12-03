@@ -254,10 +254,16 @@ function computeICT(X, E) {
   }
   return { fvg: F, ob: O, factors: F2 };
 }
+let ictS = null;   // ICT for the chosen contract when it is not BTC
+const curICT = () => isBTC() ? ict : (ictS && ictS.sym === SYM ? ictS : null);
 function renderICT() {
   if (!ict) return;
-  setLayer('ict', ict.factors);
-  const c = bot.res.last.c, rows = [...ict.fvg, ...ict.ob].sort((p, q) => p.d - q.d).slice(0, 8);
+  setLayer('ict', ict.factors); if (!isBTC()) return renderZones();
+  renderZones();
+}
+function renderZones() {
+  const I = curICT(); if (!I) { $('ictzones').innerHTML = '<p class="note">Смятам зоните…</p>'; return; }
+  const fmt = v => isBTC() ? Number(v).toLocaleString('bg-BG', { maximumFractionDigits: 0 }) : pf(v), ict = I, c = I.c, rows = [...ict.fvg, ...ict.ob].sort((p, q) => p.d - q.d).slice(0, 8);
   $('ictzones').innerHTML = rows.length ? rows.map(z => `<div class="z"><span class="k ${z.dir === 'bull' ? 'L' : 'S'}">${z.kind} ${z.dir === 'bull' ? 'бича' : 'меча'}</span><b>${fmt(z.bot)}–${fmt(z.top)}</b><small>${z.inside ? 'цената е вътре' : pct(((z.dir === 'bull' ? z.top : z.bot) / c - 1) * 100, 1)}</small></div>`).join('')
     : '<p class="note">Няма отворени зони в последните 400 свещи.</p>';
 }
@@ -288,7 +294,8 @@ function paintOv() {
   const Y = p => candles.priceToCoordinate(p);
   let lo = Infinity, hi = -Infinity; for (let i = a; i <= b; i++) { lo = Math.min(lo, X[i].l); hi = Math.max(hi, X[i].h); }
   const NB = 64, step = (hi - lo) / NB, bin = p => Math.min(NB - 1, Math.max(0, Math.floor((p - lo) / step)));
-  if (isBTC() && OV.ict && ict) {   // FVG and order block zones, from where they formed to now
+  const ict = curICT();   // on another contract the zones are drawn only on its 4h chart, where they were found
+  if (OV.ict && ict && (isBTC() || (CTF === '4h' && ict.src === ovX))) {   // FVG and order block zones, from where they formed to now
     const xs = i => chart.timeScale().logicalToCoordinate(i);
     g.font = '10px JetBrains Mono, monospace'; g.textBaseline = 'top';
     for (const z of [...ict.fvg, ...ict.ob]) {
@@ -473,6 +480,7 @@ function myStep() {   // which step your next trade is on
 const QS = { ctx: [], bot: [] };
 let bot = null, mark = null, prevMark = null, factors = [], rulesOk = null;
 const FS = { ict: [], of: [], opt: [], macro: [], quant: [] };   // for/against signals per layer of the iceberg
+const VS = {};   // the same layers for the chosen contract when it is not BTC: shown in the tabs, never counted in the bot's verdict
 const setLayer = (k, list) => { FS[k] = list; factors = Object.values(FS).flat(); renderFactors(); };
 
 // ---------- chart timeframe: 1h / 4h / 1D. The bot, its trades and SNS stay on 4h; on 1h and 1D the chart shows your indicators on those candles ----------
@@ -515,7 +523,7 @@ function recompute() {
     kIn ||= zone === 'top' ? x.k > 77 : x.k < 25; dIn ||= zone === 'top' ? x.d > 77 : x.d < 25;
   }
   Object.assign(bot, { res, allow: allow[wk], wk, zone, arrows: n, kIn, dIn, ext, lastClose: ct });
-  ict = computeICT(res.bars, bot.raw.E || []); renderICT();
+  ict = computeICT(res.bars, bot.raw.E || []); ict.c = res.last.c; renderICT();
   window.dispatchEvent(new CustomEvent('amsbot'));
   drawCurrent();
   renderBot();
@@ -685,10 +693,10 @@ function renderFactors() {
   $('track').innerHTML = `<div style="left:0;width:${100 * l / tot}%;background:var(--up);color:var(--up)"></div><div style="right:0;width:${100 * s / tot}%;background:var(--dn);color:var(--dn)"></div>`;
   $('candtxt').textContent = `Всички нива заедно: ${l} за лонг, ${s} за шорт` + (cand ? ` · за ${SIDE[cand]} на бота: ${cand === 'long' ? l : s} за, ${cand === 'long' ? s : l} против` : '') + '.';
   for (const k of Object.keys(FS)) {
-    const el = $('f-' + k); if (!el) continue;
-    if (FS[k].length) el.innerHTML = FS[k].map(f => factorHTML(f, cand)).join('');
-    const lk = FS[k].filter(f => f.f === 'long').length, sk = FS[k].filter(f => f.f === 'short').length;
-    $('cnt-' + k).innerHTML = FS[k].length ? `<b class="L">${lk}</b>·<b class="S">${sk}</b>` : '';
+    const el = $('f-' + k); if (!el) continue; const own = !isBTC() && VS[k], list = own || FS[k];
+    if (list.length) el.innerHTML = list.map(f => factorHTML(f, own ? null : cand)).join(''); else if (own) el.innerHTML = '<p class="note">За този инструмент Binance не дава тези данни.</p>';
+    const lk = list.filter(f => f.f === 'long').length, sk = list.filter(f => f.f === 'short').length;
+    $('cnt-' + k).innerHTML = list.length ? `<b class="L">${lk}</b>·<b class="S">${sk}</b>` : '';
   }
   drawDial();
 }
@@ -702,6 +710,28 @@ function ols(y, X) {   // least squares y ~ 1 + X, returns residuals
   const b = v.map((x, i) => x / M[i][i]); return A.map((r, i) => y[i] - r.reduce((s, x, j) => s + x * b[j], 0));
 }
 
+function ofFactors(S, prem, t24, oiH, lsA, lsT, tk, depth) {   // who is pressing in this contract: funding, open interest, long/short, takers, the book
+  const F = [], base = S.replace(/USD[TC1]?$/, '');
+  const fr = +prem.lastFundingRate * 100, pCh = +t24.priceChangePercent; let oiNow = null, oiCh = null;
+  F.push({ n: 'Funding', v: pct(fr, 4) + ' / 8ч', f: fr > 0.03 ? 'short' : fr < -0.01 ? 'long' : 'n', s: -fr / 0.05,
+    w: fr > 0.03 ? 'лонговете плащат много: тълпата е в лонг' : fr < -0.01 ? 'шортовете плащат: тълпата е в шорт' : 'нормално ниво, тълпата не е претоварена' });
+  if (oiH && oiH.length) { oiNow = +oiH[oiH.length - 1].sumOpenInterestValue; oiCh = (oiNow / +oiH[0].sumOpenInterestValue - 1) * 100;
+  const oiF = oiCh > 2 && pCh < -1 ? 'long' : oiCh > 2 && pCh > 1 ? 'short' : 'n';
+  F.push({ n: 'Отворени позиции за 24ч', v: pct(oiCh, 1), f: oiF, s: oiF === 'long' ? 0.6 : oiF === 'short' ? -0.6 : 0,
+    w: oiF === 'long' ? 'цената пада, а шортовете се трупат: гориво за отскок нагоре' : oiF === 'short' ? 'цената расте, а лонговете се трупат: гориво за срив' : oiCh < -2 ? 'позициите се затварят: движението губи сила' : `без силна промяна (цената ${pct(pCh, 1)})` });
+  }
+  if (lsA && lsA[0]) {const lsa = +lsA[0].longShortRatio;
+  F.push({ n: 'Лонг/шорт сметки', v: fmt(lsa, 2), f: lsa > 2 ? 'short' : lsa < 0.9 ? 'long' : 'n', s: -(lsa - 1.4) / 1.2,
+    w: `${fmt(+lsA[0].longAccount * 100)}% от сметките са в лонг` + (lsa > 2 ? '; тълпата е претоварена в лонг' : lsa < 0.9 ? '; тълпата е в шорт' : '') }); }
+  if (lsT && lsT[0]) { const lst = +lsT[0].longShortRatio;
+  F.push({ n: 'Големите играчи', v: fmt(lst, 2), f: lst > 1.3 ? 'long' : lst < 0.8 ? 'short' : 'n', s: (lst - 1) / 0.8, w: 'лонг/шорт позициите на топ трейдърите в Binance; тях следваме' }); }
+  if (tk && tk.length) { const tkr = +tk[tk.length - 1].buySellRatio;
+  F.push({ n: 'Агресивни купувачи/продавачи', v: fmt(tkr, 2), f: tkr > 1.1 ? 'long' : tkr < 0.9 ? 'short' : 'n', s: (tkr - 1) / 0.2, w: tkr > 1.1 ? 'пазарните покупки водят последните 4 часа' : tkr < 0.9 ? 'пазарните продажби водят последните 4 часа' : 'равенство през последните 4 часа' }); }
+  if (depth && depth.bids && depth.bids.length && depth.asks.length) { const mid = (+depth.bids[0][0] + +depth.asks[0][0]) / 2, band = mid * 0.005;
+  const bidV = depth.bids.filter(x => +x[0] >= mid - band).reduce((s, x) => s + +x[1], 0), askV = depth.asks.filter(x => +x[0] <= mid + band).reduce((s, x) => s + +x[1], 0), imb = bidV / (askV || 1);
+  F.push({ n: 'Книга с поръчки ±0,5%', v: `${fmt(bidV)} / ${fmt(askV)} ${base}`, f: imb > 1.3 ? 'long' : imb < 0.77 ? 'short' : 'n', s: Math.log(imb) / 0.6, w: imb > 1.3 ? 'повече купувачи чакат под цената' : imb < 0.77 ? 'повече продавачи чакат над цената' : 'балансирана' }); }
+  return { F, fr, pCh, oiNow, oiCh };
+}
 async function loadContext() {
   const S = 'BTCUSDT';
   const [prem, t24, oiH, lsA, lsT, tk, depth, dB, dE, dS] = await Promise.all([
@@ -710,27 +740,9 @@ async function loadContext() {
     api('fapi', `/futures/data/topLongShortPositionRatio?symbol=${S}&period=4h&limit=1`), api('fapi', `/futures/data/takerlongshortRatio?symbol=${S}&period=4h&limit=2`),
     api('fapi', `/fapi/v1/depth?symbol=${S}&limit=1000`),
     api('fapi', '/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=121'), api('fapi', '/fapi/v1/klines?symbol=ETHUSDT&interval=1d&limit=121'), api('fapi', '/fapi/v1/klines?symbol=SOLUSDT&interval=1d&limit=121')]);
-  const F = [];
-  const fr = +prem.lastFundingRate * 100, pCh = +t24.priceChangePercent;
+  const { F, fr, pCh, oiNow, oiCh } = ofFactors(S, prem, t24, oiH, lsA, lsT, tk, depth);
   bot && (bot.nextFunding = prem.nextFundingTime);
-  if (isBTC()) { $('fund').textContent = pct(fr, 4); $('chg').textContent = pct(pCh); $('chg').style.color = pCh >= 0 ? 'var(--up)' : 'var(--dn)'; }
-  F.push({ n: 'Funding', v: pct(fr, 4) + ' / 8ч', f: fr > 0.03 ? 'short' : fr < -0.01 ? 'long' : 'n', s: -fr / 0.05,
-    w: fr > 0.03 ? 'лонговете плащат много: тълпата е в лонг' : fr < -0.01 ? 'шортовете плащат: тълпата е в шорт' : 'нормално ниво, тълпата не е претоварена' });
-  const oiNow = +oiH[oiH.length - 1].sumOpenInterestValue, oiCh = (oiNow / +oiH[0].sumOpenInterestValue - 1) * 100;
-  if (isBTC()) $('oi').textContent = `${fmt(oiNow / 1e9, 2)} млрд $ · ${pct(oiCh, 1)}`;
-  const oiF = oiCh > 2 && pCh < -1 ? 'long' : oiCh > 2 && pCh > 1 ? 'short' : 'n';
-  F.push({ n: 'Отворени позиции за 24ч', v: pct(oiCh, 1), f: oiF, s: oiF === 'long' ? 0.6 : oiF === 'short' ? -0.6 : 0,
-    w: oiF === 'long' ? 'цената пада, а шортовете се трупат: гориво за отскок нагоре' : oiF === 'short' ? 'цената расте, а лонговете се трупат: гориво за срив' : oiCh < -2 ? 'позициите се затварят: движението губи сила' : `без силна промяна (цената ${pct(pCh, 1)})` });
-  const lsa = +lsA[0].longShortRatio;
-  F.push({ n: 'Лонг/шорт сметки', v: fmt(lsa, 2), f: lsa > 2 ? 'short' : lsa < 0.9 ? 'long' : 'n', s: -(lsa - 1.4) / 1.2,
-    w: `${fmt(+lsA[0].longAccount * 100)}% от сметките са в лонг` + (lsa > 2 ? '; тълпата е претоварена в лонг' : lsa < 0.9 ? '; тълпата е в шорт' : '') });
-  const lst = +lsT[0].longShortRatio;
-  F.push({ n: 'Големите играчи', v: fmt(lst, 2), f: lst > 1.3 ? 'long' : lst < 0.8 ? 'short' : 'n', s: (lst - 1) / 0.8, w: 'лонг/шорт позициите на топ трейдърите в Binance; тях следваме' });
-  const tkr = +tk[tk.length - 1].buySellRatio;
-  F.push({ n: 'Агресивни купувачи/продавачи', v: fmt(tkr, 2), f: tkr > 1.1 ? 'long' : tkr < 0.9 ? 'short' : 'n', s: (tkr - 1) / 0.2, w: tkr > 1.1 ? 'пазарните покупки водят последните 4 часа' : tkr < 0.9 ? 'пазарните продажби водят последните 4 часа' : 'равенство през последните 4 часа' });
-  const mid = (+depth.bids[0][0] + +depth.asks[0][0]) / 2, band = mid * 0.005;
-  const bidV = depth.bids.filter(x => +x[0] >= mid - band).reduce((s, x) => s + +x[1], 0), askV = depth.asks.filter(x => +x[0] <= mid + band).reduce((s, x) => s + +x[1], 0), imb = bidV / (askV || 1);
-  F.push({ n: 'Книга с поръчки ±0,5%', v: `${fmt(bidV)} / ${fmt(askV)} BTC`, f: imb > 1.3 ? 'long' : imb < 0.77 ? 'short' : 'n', s: Math.log(imb) / 0.6, w: imb > 1.3 ? 'повече купувачи чакат под цената' : imb < 0.77 ? 'повече продавачи чакат над цената' : 'балансирана' });
+  if (isBTC()) { $('fund').textContent = pct(fr, 4); $('chg').textContent = pct(pCh); $('chg').style.color = pCh >= 0 ? 'var(--up)' : 'var(--dn)'; $('oi').textContent = `${fmt(oiNow / 1e9, 2)} млрд $ · ${pct(oiCh, 1)}`; }
   const cl = a => a.slice(0, -1).map(x => Math.log(+x[4]));
   const yb = cl(dB), ye = cl(dE), ys = cl(dS), i0 = yb.length - 90;
   const res = ols(yb.slice(i0), ye.slice(i0).map((v, i) => [v, ys[i0 + i]])), sd = Math.sqrt(res.reduce((s, x) => s + x * x, 0) / res.length), z = res[res.length - 1] / sd;
@@ -1000,17 +1012,21 @@ async function tickBot() {
     if (needAlt() && (!altOk() || Date.now() > ALT.bars[ALT.bars.length - 1].t + 2 * TFMS[CTF] + 20e3)) { await loadAlt(); drawCurrent(); } }
   catch (e) { $('state').textContent = 'Няма данни от Binance'; $('statewhy').textContent = e.message + '. Проверявам пак след 30 секунди.'; }
 }
-async function loadHead() {   // the numbers in the header for a contract that is not BTC (for BTC the bot's own context fills them)
-  if (isBTC()) return; const S = SYM;
-  const [prem, t24, oiH] = await Promise.all([api('fapi', `/fapi/v1/premiumIndex?symbol=${S}`), api('fapi', `/fapi/v1/ticker/24hr?symbol=${S}`), api('fapi', `/futures/data/openInterestHist?symbol=${S}&period=4h&limit=7`).catch(() => null)]);
-  if (S !== SYM) return; const pCh = +t24.priceChangePercent;
-  $('fund').textContent = pct(+prem.lastFundingRate * 100, 4); $('chg').textContent = pct(pCh); $('chg').style.color = pCh >= 0 ? 'var(--up)' : 'var(--dn)';
-  if (oiH && oiH.length) { const now = +oiH[oiH.length - 1].sumOpenInterestValue; $('oi').textContent = `${money(now)} · ${pct((now / +oiH[0].sumOpenInterestValue - 1) * 100, 1)}`; } else $('oi').textContent = '–';
-  $('volh').textContent = money(+t24.quoteVolume); $('volh').style.color = '';
+async function loadHead() {   // everything about a contract that is not BTC: the header, Orderflow and ICT (for BTC the bot's own context fills them)
+  if (isBTC()) return; const S = SYM, q = p => api('fapi', p).catch(() => null);
+  const [prem, t24, oiH, lsA, lsT, tk, depth] = await Promise.all([api('fapi', `/fapi/v1/premiumIndex?symbol=${S}`), api('fapi', `/fapi/v1/ticker/24hr?symbol=${S}`), q(`/futures/data/openInterestHist?symbol=${S}&period=4h&limit=7`),
+    q(`/futures/data/globalLongShortAccountRatio?symbol=${S}&period=4h&limit=1`), q(`/futures/data/topLongShortPositionRatio?symbol=${S}&period=4h&limit=1`), q(`/futures/data/takerlongshortRatio?symbol=${S}&period=4h&limit=2`), q(`/fapi/v1/depth?symbol=${S}&limit=1000`)]);
+  if (S !== SYM) return; const o = ofFactors(S, prem, t24, oiH, lsA, lsT, tk, depth);
+  $('fund').textContent = pct(o.fr, 4); $('chg').textContent = pct(o.pCh); $('chg').style.color = o.pCh >= 0 ? 'var(--up)' : 'var(--dn)';
+  $('oi').textContent = o.oiNow ? `${money(o.oiNow)} · ${pct(o.oiCh, 1)}` : '–'; $('volh').textContent = money(+t24.quoteVolume); $('volh').style.color = '';
+  VS.of = o.F;
+  try { const X = CTF === '4h' && altOk() ? ALT.bars : indicators((await klinesN(S, '4h', 600)).filter(b => (b.closeT || b.t + TFMS['4h']) < Date.now())); if (S !== SYM) return;
+    if (X.length > 80) { ictS = computeICT(X, []); ictS.sym = S; ictS.src = X; ictS.c = X[X.length - 1].c; VS.ict = ictS.factors; } } catch (e) { VS.ict = []; }
+  renderFactors(); renderZones(); drawOv();
 }
 // ---------- changing the contract: the chart, the header, the live stream, the drawings, the positions and the alerts go with it ----------
 function symLabels() {
-  document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
+  document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = 'of ict'; document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
   for (const el of document.querySelectorAll('[data-symname]')) el.textContent = SYM + '.P';
   const bt = $('btf'); if (bt) bt.textContent = CTF === '1d' ? '1D' : CTF;
   const vl = $('volhl'); if (vl) vl.textContent = isBTC() ? 'волатилност (90 дни)' : 'оборот за 24 часа';
@@ -1021,7 +1037,7 @@ async function setSym(sym) {
   if (!/^[A-Z0-9]{3,24}$/.test(sym || '') || sym === SYM) return; try { await symbols(); } catch (e) {}
   SYM = sym; try { localStorage.setItem('ams_sym', sym); } catch (e) {}
   userMoved = false; firstDraw = true; forming = null; mark = prevMark = null; liveAt = liveAt && Date.now(); $('px').textContent = '…'; delete $('px').dataset.v;
-  setPriceFmt(); symLabels(); applyStrat(); dispatchEvent(new CustomEvent('ams-sym', { detail: sym }));
+  setPriceFmt(); symLabels(); applyStrat(); delete VS.of; delete VS.ict; ictS = null; renderFactors(); renderZones(); dispatchEvent(new CustomEvent('ams-sym', { detail: sym }));
   for (const id of ['chg', 'fund', 'oi']) if (!isBTC()) $(id).textContent = '…';
   try { if (needAlt()) await loadAlt(); } catch (e) { $('px').textContent = 'няма данни'; return; } if (sym !== SYM) return;
   drawCurrent(); linesKey = ''; try { setLines(); } catch (e) {} drawOv(); tickPrice(); tickLive();
