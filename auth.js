@@ -77,7 +77,7 @@ ${msg ? `<p class="err" role="alert">${msg}</p>` : ''}
 <label for="p">Парола</label><input id="p" name="pass" type="password" autocomplete="current-password" required>
 <button type="submit">Влез</button></form>
 <p class="foot">Достъпът е само за поканени акаунти.</p>
-</main></body></html>`;
+</main><script>try{if((JSON.parse(localStorage.getItem("ams_ui")||"{}")||{}).lang==="en"){var M={"Вход":"Sign in","Влез с имейла или потребителското име и паролата си.":"Sign in with your email or username and password.","Имейл или потребителско име":"Email or username","Парола":"Password","Влез":"Sign in","Достъпът е само за поканени акаунти.":"Access is for invited accounts only.","AMS терминал":"AMS terminal","BTCUSDT.P · бот · книга на живо · опции · макро":"BTCUSDT.P · bot · live book · options · macro","Грешно име или парола.":"Wrong name or password."};document.documentElement.lang="en";document.title="Sign in · AMS terminal";var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n;while(n=w.nextNode()){var k=n.nodeValue.trim();if(M[k])n.nodeValue=n.nodeValue.replace(k,M[k])}}}catch(e){}</script></body></html>`;
 
 function send(res, code, body, headers) { res.writeHead(code, Object.assign({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'same-origin' }, headers)); res.end(body); }
 function readBody(req, max) { return new Promise((ok, bad) => { let b = ''; req.on('data', c => { b += c; if (b.length > max) { req.destroy(); bad(new Error('too big')); } }); req.on('end', () => ok(b)); req.on('error', bad); }); }
