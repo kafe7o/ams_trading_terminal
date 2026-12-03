@@ -29,13 +29,15 @@ if (ME) {
   addEventListener('pagehide', () => push(true));
   if (dirty) timer = setTimeout(push, 3000);
   if (top) {
-    // back on this tab: if another device changed the account meanwhile, take its version
+    // back on this tab: if another device changed the account meanwhile, take its version (quietly; a note offers the reload)
     const check = async () => {
       try {
         const r = await fetch('/me/state', { cache: 'no-store' }); if (r.status === 401) { location.href = '/login'; return; } if (!r.ok) return;
         const s = await r.json(); if (s.rev <= rev) return; if (s.by === id) { rev = s.rev; return; }
         if (dirty) return;   // this device has newer unsaved changes: they win
-        apply(s.k || {}); location.reload();
+        apply(s.k || {}); rev = s.rev;   // без презареждане: записва се тихо, ти решаваш кога да презаредиш
+        if (!document.querySelector('.newver.sync')) { const b = document.createElement('div'); b.className = 'newver sync'; b.setAttribute('role', 'status'); b.innerHTML = '<span>Има промени от друго устройство (теми, рисунки, позиции).</span><button type="button">Презареди</button><button type="button" class="nvx" aria-label="Затвори">×</button>';
+          b.querySelector('button').addEventListener('click', () => location.reload()); b.querySelector('.nvx').addEventListener('click', () => b.remove()); document.body.appendChild(b); setTimeout(() => b.remove(), 20e3); }
       } catch (e) { /* offline */ }
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) push(true); else check(); });
