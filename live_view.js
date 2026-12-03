@@ -315,17 +315,20 @@ function status() {
 }
 
 // ---------- interaction: wheel = zoom time, Shift+wheel = zoom price, drag = move, double click = reset ----------
+const onAxis = e => { const r = cv.getBoundingClientRect(); return e.clientX - r.left > r.width - 70; };   // the price scale on the right
 cv.addEventListener('wheel', e => { e.preventDefault();
-  if (e.shiftKey) V.pz = Math.min(8, Math.max(0.2, V.pz * (e.deltaY > 0 ? 1.12 : 1 / 1.12)));
+  if (e.shiftKey || onAxis(e)) V.pz = Math.min(8, Math.max(0.2, V.pz * (e.deltaY > 0 ? 1.12 : 1 / 1.12)));
   else V.barW = Math.min(160, Math.max(3, V.barW * (e.deltaY > 0 ? 1 / 1.15 : 1.15)));
   draw(); }, { passive: false });
 const P = new Map();   // active pointers, for pinch zoom on phones
-cv.addEventListener('pointerdown', e => { P.set(e.pointerId, e.clientX); V.drag = P.size === 1 ? { x: e.clientX, off: V.off } : null; if (P.size === 2) { const [a, b] = [...P.values()]; V.pinch = { d: Math.abs(a - b) || 1, w: V.barW }; } cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); V.mouse = e.pointerType === 'touch' ? null : { x: e.clientX - r.left, y: e.clientY - r.top };
+cv.addEventListener('pointerdown', e => { if (onAxis(e) && e.pointerType !== 'touch') { V.ax = { y: e.clientY, pz: V.pz }; cv.setPointerCapture(e.pointerId); return; }   // drag the scale: up = closer, down = further
+  P.set(e.pointerId, e.clientX); V.drag = P.size === 1 ? { x: e.clientX, off: V.off } : null; if (P.size === 2) { const [a, b] = [...P.values()]; V.pinch = { d: Math.abs(a - b) || 1, w: V.barW }; } cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (V.ax) { V.pz = Math.min(8, Math.max(0.2, V.ax.pz * Math.exp((e.clientY - V.ax.y) / 160))); draw(); return; } cv.style.cursor = onAxis(e) ? 'ns-resize' : '';
+  const r = cv.getBoundingClientRect(); V.mouse = e.pointerType === 'touch' ? null : { x: e.clientX - r.left, y: e.clientY - r.top };
   if (P.has(e.pointerId)) P.set(e.pointerId, e.clientX);
   if (V.pinch && P.size === 2) { const [a, b] = [...P.values()]; V.barW = Math.min(160, Math.max(3, V.pinch.w * (Math.abs(a - b) || 1) / V.pinch.d)); draw(); return; }
   if (V.drag) V.off = Math.max(-5, Math.min(bars.length - 5, V.drag.off + (e.clientX - V.drag.x) / V.barW)); draw(); });
-const up = e => { P.delete(e.pointerId); V.drag = null; if (P.size < 2) V.pinch = null; draw(); };
+const up = e => { V.ax = null; P.delete(e.pointerId); V.drag = null; if (P.size < 2) V.pinch = null; draw(); };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('pointerleave', () => { V.mouse = null; draw(); });
 cv.addEventListener('dblclick', () => { V.off = 0; V.pz = 1; V.barW = V.tf === 1 ? 12 : 16; draw(); });
@@ -341,7 +344,7 @@ const setView = v => {
   if (fr) { fr.hidden = !tv; if (tv && !fr.src) fr.src = 'tv.html'; }
   for (const t of document.querySelectorAll('.tab[data-v]')) { t.classList.toggle('on', t.dataset.v === v); t.setAttribute('aria-selected', t.dataset.v === v); }
   $('chart').hidden = live || tv; host.hidden = !live; $('botbar').hidden = live || tv; $('livebar').hidden = !live; $('livestat').hidden = !live;
-  $('hint').textContent = live ? 'по-ярко = повече BTC в книгата · ◆ отблъскване · □ поглъщане · ● ликвидации в $ (червено: лонгове, зелено: шортове) · колелце = време · Shift+колелце = цена · влачи = мести' + (LOCAL || (window.AMS_CLOUD && !D.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена') : ''; $('hint').hidden = !live;
+  $('hint').textContent = live ? 'по-ярко = повече BTC в книгата · ◆ отблъскване · □ поглъщане · ● ликвидации в $ (червено: лонгове, зелено: шортове) · колелце = време · влачи скалата вдясно = цена · влачи = мести' + (LOCAL || (window.AMS_CLOUD && !D.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена') : ''; $('hint').hidden = !live;
   try { localStorage.setItem('ams_view', v); } catch {} draw();
 };
 for (const t of document.querySelectorAll('.tab[data-v]')) t.addEventListener('click', () => setView(t.dataset.v));

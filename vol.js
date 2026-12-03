@@ -46,7 +46,7 @@ if (root) {
     if (RV.length) { const rv = RV.at(-1)[1], ratio = cur / rv, from = now[0] - 180 * 864e5, a = DV.filter(p => p[0] >= from), b = RV.filter(p => p[0] >= from);
       $('ivrvnow').textContent = num(ratio, 2) + '×'; $('ivrvsub').textContent = `очаквана ${num(cur)} · реална за 30 дни ${num(rv)}`;
       $('ivrvsay').textContent = ratio > 1.15 ? 'Опциите залагат на повече движение, отколкото пазарът реално прави.' : ratio < 0.9 ? 'Пазарът се движи повече, отколкото опциите са очаквали.' : 'Очакваното и реалното движение са близки.';
-      chart($('ivrvsvg'), [{ name: 'очаквана', color: '#b388ff', pts: a }, { name: 'реална', color: 'var(--acc)', pts: b }], ''); }
+      chart($('ivrvsvg'), [{ name: 'очаквана', color: '#b388ff', pts: a }, { name: 'реална', color: 'var(--body)', pts: b }], ''); }
   }
   function renderPC() {
     const el = $('pcx'); if (!PC || !PC.length) return; const tc = PC.reduce((s, r) => s + r.c, 0), tp = PC.reduce((s, r) => s + r.p, 0), mx = Math.max(...PC.map(r => r.c + r.p)) || 1;

@@ -30,7 +30,7 @@ input.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventD
 list.addEventListener('click', e => { const b = e.target.closest('.cmdi'); if (b) run(+b.dataset.i); });
 d.addEventListener('click', e => { if (e.target === d) d.close(); });
 document.addEventListener('keydown', e => { const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || (e.target || {}).isContentEditable;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); open(); } else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]')) { e.preventDefault(); open(); } });
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) { e.preventDefault(); e.stopPropagation(); open(); }   /* e.code: on the Bulgarian layout the same key gives a Cyrillic letter and the browser took the shortcut */ else if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]')) { e.preventDefault(); open(); } });
 document.addEventListener('click', e => { if (e.target.closest('#cmdbtn')) open(); });
 window.amsCmd = { open };
 }

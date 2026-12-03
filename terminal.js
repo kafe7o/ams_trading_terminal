@@ -90,9 +90,17 @@ const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLog
     const y = p && p.point && (p.paneIndex == null || p.paneIndex === 0) && p.point.y <= chart.panes()[0].getHeight() ? p.point.y : null, v = y == null ? null : candles.coordinateToPrice(y);
     if (v == null) { ht = setTimeout(() => { if (pm.hidden && !pb.matches(':hover')) pb.hidden = true; }, 250); return; }   // it stays while the mouse is on its way to it
     pv = Math.round(v * 10) / 10; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; });
-  pb.addEventListener('click', () => { if (pv == null) return; const s = fmt(pv, 1), ic = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+  const openMenu = at => { if (pv == null) return; const s = fmt(pv, 1), ic = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
     pm.innerHTML = `<button type="button" role="menuitem" data-c="alert">${ic('M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8zM6.5 14h3')}Аларма на ${s}</button><button type="button" role="menuitem" data-c="line">${ic('M2 8h12')}Хоризонтална линия на ${s}</button><hr><button type="button" role="menuitem" data-c="all">${ic('M3 4.5h10M3 8h10M3 11.5h10')}Всички аларми</button>`;
-    pm.hidden = false; pm.style.right = pb.style.right; pm.style.top = Math.max(4, Math.min(parseFloat(pb.style.top) + 24, host.clientHeight - 128)) + 'px'; pm.querySelector('button').focus(); });
+    pm.hidden = false; hold(true);
+    if (at) { pm.style.right = 'auto'; pm.style.left = Math.max(4, Math.min(at.x + 6, host.clientWidth - pm.offsetWidth - 6)) + 'px'; pm.style.top = Math.max(4, Math.min(at.y + 6, host.clientHeight - pm.offsetHeight - 6)) + 'px'; }
+    else { pm.style.left = 'auto'; pm.style.right = pb.style.right; pm.style.top = Math.max(4, Math.min(parseFloat(pb.style.top) + 24, host.clientHeight - pm.offsetHeight - 6)) + 'px'; }
+    pm.querySelector('button').focus(); };
+  pb.addEventListener('click', () => openMenu(null));
+  // right click: the same menu at the mouse, never the browser's own menu
+  host.addEventListener('contextmenu', e => { e.preventDefault(); const r = host.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (pm.contains(e.target) || x > chart.timeScale().width() || y > chart.panes()[0].getHeight()) return; const v = candles.coordinateToPrice(y); if (v == null) return;
+    pv = Math.round(v * 10) / 10; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; openMenu({ x, y }); });
   pm.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = b.dataset.c;
     if (c === 'alert' && window.amsAlerts) window.amsAlerts.add(pv); else if (c === 'line' && window.amsDrawAdd) window.amsDrawAdd('hline', pv); else if (c === 'all' && window.amsAlerts) window.amsAlerts.open(); close(); });
   addEventListener('pointerdown', e => { if (!pm.hidden && !pm.contains(e.target) && !pb.contains(e.target)) close(); }, true);
@@ -884,7 +892,7 @@ function drawLadder(S, cM, pM, pain) {
 
 // ---------- loops ----------
 let liveAt = 0;   // when the price last arrived; the clock in the header ticks every second but says "live" only while data keeps coming
-const clock = () => { if (liveAt && Date.now() - liveAt < 20000) $('upd').textContent = 'на живо · ' + new Date().toLocaleTimeString('bg-BG'); else if (liveAt) { $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; } };
+const clock = () => { if (liveAt && Date.now() - liveAt < 20000) $('upd').innerHTML = '<span class="lw">на живо · </span>' + new Date().toLocaleTimeString('bg-BG');   /* on a phone only the green dot and the time stay */ else if (liveAt) { $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; } };
 setInterval(clock, 1000);
 function onMark(p, nextFunding) {
   prevMark = mark; mark = p;

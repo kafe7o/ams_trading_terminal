@@ -377,8 +377,9 @@ host.addEventListener('pointerup', end, true); host.addEventListener('pointercan
 host.addEventListener('dblclick', e => { if (ours(e)) return; const h = hit(pt(e)); if (h && TXT.has(h.d.type)) { block(e); editText(h.d); } }, true);
 document.addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && undo.length) { D = JSON.parse(undo.pop()); sel = null; save(); showSel(); A().redraw(); e.preventDefault(); return; }
-  if (e.altKey && KEYS[e.key.toLowerCase()]) { setTool(KEYS[e.key.toLowerCase()]); e.preventDefault(); return; }
+  const kk = /^Key[A-Z]$/.test(e.code || '') ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();   // the physical key: works on the Bulgarian layout too
+  if ((e.ctrlKey || e.metaKey) && kk === 'z' && undo.length) { D = JSON.parse(undo.pop()); sel = null; save(); showSel(); A().redraw(); e.preventDefault(); return; }
+  if (e.altKey && KEYS[kk]) { setTool(KEYS[kk]); e.preventDefault(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sel && D.some(x => x.id === sel)) { snap(); D = D.filter(x => x.id !== sel); sel = null; save(); showSel(); A().redraw(); }
   if (e.key === 'Escape') { closeFly(); ruler = null; if (draft || free || !isPointer(tool)) setTool(pointer); sel = null; showSel(); A() && A().redraw(); }
 });
