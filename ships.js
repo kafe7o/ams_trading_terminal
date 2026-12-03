@@ -1,5 +1,5 @@
 // AMS терминал - „Кораби на живо“ в таб „Свят“: AIS сигналите на корабите на секундата (Open Waters AIS, без ключ), танкерите отделно.
-// Браузърът се свързва сам: всеки посетител има свои лимити (2 връзки, 20 съобщения/с, 100 кв. градуса). Подложката е CARTO (OpenStreetMap).
+// Браузърът се свързва сам: всеки посетител има свои лимити (2 връзки, 20 съобщения/с, 100 кв. градуса). Подложката е OpenStreetMap (безплатна, без ключ), потъмнена с филтър.
 {
 const root = document.querySelector('.layer[data-l="world"]'), box = document.getElementById('shmap');
 if (root && box) {
@@ -18,12 +18,12 @@ if (root && box) {
   // ---------- подложката: плочки 256 px, браузърът ги кешира
   const have = new Map(); let style = '';
   function drawTiles() {
-    const [w, h] = size(), [cx, cy] = center(), z = view.z, n = Math.pow(2, z), st = light() ? 'light_all' : 'dark_all', r2 = devicePixelRatio > 1 ? '@2x' : '';
-    if (st !== style) { style = st; tiles.textContent = ''; have.clear(); }
+    const [w, h] = size(), [cx, cy] = center(), z = view.z, n = Math.pow(2, z), st = light() ? 'light' : 'dark';
+    if (st !== style) { style = st; tiles.classList.toggle('dark', st === 'dark'); }
     const x0 = Math.floor((cx - w / 2) / 256), x1 = Math.floor((cx + w / 2) / 256), y0 = Math.max(0, Math.floor((cy - h / 2) / 256)), y1 = Math.min(n - 1, Math.floor((cy + h / 2) / 256)), keep = new Set();
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
       const tx = ((x % n) + n) % n, key = `${z}/${x}/${y}`; keep.add(key); let im = have.get(key);
-      if (!im) { im = new Image(); im.alt = ''; im.draggable = false; im.src = `https://${'abcd'[(tx + y) % 4]}.basemaps.cartocdn.com/${st}/${z}/${tx}/${y}${r2}.png`; tiles.appendChild(im); have.set(key, im); }
+      if (!im) { im = new Image(); im.alt = ''; im.draggable = false; im.src = `https://tile.openstreetmap.org/${z}/${tx}/${y}.png`; tiles.appendChild(im); have.set(key, im); }
       im.style.transform = `translate(${Math.round(x * 256 - cx + w / 2)}px,${Math.round(y * 256 - cy + h / 2)}px)`;
     }
     for (const [k, im] of have) if (!keep.has(k)) { im.remove(); have.delete(k); }
