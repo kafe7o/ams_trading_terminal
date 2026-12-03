@@ -66,7 +66,7 @@ async function regime() {
 async function monteCarlo() {   // after Thomas (deltatrendtrading): draw the trades in runs of 5 in a row, so losing streaks stay as they really came, and count the daily loss limit
   const H = await hist(); const el = $('mc'); if (!el) return;
   if (H.length < 50) { el.innerHTML = '<p class="note">Няма история на сделките.</p>'; return; }
-  const CFG = A().CFG, DAY = CFG.dailyLoss || 10000, T = H.map(t => ({ r: t[4], sl: t[3] === 'SL', d: Math.floor(t[1] / 864e5) })), days = (H[H.length - 1][1] - H[0][0]) / 864e5 / H.length;
+  const CFG = A().CFG, DAY = CFG.dailyLoss || 10000, T = H.map(t => ({ r: t[3] === 'SL' ? Math.max(-1, t[4]) : t[4], sl: t[3] === 'SL', d: Math.floor(t[1] / 864e5) })), days = (H[H.length - 1][1] - H[0][0]) / 864e5 / H.length;
   const start = isFinite(A().acctPnl()) ? A().acctPnl() : 0, safe = !!CFG.safe, N = 10000, L = 5;
   const run = (runs, daily) => { let pass = 0, fail = 0, fDay = 0; const dPass = [];
     for (let s = 0; s < N; s++) {
@@ -85,12 +85,12 @@ async function monteCarlo() {   // after Thomas (deltatrendtrading): draw the tr
   };
   const now = run(true, true), old = run(false, false);
   const med = a => a.length ? a.sort((x, y) => x - y)[Math.floor(a.length / 2)] : null, p90 = a => a.length ? a[Math.floor(a.length * 0.9)] : null;
-  const big = T.filter(t => t.sl && -t.r * CFG.risk[2] > DAY).length, nSl = T.filter(t => t.sl).length;
+  const big = H.filter(t => t[3] === 'SL' && -t[4] * CFG.risk[2] > DAY).length, nSl = H.filter(t => t[3] === 'SL').length;   // the old history, before the lot counted the fees
   el.innerHTML = `<div class="big3"><div><b class="L">${f(now.pP)}%</b><span>минава</span></div><div><b class="S">${f(now.pF)}%</b><span>проваля</span></div><div><b>${f(med(now.dPass))}</b><span>дни до цел (медиана)</span></div></div>`
     + `<p class="note">Тръгва от ${start ? (start > 0 ? '+' : '') + f(start) + ' $ в опита' : 'нов акаунт'} · режим ${safe ? 'защитен' : 'нормален'} · 10 000 опита. Сделките се теглят по 5 поред, както са дошли, за да останат сериите от загуби такива, каквито са били. `
     + `В 9 от 10 минати опита целта идва до ${f(p90(now.dPass))} дни.</p>`
     + `<div class="kv"><div><span>Провал от дневния лимит ${f(DAY)} $</span><b class="${now.pD >= 1 ? 'S' : ''}">${f(now.pD, 1)}%</b></div><div><span>По стария начин (без серии и дневен лимит)</span><b>${f(old.pP)}% минава</b></div></div>`
-    + (big ? `<p class="note">Пълен стоп на трета стъпка е ${f(CFG.risk[2])} $, но заради таксите и подхлъзването ${big} от ${nSl} стопа в историята са излезли малко над 1R. На трета стъпка всеки такъв минава дневния лимит от ${f(DAY)} $.</p>` : '');
+    + (big ? `<p class="note">В старата история ${big} от ${nSl} стопа са излезли малко над 1R заради таксите, а на трета стъпка всеки такъв би минал дневния лимит. Ботът вече смята лота така, че стопът заедно с таксите да е точно ${f(CFG.risk[0])} / ${f(CFG.risk[1])} / ${f(CFG.risk[2])} $, и така е симулиран и тук.</p>` : '');
 }
 // ---------- Провери идея: how often did this setup hit the target before the stop ----------
 function ideaUI() {

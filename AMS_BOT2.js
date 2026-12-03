@@ -4,7 +4,7 @@
 // Your rules: WINDOW 77/25 + your arrows, both lines in the zone, min 2 arrows, SNS, Mon 11:00 - Fri 23:00,
 // 4h pause after a close, lot steps up only after a full stop.
 // Boosts (tested 2020-2026): stop = the farther of 1.75 x ATR or the zone extreme + 0.75 ATR (tested 2016-2026), no entry in a volatility storm (top 20% of 90 days),
-// max 2 stops per week. Loss at a stop stays your 2800 / 5600 / 9200 $.
+// max 2 stops per week. Loss at a stop stays your 2800 / 5600 / 9200 $, fees included.
 'use strict';
 const CFG = { atrMult: 1.75, structBuf: 0.75, volCap: 0.8, maxSlWeek: 2, risk: [2800, 5600, 9200], fee: 0.0004, monHour: 8, friHour: 20,
   safe: false, varchev: false, pauseAfter: 2, pauseDays: 7, target: 20000, maxLoss: 20000 };   // safe: step up only while the attempt is not in minus; pause after 2 stops in a row
@@ -108,8 +108,8 @@ function run(B, allow, start = 0) {   // walks the closed candles exactly like t
     if (!sig || why) continue;
     // stop = the farther of: 1.75 ATR, or past the zone's extreme (top/bottom of the move) + 0.75 ATR; kept within 0.5-4 ATR
     const sd = Math.min(Math.max((sig === 'short' ? r.ext - r.c : r.c - r.ext) + CFG.structBuf * r.atr, 0.5 * r.atr), 4 * r.atr);
-    const dist = Math.max(CFG.atrMult * r.atr, sd), units = CFG.risk[step] / dist;
-    pos = { side: sig, entryT: ct, entry: r.c, dist, units, step, sl: sig === 'short' ? r.c + dist : r.c - dist };
+    const dist = Math.max(CFG.atrMult * r.atr, sd), sl = sig === 'short' ? r.c + dist : r.c - dist, units = CFG.risk[step] / (dist + (r.c + sl) * CFG.fee);   // the lot counts the fees for opening and closing too, so a full stop loses exactly 2800 / 5600 / 9200 $ and step 3 never breaks the 10 000 $ daily limit
+    pos = { side: sig, entryT: ct, entry: r.c, dist, units, step, sl };
   }
   return { trades, pos, step, bal, pauseUntil, last: X[X.length - 1], bars: X };
 }
