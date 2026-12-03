@@ -54,7 +54,7 @@ const btcFam = () => /^BTC(USDT|USDC|USD1?)$/.test(SYM);     // AMS (your strate
 const amsOn = () => !!OV.ams && btcFam();
 let SLIST = (() => { try { const c = JSON.parse(localStorage.getItem('ams_syms') || 'null'); return c && Date.now() - c.at < 864e5 && Array.isArray(c.list) && !c.list.some(x => x[3] === 'FXK') ? c.list : null; } catch (e) { return null; } })(), slistP = null;
 // every tradable perpetual: [symbol, base, quote, kind, decimals of the price]; read once a day, it is a big file
-const symbols = () => SLIST ? Promise.resolve(SLIST) : slistP || (slistP = Promise.all([api('fapi', '/fapi/v1/exchangeInfo'), fxTick().catch(() => null)]).then(([j, fx]) => {
+const symbols = () => SLIST ? Promise.resolve(SLIST) : slistP || (slistP = Promise.all([api('fapi', '/fapi/v1/exchangeInfo'), FXP.size ? fxTick().catch(() => null) : Promise.resolve(new Map())]).then(([j, fx]) => {
   SLIST = j.symbols.filter(s => s.status === 'TRADING' && /PERPETUAL$/.test(s.contractType)).map(s => { const tk = String((s.filters.find(f => f.filterType === 'PRICE_FILTER') || {}).tickSize || '0.01').replace(/0+$/, ''), d = (tk.split('.')[1] || '').length; return [s.symbol, s.baseAsset, s.quoteAsset, s.underlyingType || 'COIN', d]; }).concat([...FXP].filter(([k]) => fx && fx.has(k) && +fx.get(k).quoteVolume >= 250e3).map(([k, [ws, d]]) => [k, ws.split('/')[0], ws.split('/')[1], 'FXK', d]));   // only the pairs that really trade there: a pair with a few hundred dollars a day would show a stale price
   try { if (fx) localStorage.setItem('ams_syms', JSON.stringify({ at: Date.now(), list: SLIST })); } catch (e) {} return SLIST; }).finally(() => { slistP = null; }));
 const sdec = () => { if (isBTC()) return PREF.dec === false ? 0 : 1; if (isFx()) return FXP.get(SYM)[1]; const s = SLIST && SLIST.find(x => x[0] === SYM); return s ? s[4] : 2; };   // how many decimals the price of this contract has
@@ -456,7 +456,7 @@ const TKR = new Map(); let sock = null, sockTf = '', sockSym = '', sockAt = 0, s
 function streamLive() { return Date.now() - (isFx() ? fxAt : sockAt) < 5000; } window.amsStreamLive = streamLive;
 // Kraken's live feed for the currency pairs: the last price of all twelve. Open while a pair is on the chart, while the list of instruments is being read, or while a price alert waits on a pair
 let fxSock = null, fxAt = 0, fxT0 = 0, fxWantUntil = 0; const fxLive = () => Date.now() - fxAt < 5000;
-const fxWant = () => isFx() || Date.now() < fxWantUntil || !!(window.amsAlerts && window.amsAlerts.list && [...FXP.keys()].some(k => window.amsAlerts.list(k).length));
+const fxWant = () => FXP.size > 0 && (isFx() || Date.now() < fxWantUntil || !!(window.amsAlerts && window.amsAlerts.list && [...FXP.keys()].some(k => window.amsAlerts.list(k).length)));
 function fxOpenSock() {
   let ws; fxT0 = Date.now(); try { ws = new WebSocket('wss://ws.kraken.com/v2'); } catch (e) { return; } fxSock = ws; const by = new Map([...FXP].map(([k, [n]]) => [n, k]));
   ws.onopen = () => ws.send(JSON.stringify({ method: 'subscribe', params: { channel: 'ticker', symbol: [...by.keys()] } }));
@@ -467,7 +467,7 @@ function fxOpenSock() {
   ws.onclose = ws.onerror = () => { if (ws === fxSock) fxSock = null; };
 }
 // the 24h numbers of every contract: read once over REST, then kept fresh by the stream (market.js and world.js draw from this)
-window.amsTickers = async get => { if (!TKR.size || !(Date.now() - sockAt < 5000) || Date.now() - tkrSeed > 900e3) { for (const x of await get('/fapi/v1/ticker/24hr')) TKR.set(x.symbol, x); tkrSeed = Date.now(); try { for (const [k, v] of await fxTick()) if (!TKR.has(k) || !fxLive()) TKR.set(k, v); } catch (e) {} } fxWantUntil = Date.now() + 120e3; return [...TKR.values()]; };
+window.amsTickers = async get => { if (!TKR.size || !(Date.now() - sockAt < 5000) || Date.now() - tkrSeed > 900e3) { for (const x of await get('/fapi/v1/ticker/24hr')) TKR.set(x.symbol, x); tkrSeed = Date.now(); if (FXP.size) { try { for (const [k, v] of await fxTick()) if (!TKR.has(k) || !fxLive()) TKR.set(k, v); } catch (e) {} } } if (FXP.size) fxWantUntil = Date.now() + 120e3; return [...TKR.values()]; };
 function openStream() {
   let ws; sockTf = CTF; sockSym = SYM; sockT0 = Date.now(); const s = sockSym.toLowerCase();
   try { ws = new WebSocket('wss://fstream.binance.com/market/stream?streams=' + (isFx() ? '' : `${s}@kline_${sockTf}/${s}@markPrice@1s/`) + '!miniTicker@arr'); } catch (e) { return; }
@@ -748,7 +748,7 @@ function renderFactors() {
   const other = !isBTC(), cand = other ? null : bot && bot.cand, mine = other ? Object.values(VS).flat() : factors;   // on another contract the panel counts only that contract's own levels: the bot is bitcoin's
   const l = mine.filter(f => f.f === 'long').length, s = mine.filter(f => f.f === 'short').length, tot = Math.max(1, l + s);
   $('nL').textContent = `${l} лонг`; $('nS').textContent = `${s} шорт`;
-  { const sv = $('symhead'); if (sv && other) sv.innerHTML = `<b>${esc(symName())}</b><span>${esc(symSrc())}</span><p>Ботът и стратегията AMS са само за биткойн, затова тук няма сигнал от бота.</p><p>${isFx() ? 'Долу са нивата на този инструмент по ICT.' : OPTU && OPTU.has(SYM) ? 'Долу са нивата на този инструмент по ICT, Orderflow и Опции.' : 'Долу са нивата на този инструмент по ICT и Orderflow.'}</p>`; }
+  { const sv = $('sidehead'); if (sv && !other) sv.innerHTML = ''; if (sv && other) sv.innerHTML = `<b>${esc(symName())}</b><span>${esc(symSrc())}</span><p>Ботът и стратегията AMS са само за биткойн, затова тук няма сигнал от бота.</p><p>${isFx() ? 'Долу са нивата на този инструмент по ICT.' : OPTU && OPTU.has(SYM) ? 'Долу са нивата на този инструмент по ICT, Orderflow и Опции.' : 'Долу са нивата на този инструмент по ICT и Orderflow.'}</p>`; }
   $('track').innerHTML = `<div style="left:0;width:${100 * l / tot}%;background:var(--up);color:var(--up)"></div><div style="right:0;width:${100 * s / tot}%;background:var(--dn);color:var(--dn)"></div>`;
   $('candtxt').textContent = (other ? 'Нивата на този инструмент: ' : 'Всички нива заедно: ') + `${l} за лонг, ${s} за шорт` + (cand ? ` · за ${SIDE[cand]} на бота: ${cand === 'long' ? l : s} за, ${cand === 'long' ? s : l} против` : '') + '.';
   for (const k of Object.keys(FS)) {

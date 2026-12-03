@@ -70,6 +70,17 @@ if (root) {
     render();
   }
   addEventListener('ams-sym', () => load());
+  // the index itself comes by the second from Deribit's own feed while this tab is on screen (the history above is read once a minute)
+  let dws = null, dfor = null, dAt = 0, dDraw = 0;
+  setInterval(() => { const shown = (window.amsShown ? window.amsShown('vol') : root.classList.contains('on')) && !document.hidden, want = shown ? DC[cur()] || null : null;
+    if (dws && (dfor !== want || (dws.readyState === 1 && Date.now() - dAt > 20e3) || (dws.readyState === 0 && Date.now() - dAt > 10e3))) { const w = dws; dws = null; try { w.close(); } catch (e) {} }
+    if (!want || dws) return; dfor = want; dAt = Date.now(); let ws; try { ws = new WebSocket('wss://www.deribit.com/ws/api/v2'); } catch (e) { return; } dws = ws;
+    ws.onopen = () => ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'public/subscribe', params: { channels: ['deribit_volatility_index.' + want.toLowerCase() + '_usd'] } }));
+    ws.onmessage = ev => { if (ws !== dws) return; dAt = Date.now(); let m; try { m = JSON.parse(ev.data); } catch (e) { return; } const d = m.params && m.params.data;
+      if (!d || !(d.volatility > 0) || !DV.length || DC[cur()] !== want) return; const p = [d.timestamp, d.volatility]; p.live = true; if (DV.at(-1).live) DV[DV.length - 1] = p; else DV.push(p);
+      if (Date.now() - dDraw > 900) { dDraw = Date.now(); render(); } };
+    ws.onclose = ws.onerror = () => { if (ws === dws) dws = null; };
+  }, 1000);
   root.addEventListener('click', e => { const b = e.target.closest('[data-vr]'); if (!b) return; range = +b.dataset.vr; root.querySelectorAll('[data-vr]').forEach(x => x.classList.toggle('on', x === b)); render(); });
   addEventListener('ams-opt', e => { PC = e.detail; renderPC(); });
   let rt; const redraw = () => { clearTimeout(rt); rt = setTimeout(render, 120); }; new ResizeObserver(redraw).observe($('dvsvg'));

@@ -18,7 +18,7 @@ const LOCAL = /localhost|127\.0\.0\.1/.test(location.hostname), BTC = 'BTCUSDT';
 const curSym = () => (window.ams && window.ams.sym) || BTC;
 let REC = null;   // on the website the recorder runs right here in the browser, from the moment you open "Книга на живо"
 function ensureRec() { if (REC || LOCAL || !window.AMSLive) return; REC = AMSLive.createRecorder(); REC.t0 = Date.now(); AMSLive.start(REC, () => {}, { light: true }); }
-// the chosen contract when it is not BTC: one recorder at a time, started when you open Книга на живо, Китове or Orderflow, closed when you pick another contract
+// the chosen contract when it is not BTC: one recorder at a time, started when the contract is chosen, closed when you pick another one
 let RX = null;
 const nice = x => { const e = Math.pow(10, Math.floor(Math.log10(x))), m = x / e; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e; };
 function dropX() { if (RX && RX.run) RX.run.stop(); RX = null; DX = null; }
@@ -69,7 +69,7 @@ async function pull() {
   await pullBTC(!other);
   if (other) {
     if (RX && RX.sym !== sym) dropX();
-    if (!RX && /^(live|whale|of)$/.test(document.body.dataset.w || '')) startX(sym);
+    if (!RX) startX(sym);   // from the moment the contract is chosen, wherever you look: when you open Книга на живо or Китове there is already something recorded
     if (RX && RX.sym === sym && RX.rec) { try { take(DX, JSON.parse(JSON.stringify(RX.rec.snapshot(Date.now() - RX.t0 < 20e3 ? 0 : DX.since))), true); } catch (e) { DX.ok = false; } }
     D = DX || (DX = mkD());
   } else { if (RX) dropX(); D = DB; }
