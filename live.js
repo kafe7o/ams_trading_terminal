@@ -12,6 +12,9 @@ const minute = t => Math.floor(t / 60e3) * 60e3;
 
 function createRecorder(opts = {}) {
   const now = opts.now || (() => Date.now()), file = opts.file;
+  // Another contract than BTC (recorded in the browser): its own price bucket, its own sizes (K = how many of its units weigh as much as 1 BTC does in the bitcoin book) and its own whale size
+  const STEP = opts.step || 10, K = opts.scale || 1, MIN_QTY = opts.minQty != null ? opts.minQty : 0.2, PD = opts.pdec != null ? opts.pdec : 1;
+  const bk = STEP >= 1 ? p => Math.round(p / STEP) * STEP : p => +(Math.round(p / STEP) * STEP).toFixed(9);
   const heat = new Map();        // minute -> { n, b: Map(bucket -> summed qty), a: Map }
   const candles = new Map();     // minute -> { t, o, h, l, c, v, fp: Map(bucket -> [buy, sell]) }
   let liq = [], book = { b: [], a: [], t: 0 }, status = { trades: 'чакам', depth: 'чакам', liq: 'чакам', since: now() };
@@ -30,7 +33,7 @@ function createRecorder(opts = {}) {
     const r3 = m => [...m].map(([k, q]) => [k, +q.toFixed(3)]);
     book = { b: r3(B), a: r3(A), t: now() }; status.depth = 'на живо';
     if (prev && last) {
-      const all = [...prev.b.values(), ...prev.a.values()].sort((x, y) => x - y), med = all[Math.floor(all.length / 2)] || 1, big = Math.max(25, med * 6), T = now();
+      const all = [...prev.b.values(), ...prev.a.values()].sort((x, y) => x - y), med = all[Math.floor(all.length / 2)] || 1, big = Math.max(25 * K, med * 6), T = now();
       const hit = k => seg.has(k) || (segLo <= k + STEP / 2 && segHi >= k - STEP / 2);
       for (const [side, P, Nw] of [['bid', prev.b, B], ['ask', prev.a, A]]) {
         for (const [k, q] of P) {
@@ -40,24 +43,24 @@ function createRecorder(opts = {}) {
           }
           if (q >= big && hit(k) && nq >= 0.5 * q && !touches.some(x => x.k === k)) touches.push({ k, side, q: nq, t: T });
           const f = seg.get(k), aggr = f ? (side === 'bid' ? f[1] : f[0]) : 0;   // market sells hit bids, market buys hit asks
-          if (q >= big * 0.5 && aggr >= Math.max(8, 0.2 * q) && nq >= 0.5 * q && (side === 'bid' ? segLo >= k - STEP : segHi <= k + STEP))
+          if (q >= big * 0.5 && aggr >= Math.max(8 * K, 0.2 * q) && nq >= 0.5 * q && (side === 'bid' ? segLo >= k - STEP : segHi <= k + STEP))
             addEv({ t: T, type: 'abs', side, p: k, q: +aggr.toFixed(1) });   // a lot was thrown at the level and it held: absorption
         }
       }
       touches = touches.filter(x => {   // touched a big level and price then moved $40+ away while the level stayed: rejection
         if (T - x.t > 120e3) return false;
         const held = ((x.side === 'bid' ? B : A).get(x.k) || 0) >= 0.4 * x.q, away = x.side === 'bid' ? last - x.k : x.k - last;
-        if (held && away >= 40) { addEv({ t: T, type: 'rej', side: x.side, p: x.k, q: +x.q.toFixed(1), away: Math.round(away) }); return false; }
+        if (held && away >= 4 * STEP) { addEv({ t: T, type: 'rej', side: x.side, p: x.k, q: +x.q.toFixed(1), away: STEP >= 1 ? Math.round(away) : +away.toFixed(PD) }); return false; }
         return true;
       });
     }
     prev = { b: B, a: A }; seg = new Map(); segLo = Infinity; segHi = -Infinity;
   }
   // big market orders ("whales"): one order that sweeps several prices arrives as several aggTrades with the same time; they are joined into one
-  let whale = [], wcur = null; const WMIN = 250e3;   // kept from 250 000 $ up
-  const wflush = () => { if (wcur && wcur.n >= WMIN) whale.push({ t: wcur.t, p: +(wcur.n / wcur.q).toFixed(1), q: +wcur.q.toFixed(3), u: Math.round(wcur.n), side: wcur.side }); wcur = null; };
+  let whale = [], wcur = null; const WMIN = opts.wmin || 250e3;   // kept from 250 000 $ up (BTC)
+  const wflush = () => { if (wcur && wcur.n >= WMIN) whale.push({ t: wcur.t, p: +(wcur.n / wcur.q).toFixed(PD), q: +wcur.q.toFixed(3), u: Math.round(wcur.n), side: wcur.side }); wcur = null; };
   function backfill(rows) {      // trades from before this start (read again from Binance after a restart), oldest first: only the whales are taken from them
-    let g = null; const out = [], done = () => { if (g && g.n >= WMIN) out.push({ t: g.t, p: +(g.n / g.q).toFixed(1), q: +g.q.toFixed(3), u: Math.round(g.n), side: g.side }); g = null; };
+    let g = null; const out = [], done = () => { if (g && g.n >= WMIN) out.push({ t: g.t, p: +(g.n / g.q).toFixed(PD), q: +g.q.toFixed(3), u: Math.round(g.n), side: g.side }); g = null; };
     for (const x of rows) { const T = +x.T, sd = x.m ? 'sell' : 'buy'; if (g && (g.side !== sd || Math.abs(T - g.t) > 2)) done(); if (!g) g = { t: T, side: sd, q: 0, n: 0 }; g.q += +x.q; g.n += +x.p * +x.q; } done();
     const have = new Set(whale.map(x => x.t + x.side)); for (const w of out) if (!have.has(w.t + w.side)) whale.push(w);
   }
@@ -136,7 +139,8 @@ function createRecorder(opts = {}) {
 
 // Live feed from Binance USDT-M futures: websocket for trades + liquidations, REST for the order book every 5 s.
 function start(rec, log = console.log, opt = {}) {   // opt.light: the website on a phone, a smaller spot book less often
-  const SYM = 'BTCUSDT';
+  const SYM = opt.sym || 'BTCUSDT';
+  const timers = [], socks = new Set(); let dead = false;   // stop(): the browser recorder of another contract is closed when you pick a different one
   // Binance blocks an address that asks too much (418/429) and makes the block longer if the asking goes on: once told to stop, nothing more is asked until the time it gave has passed
   let banUntil = 0, banN = 0;
   const getJ = async u => { const fut = u.includes('fapi.binance.com'); if (fut && Date.now() < banUntil) throw new Error('пауза');
@@ -144,9 +148,10 @@ function start(rec, log = console.log, opt = {}) {   // opt.light: the website o
     if (fut && (r.status === 418 || r.status === 429)) { const ra = +(r.headers && r.headers.get && r.headers.get('retry-after')) || 0; banN++; banUntil = Date.now() + Math.max(ra * 1000 + 5000, Math.min(6 * 3600e3, 5 * 60e3 * 2 ** (banN - 1)));
       rec.status.rest = 'Binance спря заявките от този адрес до ' + new Date(banUntil).toISOString().slice(11, 16) + ' UTC'; throw new Error(r.status); }
     if (!r.ok) throw new Error(r.status); if (fut) { banN = 0; rec.status.rest = 'ok'; } return r.json(); };
-  const seed = () => getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(r => { rec.seedKlines(r); rec.status.seed = 'ok'; }).catch(e => { rec.status.seed = 'грешка ' + (e.message || e); setTimeout(seed, Math.max(30e3, banUntil - Date.now() + 5000)); });   // the cloud server may start before its network is up: try again
+  const seed = () => getJ(`https://fapi.binance.com/fapi/v1/klines?symbol=${SYM}&interval=1m&limit=360`).then(r => { rec.seedKlines(r); rec.status.seed = 'ok'; }).catch(e => { rec.status.seed = 'грешка ' + (e.message || e); if (!dead) setTimeout(seed, Math.max(30e3, banUntil - Date.now() + 5000)); });   // the cloud server may start before its network is up: try again
   if (rec.whales().nc >= 120) rec.status.seed = 'пренесени свещи, не питам Binance';   // the candles came from the previous version of the server: no need to knock on an address that Binance may be blocking
   else seed();
+  if (opt.backfill) getJ(`https://fapi.binance.com/fapi/v1/aggTrades?symbol=${SYM}&limit=1000`).then(r => rec.backfill(r)).catch(() => {});   // one request: the big orders among the last 1000 trades, so the Whales tab does not start empty
   // (Reading the past trades again after a restart was tried and removed: it is hundreds of requests, and the cloud server's shared address got blocked by Binance, which stopped the order book too.)
   // Order book = Binance futures + spot, summed per $10. Each book is kept up to date from Binance's stream of changes, with one snapshot at the start
   // when Binance allows it. Nothing is asked every few seconds any more: the cloud server shares its address with others and got blocked for that.
@@ -157,33 +162,34 @@ function start(rec, log = console.log, opt = {}) {   // opt.light: the website o
     if (hiBid) for (const k of bk.a.keys()) if (k <= hiBid) bk.a.delete(k);   // a level left behind on the wrong side of the price is stale
     if (loAsk < Infinity) for (const k of bk.b.keys()) if (k >= loAsk) bk.b.delete(k); bk.n++; };
   const diffs = (url, bk, snapUrl) => { let w = null, lastAt = 0, wait = 1000;
-    const go = () => { if (typeof WebSocket === 'undefined') return; w = new WebSocket(url);
+    const go = () => { if (dead || typeof WebSocket === 'undefined') return; w = new WebSocket(url); socks.add(w);
       w.onopen = () => { wait = 1000; getJ(snapUrl).then(d => put(bk, d)).catch(() => {}); };   // without the snapshot the book fills in from the changes within minutes
       w.onmessage = ev => { lastAt = Date.now(); try { const m = JSON.parse(ev.data), d = m.data || m; if (d && d.e === 'depthUpdate') put(bk, d); } catch (e) {} };
-      w.onclose = () => { setTimeout(go, wait); wait = Math.min(wait * 2, 30000); }; w.onerror = () => { try { w.close(); } catch (e) {} }; };
-    go(); setInterval(() => { if (lastAt && Date.now() - lastAt > 60e3) { lastAt = 0; try { w.close(); } catch (e) {} } }, 15e3); };
+      const me = w; w.onclose = () => { socks.delete(me); if (dead) return; setTimeout(go, wait); wait = Math.min(wait * 2, 30000); }; w.onerror = () => { try { me.close(); } catch (e) {} }; };
+    go(); timers.push(setInterval(() => { if (lastAt && Date.now() - lastAt > 60e3) { lastAt = 0; try { w.close(); } catch (e) {} } }, 15e3)); };
   diffs(`wss://fstream.binance.com/stream?streams=${SYM.toLowerCase()}@depth@500ms`, FUT, `https://fapi.binance.com/fapi/v1/depth?symbol=${SYM}&limit=1000`);
   if (!opt.light) diffs(`wss://stream.binance.com:9443/stream?streams=${SYM.toLowerCase()}@depth@1000ms`, SPOT, `https://api.binance.com/api/v3/depth?symbol=${SYM}&limit=5000`);
   const depth = () => { const bb = Math.max(0, ...FUT.b.keys()), ba = Math.min(Infinity, ...FUT.a.keys()); if (!bb || ba === Infinity) { rec.status.depth = FUT.n ? 'книгата се пълни' : 'чакам книгата'; return; }
     const mid = (bb + ba) / 2, lo = mid * 0.975, hi = mid * 1.025, bids = [], asks = [];
     for (const bk of [FUT, SPOT]) { for (const [p, q] of bk.b) { if (p >= lo) bids.push([p, q]); else if (p < mid * 0.9) bk.b.delete(p); } for (const [p, q] of bk.a) { if (p <= hi) asks.push([p, q]); else if (p > mid * 1.1) bk.a.delete(p); } }
     rec.onDepth({ bids, asks }); };
-  setTimeout(depth, 3000); setInterval(depth, 5000);
+  setTimeout(() => { if (!dead) depth(); }, 3000); timers.push(setInterval(depth, 5000));
   let ws = null, lastMsg = 0, wait = 1000;
   const connect = () => {
     if (typeof WebSocket === 'undefined') { rec.status.trades = rec.status.liq = 'нужен е по-нов Node.js'; return; }
-    ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${SYM.toLowerCase()}@aggTrade/${SYM.toLowerCase()}@forceOrder`);   // routed /market path (Binance change, 2026)
+    if (dead) return; ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${SYM.toLowerCase()}@aggTrade/${SYM.toLowerCase()}@forceOrder`); socks.add(ws); const me = ws;   // routed /market path (Binance change, 2026)
     ws.onopen = () => { wait = 1000; rec.status.trades = 'свързан, чакам сделки'; log('Снопове: връзка с Binance - OK'); };
     ws.onmessage = ev => {
       lastMsg = Date.now();
       try { const m = JSON.parse(ev.data), d = m.data; if (!d) return; if (d.e === 'aggTrade') rec.onTrade(d); else if (d.e === 'forceOrder') rec.onLiq(d.o); } catch (e) {}
     };
-    ws.onclose = () => { rec.status.trades = 'свързвам отново'; setTimeout(connect, wait); wait = Math.min(wait * 2, 30000); };
-    ws.onerror = () => { try { ws.close(); } catch (e) {} };
+    ws.onclose = () => { socks.delete(me); if (dead) return; rec.status.trades = 'свързвам отново'; setTimeout(connect, wait); wait = Math.min(wait * 2, 30000); };
+    ws.onerror = () => { try { me.close(); } catch (e) {} };
   };
   connect();
-  setInterval(() => { if (lastMsg && Date.now() - lastMsg > 60e3) { lastMsg = 0; try { ws.close(); } catch (e) {} } }, 15e3);   // silent socket: reconnect
-  setInterval(() => { rec.prune(); rec.save(); }, 60e3);
+  timers.push(setInterval(() => { if (lastMsg && Date.now() - lastMsg > 60e3) { lastMsg = 0; try { ws.close(); } catch (e) {} } }, 15e3));   // silent socket: reconnect
+  timers.push(setInterval(() => { rec.prune(); rec.save(); }, 60e3));
+  return { stop() { dead = true; timers.forEach(clearInterval); for (const x of [...socks]) { try { x.close(); } catch (e) {} } } };
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { createRecorder, start, STEP };

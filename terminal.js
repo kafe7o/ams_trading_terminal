@@ -1074,7 +1074,7 @@ function vRules() {
 setInterval(vRules, 15000);
 // ---------- changing the contract: the chart, the header, the live stream, the drawings, the positions and the alerts go with it ----------
 function symLabels() {
-  document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = 'of ict'; document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
+  document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = 'of ict live whale'; document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
   for (const el of document.querySelectorAll('[data-symname]')) el.textContent = SYM + '.P';
   const bt = $('btf'); if (bt) bt.textContent = CTF === '1d' ? '1D' : CTF;
   const vl = $('volhl'); if (vl) vl.textContent = isBTC() ? 'волатилност (90 дни)' : 'оборот за 24 часа';

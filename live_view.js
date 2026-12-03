@@ -6,37 +6,76 @@ const fmt = (n, d = 0) => n == null || !isFinite(n) ? '–' : Number(n).toLocale
 const hm = t => new Date(t).toLocaleTimeString('bg-BG', { timeZone: 'Europe/Sofia', hour: '2-digit', minute: '2-digit' });
 const usd = x => x >= 1e6 ? fmt(x / 1e6, 1) + ' млн $' : fmt(x / 1e3, 0) + ' хил. $';
 const qf = q => q >= 100 ? fmt(q, 0) : q >= 10 ? fmt(q, 1) : fmt(q, 2);
+const qc = q => q >= 1e6 ? fmt(q / 1e6, 1) + 'М' : q >= 1e4 ? fmt(q / 1e3, 0) + 'к' : qf(q);   // short, for the cells of the footprint and the labels on the chart
 const host = $('live'), cv = document.createElement('canvas'), g = cv.getContext('2d');
 cv.setAttribute('aria-label', 'Снопове на живо: топлинна карта на ордерите, footprint и ликвидации'); cv.setAttribute('role', 'img'); host.appendChild(cv);
 
-// ---------- data from the local server ----------
-const D = { ev: [], evKey: new Set(), pull: null, heat: new Map(), candles: new Map(), liq: [], liqKey: new Set(), book: { b: [], a: [] }, status: null, step: 10, since: 0, ok: null };
+// ---------- data: BTC from your server (recorded day and night); any other contract from a recorder that runs here in the browser ----------
+const mkD = () => ({ ev: [], evKey: new Set(), pull: null, heat: new Map(), candles: new Map(), liq: [], liqKey: new Set(), book: { b: [], a: [] }, status: null, step: 10, since: 0, ok: null });
+const DB = mkD(); let DX = null, D = DB;   // DB = bitcoin (the bot's panel and the walls on the chart always read it); D = what this view shows
 let dirty = true;
-const LOCAL = /localhost|127\.0\.0\.1/.test(location.hostname);
+const LOCAL = /localhost|127\.0\.0\.1/.test(location.hostname), BTC = 'BTCUSDT';
+const curSym = () => (window.ams && window.ams.sym) || BTC;
 let REC = null;   // on the website the recorder runs right here in the browser, from the moment you open "Книга на живо"
 function ensureRec() { if (REC || LOCAL || !window.AMSLive) return; REC = AMSLive.createRecorder(); REC.t0 = Date.now(); AMSLive.start(REC, () => {}, { light: true }); }
-async function pull() {
+// the chosen contract when it is not BTC: one recorder at a time, started when you open Книга на живо, Китове or Orderflow, closed when you pick another contract
+let RX = null;
+const nice = x => { const e = Math.pow(10, Math.floor(Math.log10(x))), m = x / e; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e; };
+function dropX() { if (RX && RX.run) RX.run.stop(); RX = null; DX = null; }
+async function startX(sym) {
+  if (RX && RX.sym === sym) return; dropX(); if (!window.AMSLive || !window.ams) return;
+  const me = RX = { sym, rec: null, run: null, t0: Date.now(), unit: sym.replace(/USD[TC1]?$/, ''), pd: 2, sd: 2, K: 1, wmin: 250e3 }; DX = mkD();
+  try {
+    const A = window.ams, all = await A.seedTickers(), list = await A.symbols(); if (RX !== me) return;
+    const tb = all.find(x => x.symbol === BTC), ts = all.find(x => x.symbol === sym), row = list.find(x => x[0] === sym), price = A.last(sym) || +(ts && ts.lastPrice);   // the live price of the chart first
+    if (!(price > 0) || !row) throw new Error('няма цена за ' + sym);
+    const tick = Math.pow(10, -row[4]), step = Math.max(tick, nice(price * 0.00015));   // BTC's $10 bucket is 0,015% of its price: the same share here
+    const ratio = tb && ts && +tb.quoteVolume > 0 ? Math.max(0.01, Math.min(1, +ts.quoteVolume / +tb.quoteVolume)) : 0.05;   // how liquid it is next to BTC
+    me.unit = row[1]; me.pd = row[4]; me.sd = Math.max(0, Math.min(row[4], Math.ceil(-Math.log10(step) - 1e-9))); me.K = (+(tb && tb.lastPrice) || A.last(BTC) || 0) / price * ratio; me.wmin = ratio >= 0.8 ? 250e3 : ratio >= 0.3 ? 100e3 : ratio >= 0.1 ? 50e3 : 25e3;   // what counts as a whale here
+    me.rec = AMSLive.createRecorder({ step, scale: me.K, minQty: 0, wmin: me.wmin, pdec: row[4] }); me.t0 = Date.now();
+    me.run = AMSLive.start(me.rec, () => {}, { light: true, sym, backfill: true });
+  } catch (e) { me.err = e.message; setTimeout(() => { if (RX === me) RX = null; }, 15e3); }   // no price yet or no network: tried again in 15 s
+}
+const X = () => D !== DB && RX && RX.rec ? RX : null;
+const unit = () => D !== DB && RX ? RX.unit : 'BTC', pb = p => { const x = X(); return fmt(p, x ? x.sd : 0); }, pl = p => { const x = X(); return fmt(p, x ? x.pd : 1); };
+function take(S, s, shown) {   // what came since the last read goes into the store
+  for (const c of s.heat) S.heat.set(c.t, { b: new Map(c.b), a: new Map(c.a) });
+  for (const c of s.candles) S.candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, x]) => [k, [b, x]])) });
+  for (const x of s.liq) { const k = x.t + ':' + x.p + ':' + x.q; if (!S.liqKey.has(k)) { S.liqKey.add(k); S.liq.push(x); } }
+  const fresh = [];
+  for (const e of s.ev || []) { const k = e.t + ':' + e.type + ':' + e.side + ':' + e.p; if (!S.evKey.has(k)) { S.evKey.add(k); S.ev.push(e); fresh.push(e); } }
+  if (shown && S.ok && fresh.some(e => e.type === 'rej')) beep();   // only for events that arrive while you watch, not the history
+  S.ev = S.ev.filter(e => e.t >= s.now - 24 * 3600e3); S.pull = s.pull || null;
+  const cut = s.now - 6 * 3600e3;
+  for (const t of S.heat.keys()) if (t < cut) S.heat.delete(t);
+  for (const t of S.candles.keys()) if (t < cut) S.candles.delete(t);
+  if (S.liq.length > 5000) S.liq = S.liq.slice(-5000);
+  S.book = s.book; S.status = s.status; S.step = s.step; S.since = s.now; S.ok = true;
+}
+async function pullBTC(shown) {
   try {
     let s;
-    const base = LOCAL ? '' : !D.cloudFail && window.AMS_CLOUD ? window.AMS_CLOUD : null;   // the website reads the 24/7 cloud recorder
+    const base = LOCAL ? '' : !DB.cloudFail && window.AMS_CLOUD ? window.AMS_CLOUD : null;   // the website reads the 24/7 cloud recorder
     if (base != null) {
-      try { const r = await fetch(base + '/live?since=' + D.since, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); s = await r.json(); D.cloud = !LOCAL; }
-      catch (e) { if (LOCAL) throw e; D.cloudFail = true; D.since = 0; ensureRec(); return; }   // cloud asleep or down: record here in the browser
-    } else { if (!REC) return; s = JSON.parse(JSON.stringify(REC.snapshot(Date.now() - REC.t0 < 20e3 ? 0 : D.since))); /* first 20 s: everything, so the 6 h of 1m candles fetched at start come in */ }
-    for (const c of s.heat) D.heat.set(c.t, { b: new Map(c.b), a: new Map(c.a) });
-    for (const c of s.candles) D.candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, x]) => [k, [b, x]])) });
-    for (const x of s.liq) { const k = x.t + ':' + x.p + ':' + x.q; if (!D.liqKey.has(k)) { D.liqKey.add(k); D.liq.push(x); } }
-    const fresh = [];
-    for (const e of s.ev || []) { const k = e.t + ':' + e.type + ':' + e.side + ':' + e.p; if (!D.evKey.has(k)) { D.evKey.add(k); D.ev.push(e); fresh.push(e); } }
-    if (D.ok && fresh.some(e => e.type === 'rej')) beep();   // only for events that arrive while you watch, not the history
-    D.ev = D.ev.filter(e => e.t >= s.now - 24 * 3600e3); D.pull = s.pull || null; renderEvents();
-    const cut = s.now - 6 * 3600e3;
-    for (const t of D.heat.keys()) if (t < cut) D.heat.delete(t);
-    for (const t of D.candles.keys()) if (t < cut) D.candles.delete(t);
-    if (D.liq.length > 5000) D.liq = D.liq.slice(-5000);
-    D.book = s.book; D.status = s.status; D.step = s.step; D.since = s.now; D.ok = true; dirty = true; draw();
-    if (window.amsSetLines && Date.now() - (D.linesAt || 0) > 10e3) { D.linesAt = Date.now(); window.amsSetLines(); }
-  } catch (e) { D.ok = false; draw(); }
+      try { const r = await fetch(base + '/live?since=' + DB.since, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); s = await r.json(); DB.cloud = !LOCAL; }
+      catch (e) { if (LOCAL) throw e; DB.cloudFail = true; DB.since = 0; ensureRec(); return; }   // cloud asleep or down: record here in the browser
+    } else { if (!REC) return; s = JSON.parse(JSON.stringify(REC.snapshot(Date.now() - REC.t0 < 20e3 ? 0 : DB.since))); /* first 20 s: everything, so the 6 h of 1m candles fetched at start come in */ }
+    take(DB, s, shown);
+    if (window.amsSetLines && Date.now() - (DB.linesAt || 0) > 10e3) { DB.linesAt = Date.now(); window.amsSetLines(); }
+  } catch (e) { DB.ok = false; }
+}
+async function pull() {
+  const sym = curSym(), other = sym !== BTC, was = D;
+  await pullBTC(!other);
+  if (other) {
+    if (RX && RX.sym !== sym) dropX();
+    if (!RX && /^(live|whale|of)$/.test(document.body.dataset.w || '')) startX(sym);
+    if (RX && RX.sym === sym && RX.rec) { try { take(DX, JSON.parse(JSON.stringify(RX.rec.snapshot(Date.now() - RX.t0 < 20e3 ? 0 : DX.since))), true); } catch (e) { DX.ok = false; } }
+    D = DX || (DX = mkD());
+  } else { if (RX) dropX(); D = DB; }
+  window.amsUnit = D !== DB && RX ? RX.unit : '';   // for the English texts: the unit takes the place of BTC
+  if (D !== was) { V.off = 0; V.pz = 1; V.ax = null; } setHint();
+  dirty = true; renderEvents(); draw();
 }
 
 // ---------- view state ----------
@@ -87,7 +126,7 @@ function paint() {
   g.font = '11px JetBrains Mono, Consolas, monospace'; g.textBaseline = 'middle';
   if (!n) {
     g.fillStyle = amsC('mute'); g.textAlign = 'center';
-    g.fillText(D.ok === false ? (/localhost|127\.0\.0\.1/.test(location.hostname) ? 'Няма връзка със сървъра на терминала. Пусни START_TERMINAL.bat.' : 'Книгата на живо върви само в терминала на компютъра (START_TERMINAL.bat).') : 'Събирам данни от Binance…', W / 2, H / 2);
+    g.fillText(D !== DB ? (RX && RX.err ? 'Данните за този инструмент не се заредиха. Пробвам пак след малко.' : 'Събирам данни от Binance…') : D.ok === false ? (/localhost|127\.0\.0\.1/.test(location.hostname) ? 'Няма връзка със сървъра на терминала. Пусни START_TERMINAL.bat.' : 'Книгата на живо върви само в терминала на компютъра (START_TERMINAL.bat).') : 'Събирам данни от Binance…', W / 2, H / 2);
     return;
   }
   const bw = V.barW, xAt = i => R - 14 - (n - 1 - i - V.off + 0.5) * bw;   // centre of bar i
@@ -138,7 +177,7 @@ function paint() {
         g.fillStyle = amsA('bg', .82); g.fillRect(x - w, y0, 2 * w, h);
         g.fillStyle = `rgba(246,70,93,${(0.12 + 0.6 * f[1] / mx).toFixed(3)})`; g.fillRect(x - w, y0, w - 1, h - 1);
         g.fillStyle = `rgba(14,203,129,${(0.12 + 0.6 * f[0] / mx).toFixed(3)})`; g.fillRect(x + 1, y0, w - 1, h - 1);
-        if (h >= 11) { g.fillStyle = amsC('ink'); g.textAlign = 'right'; g.fillText(qf(f[1]), x - 4, y0 + h / 2); g.textAlign = 'left'; g.fillText(qf(f[0]), x + 4, y0 + h / 2); }
+        if (h >= 11) { g.fillStyle = amsC('ink'); g.textAlign = 'right'; g.fillText(qc(f[1]), x - 4, y0 + h / 2); g.textAlign = 'left'; g.fillText(qc(f[0]), x + 4, y0 + h / 2); }
         if (r === poc) { g.strokeStyle = amsC('acc'); g.lineWidth = 1.5; g.strokeRect(x - w + 0.5, y0 + 0.5, 2 * w - 1, h - 1); }
       }
       g.fillStyle = col; g.fillRect(x - w - 5, Y(Math.max(b.o, b.c)), 3, Math.max(1, Math.abs(Y(b.o) - Y(b.c))));
@@ -216,7 +255,7 @@ function paint() {
       const x = xAt(j) - bw / 2 + ((e.t % ms) / ms) * bw, y = Y(e.p); if (y < top || y > plotB) continue;
       g.lineWidth = 1.5;
       if (e.type === 'rej') { g.fillStyle = amsC('acc'); g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); g.fill(); g.strokeStyle = amsC('bg'); g.stroke();
-        const s = `отблъсна ${qf(e.q)}`; if (!labeled.has(e) || !free(x + 8, y, g.measureText(s).width + 6)) continue; g.fillStyle = amsA('bg', .8); g.fillRect(x + 8, y - 7, g.measureText(s).width + 6, 14); g.fillStyle = amsC('acc2'); g.fillText(s, x + 11, y); }
+        const s = `отблъсна ${qc(e.q)}`; if (!labeled.has(e) || !free(x + 8, y, g.measureText(s).width + 6)) continue; g.fillStyle = amsA('bg', .8); g.fillRect(x + 8, y - 7, g.measureText(s).width + 6, 14); g.fillStyle = amsC('acc2'); g.fillText(s, x + 11, y); }
       else if (e.type === 'pull') continue;   // pulled orders: not drawn, the missing heat already shows them
       else { g.strokeStyle = '#4c8dff'; g.strokeRect(x - 4.5, y - 4.5, 9, 9); g.fillStyle = 'rgba(76,141,255,.35)'; g.fillRect(x - 4.5, y - 4.5, 9, 9); }
     }
@@ -243,14 +282,14 @@ function paint() {
     g.strokeStyle = amsC('line'); g.beginPath(); g.moveTo(x0 + 0.5, top); g.lineTo(x0 + 0.5, plotB); g.stroke();
     for (const [k, q, s] of rows) { const w = (BOOK - 10) * Math.sqrt(q / mx); g.fillStyle = s === 'b' ? 'rgba(14,203,129,.75)' : 'rgba(246,70,93,.75)'; g.fillRect(x0 + 4, Y(k + step / 2), w, Math.max(1, px1 - 0.5)); }
     g.font = '10px JetBrains Mono, Consolas, monospace'; g.textAlign = 'right';
-    for (const [k, q] of rows.sort((a, b) => b[1] - a[1]).slice(0, 4)) { g.fillStyle = amsC('ink'); g.fillText(qf(q) + ' BTC', x0 + BOOK - 4, Y(k) - 6); }
+    for (const [k, q] of rows.sort((a, b) => b[1] - a[1]).slice(0, 4)) { g.fillStyle = amsC('ink'); g.fillText(qc(q) + ' ' + unit(), x0 + BOOK - 4, Y(k) - 6); }
     g.fillStyle = amsC('mute'); g.textAlign = 'left'; g.fillText('книга сега', x0 + 6, top + 8);
   }
   // price axis
   g.fillStyle = amsC('bg'); g.fillRect(W - AX, 0, AX, H); g.strokeStyle = amsC('line'); g.beginPath(); g.moveTo(W - AX + 0.5, 0); g.lineTo(W - AX + 0.5, H - AB); g.stroke();
   g.fillStyle = amsC('mute'); g.textAlign = 'left'; g.font = '11px JetBrains Mono, Consolas, monospace';
-  for (let p = Math.ceil(pLo / pStep) * pStep; p <= pHi; p += pStep) if (Y(p) > top + 6 && Y(p) < plotB - 6) g.fillText(fmt(p), W - AX + 6, Y(p));
-  const up = last >= bars[n - 1].o; g.fillStyle = up ? '#0ecb81' : '#f6465d'; g.fillRect(W - AX + 1, yl - 9, AX - 1, 18); g.fillStyle = amsC('bg'); g.fillText(fmt(last, 1), W - AX + 5, yl);
+  for (let p = Math.ceil(pLo / pStep) * pStep; p <= pHi; p += pStep) if (Y(p) > top + 6 && Y(p) < plotB - 6) g.fillText(X() ? fmt(p, Math.max(X().sd, Math.min(X().pd, Math.ceil(-Math.log10(pStep) - 1e-9)))) : fmt(p), W - AX + 6, Y(p));
+  const up = last >= bars[n - 1].o; g.fillStyle = up ? '#0ecb81' : '#f6465d'; g.fillRect(W - AX + 1, yl - 9, AX - 1, 18); g.fillStyle = amsC('bg'); g.fillText(pl(last), W - AX + 5, yl);
   // time axis
   g.fillStyle = amsC('mute'); g.textAlign = 'center';
   const every = Math.max(1, Math.ceil(80 / bw));
@@ -264,7 +303,7 @@ function paint() {
     let i = Math.round(n - 1 - V.off + 0.5 - (R - 14 - M.x) / bw); i = Math.max(0, Math.min(n - 1, i));
     const b = bars[i], c = heatAgg.get(b.t), qb = c ? (c.b.get(k) || 0) : 0, qa = c ? (c.a.get(k) || 0) : 0;
     let buy = 0, sell = 0; for (const [kk, f] of b.fp) if (Math.abs(kk - k) <= step / 2) { buy += f[0]; sell += f[1]; }
-    const lines = [`${hm(b.t)} · ${fmt(p)} $`, qb + qa > 0 ? `в книгата: ${qf(qb + qa)} BTC (${qb >= qa ? 'купувачи' : 'продавачи'})` : 'в книгата: празно', b.hasFp ? `сделки тук: купени ${qf(buy)} · продадени ${qf(sell)}` : 'сделки: преди записа', `свещ: делта ${b.buy - b.sell >= 0 ? '+' : ''}${qf(b.buy - b.sell)} BTC`];
+    const lines = [`${hm(b.t)} · ${pb(p)} $`, qb + qa > 0 ? `в книгата: ${qf(qb + qa)} ${unit()} (${qb >= qa ? 'купувачи' : 'продавачи'})` : 'в книгата: празно', b.hasFp ? `сделки тук: купени ${qf(buy)} · продадени ${qf(sell)}` : 'сделки: преди записа', `свещ: делта ${b.buy - b.sell >= 0 ? '+' : ''}${qf(b.buy - b.sell)} ${unit()}`];
     const near = D.liq.filter(L => Math.abs(Y(L.p) - M.y) < 10 && Math.abs(L.t - b.t - V.tf * 30e3) < V.tf * 60e3);
     if (near.length) { const sum = sd => near.filter(L => L.side === sd).reduce((a, L) => a + L.p * L.q, 0), l = sum('long'), sh = sum('short'); if (l) lines.push(`ликвидирани лонгове: ${usd(l)}`); if (sh) lines.push(`ликвидирани шортове: ${usd(sh)}`); }
     for (const e of D.ev.filter(e => Math.abs(Y(e.p) - M.y) < 9 && Math.floor(e.t / (V.tf * 60e3)) * V.tf * 60e3 === b.t).slice(-2)) lines.push(evText(e));
@@ -272,7 +311,7 @@ function paint() {
     let tx = M.x + 14, ty = M.y + 14; if (tx + tw > R) tx = M.x - tw - 14; if (ty + th > plotB) ty = M.y - th - 14;
     g.fillStyle = amsA('panel', .94); g.fillRect(tx, ty, tw, th); g.strokeStyle = amsA('acc', .6); g.strokeRect(tx + 0.5, ty + 0.5, tw - 1, th - 1);
     g.textAlign = 'left'; lines.forEach((l, j) => { g.fillStyle = j ? amsC('body') : amsC('acc2'); g.fillText(l, tx + 9, ty + 13 + j * 16); });
-    g.fillStyle = amsC('acc'); g.fillRect(W - AX + 1, M.y - 9, AX - 1, 18); g.fillStyle = amsC('bg'); g.fillText(fmt(p), W - AX + 5, M.y);
+    g.fillStyle = amsC('acc'); g.fillRect(W - AX + 1, M.y - 9, AX - 1, 18); g.fillStyle = amsC('bg'); g.fillText(pb(p), W - AX + 5, M.y);
   }
   status();
 }
@@ -281,9 +320,9 @@ function niceStep(x) { const e = Math.pow(10, Math.floor(Math.log10(x))), f = x 
 const EVN = { rej: 'ОТБЛЪСКВАНЕ', pull: 'ИЗТЕГЛЕН', abs: 'ПОГЛЪЩАНЕ' };
 function evText(e) {
   const who = e.side === 'bid' ? 'купувачи' : 'продавачи';
-  if (e.type === 'rej') return `стена ${qf(e.q)} BTC ${who} на ${fmt(e.p)} удържа; цената се върна с ${fmt(e.away)} $`;
-  if (e.type === 'pull') return `${qf(e.q)} BTC ${who} на ${fmt(e.p)} изчезнаха, без да са търгувани`;
-  return `${qf(e.q)} BTC ${e.side === 'bid' ? 'продажби' : 'покупки'} в стената ${who} на ${fmt(e.p)} и тя удържа`;
+  if (e.type === 'rej') return `стена ${qf(e.q)} ${unit()} ${who} на ${pb(e.p)} удържа; цената се върна с ${pb(e.away)} $`;
+  if (e.type === 'pull') return `${qf(e.q)} ${unit()} ${who} на ${pb(e.p)} изчезнаха, без да са търгувани`;
+  return `${qf(e.q)} ${unit()} ${e.side === 'bid' ? 'продажби' : 'покупки'} в стената ${who} на ${pb(e.p)} и тя удържа`;
 }
 function renderEvents() {
   const el = $('evlog'); if (!el) return;
@@ -293,8 +332,8 @@ function renderEvents() {
   const hr = D.ev.filter(e => e.t >= (D.since || Date.now()) - 3600e3);
   $('evsub').textContent = `за последния час: ${hr.filter(e => e.type === 'rej').length} отблъсквания · ${hr.filter(e => e.type === 'pull').length} изтеглени · ${hr.filter(e => e.type === 'abs').length} поглъщания`;
   const p = D.pull, pr = $('pullrate');
-  if (p && p.n >= 5) { const x = p.now / Math.max(p.med, 2), spike = p.now >= 20 && x >= 3;
-    pr.innerHTML = `Изтеглени ордери тази минута: <b class="${spike ? 'S' : ''}">${qf(p.now)} BTC</b> (обикновено ${qf(p.med)})${spike ? ` · скок ×${fmt(x, 1)}: някой маха стените` : ''}`; }
+  const K = X() ? X().K : 1; if (p && p.n >= 5) { const x = p.now / Math.max(p.med, 2 * K), spike = p.now >= 20 * K && x >= 3;
+    pr.innerHTML = `Изтеглени ордери тази минута: <b class="${spike ? 'S' : ''}">${qf(p.now)} ${unit()}</b> (обикновено ${qf(p.med)})${spike ? ` · скок ×${fmt(x, 1)}: някой маха стените` : ''}`; }
   else pr.textContent = 'Изтеглени ордери: трупам поне 5 минути история';
 }
 let actx = null;
@@ -306,6 +345,10 @@ function beep() {
 { const sw = $('snd'); if (sw) { try { sw.checked = localStorage.getItem('ams_snd') === '1'; } catch {} sw.addEventListener('change', () => { try { localStorage.setItem('ams_snd', sw.checked ? '1' : '0'); } catch {} if (sw.checked) beep(); }); } }
 function status() {
   const s = D.status, el = $('livestat'); if (!el) return;
+  if (D !== DB) {   // another contract: recorded here in the browser, from the moment its recorder started
+    if (!s) { el.innerHTML = RX && RX.err ? '<b class="S">●</b> няма данни за този инструмент, пробвам пак' : '<b class="S">●</b> свързвам се с Binance…'; return; }
+    const dt = v => `<b class="${v === 'на живо' ? 'L' : 'S'}">●</b>`, lq = s.liq === 'чакам' && s.trades === 'на живо' ? 'на живо (няма ликвидации досега)' : s.liq;
+    el.innerHTML = `${dt(s.trades)} сделки ${s.trades} · ${dt(s.depth)} книга (фючърси) ${s.depth} · ${dt(lq.startsWith('на живо') ? 'на живо' : lq)} ликвидации ${lq} · записва се в браузъра ти от ${hm(RX ? RX.t0 : s.since)}, докато страницата е отворена`; return; }
   if (D.ok === false) { el.innerHTML = '<b class="S">●</b> няма връзка със сървъра на терминала'; return; }
   if (!s) return;
   const dot = v => `<b class="${v === 'на живо' ? 'L' : 'S'}">●</b>`;
@@ -339,16 +382,20 @@ for (const b of document.querySelectorAll('.ltg')) { b.classList.toggle('on', !!
   b.addEventListener('click', () => { ON[b.dataset.k] = !ON[b.dataset.k]; b.classList.toggle('on', ON[b.dataset.k]); b.setAttribute('aria-pressed', ON[b.dataset.k]); try { localStorage.setItem('ams_live', JSON.stringify(ON)); } catch {} draw(); }); }
 for (const b of document.querySelectorAll('.tf[data-tf]')) { b.classList.toggle('on', +b.dataset.tf === V.tf);
   b.addEventListener('click', () => { V.tf = +b.dataset.tf; V.off = 0; V.barW = V.tf === 1 ? 12 : 16; dirty = true; document.querySelectorAll('.tf[data-tf]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('ams_tf', V.tf); } catch {} draw(); }); }
+function setHint() {
+  const live = !host.hidden, h = $('hint'); if (!h) return;
+  const t = live ? `по-ярко = повече ${unit()} в книгата · ◆ отблъскване · □ поглъщане · ● ликвидации в $ (червено: лонгове, зелено: шортове) · колелце = време · влачи скалата вдясно = цена · влачи = мести` + (D !== DB ? ' · за този инструмент записът върви, докато страницата е отворена' : LOCAL || (window.AMS_CLOUD && !DB.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена') : ''; if (h.dataset.raw !== t) { h.dataset.raw = t; h.textContent = t; } h.hidden = !live;
+}
 const setView = v => {
   const live = v === 'live', tv = v === 'tv', fr = $('tvframe'); if (live && !window.AMS_CLOUD) ensureRec();
   if (fr) { fr.hidden = !tv; if (tv && !fr.src) fr.src = 'tv.html'; }
   for (const t of document.querySelectorAll('.tab[data-v]')) { t.classList.toggle('on', t.dataset.v === v); t.setAttribute('aria-selected', t.dataset.v === v); }
   $('chart').hidden = live || tv; host.hidden = !live; $('botbar').hidden = live || tv; $('livebar').hidden = !live; $('livestat').hidden = !live;
-  $('hint').textContent = live ? 'по-ярко = повече BTC в книгата · ◆ отблъскване · □ поглъщане · ● ликвидации в $ (червено: лонгове, зелено: шортове) · колелце = време · влачи скалата вдясно = цена · влачи = мести' + (LOCAL || (window.AMS_CLOUD && !D.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена') : ''; $('hint').hidden = !live;
+  setHint();
   try { localStorage.setItem('ams_view', v); } catch {} draw();
 };
 for (const t of document.querySelectorAll('.tab[data-v]')) t.addEventListener('click', () => setView(t.dataset.v));
 setView((() => { try { return localStorage.getItem('ams_view') || 'bot'; } catch { return 'bot'; } })());
-window.amsLive = { draw, data: D };
+window.amsLive = { draw, data: DB, get view() { return D; }, get x() { return RX; } };   // data = bitcoin, always; view and x = the contract on screen
 if (location.protocol.startsWith('http')) { let busy = false; const once = async () => { if (busy) return; busy = true; try { await pull(); } finally { busy = false; } }; once(); setInterval(once, 1000); } else { D.ok = false; }
 }
