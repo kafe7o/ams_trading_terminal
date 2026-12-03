@@ -287,6 +287,15 @@ header .cmdbtn+.live{margin-left:0}
 .alrow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--body)}.alrow.sw{justify-content:flex-start}.alrow select{padding:7px 9px;border:1px solid var(--line2);border-radius:8px;background:var(--s1);color:var(--ink);font:12.5px var(--sans)}.alperm{margin-top:8px;font-size:12.5px;color:var(--mute)}.alperm .ok{color:var(--up)}.aldlg .nd-note{margin-bottom:16px}
 .wboard{display:grid;gap:14px}.wg h3{margin:0 0 6px;font:600 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}.wbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
 .wb{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:9px 11px 11px;border:1px solid var(--line);border-radius:9px;background:var(--s1);overflow:hidden}.wb span{grid-column:1/-1;font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wb b{font:600 15px var(--mono);color:var(--ink)}.wb em{font:600 12px var(--mono);font-style:normal;align-self:end}.wb.L em{color:var(--up)}.wb.S em{color:var(--dn)}.wb i{position:absolute;left:0;bottom:0;height:2px;background:var(--up)}.wb.S i{background:var(--dn)}
+.shtop{justify-content:space-between}.shlive{margin-left:auto;font:11px var(--mono);color:var(--mute);display:inline-flex;align-items:center;gap:6px}.shlive::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mute)}.shlive.on::before{background:var(--up);box-shadow:0 0 0 3px rgba(8,153,129,.18)}.shlive.slow::before{background:#e0a030}.shlive.off::before{background:var(--dn)}
+.shmap{position:relative;height:min(62vh,560px);min-height:320px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--s0);touch-action:none;cursor:grab;user-select:none}.shmap.drag{cursor:grabbing}
+.shtiles{position:absolute;inset:0}.shtiles img{position:absolute;left:0;top:0;width:256px;height:256px;pointer-events:none;max-width:none}.shmap canvas{position:absolute;inset:0;width:100%;height:100%}
+.shzoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:var(--panel)}.shzoom button{width:32px;height:32px;border:0;background:transparent;color:var(--ink);font:600 17px var(--mono);cursor:pointer}.shzoom button+button{border-top:1px solid var(--line2)}.shzoom button:hover{background:var(--s3)}
+.shcut{position:absolute;left:50%;top:10px;transform:translateX(-50%);max-width:calc(100% - 110px);padding:6px 10px;border-radius:7px;background:var(--panel);border:1px solid var(--line2);font-size:11.5px;color:var(--mute);text-align:center}
+.shattr{position:absolute;right:0;bottom:0;padding:2px 7px;font-size:10px;color:var(--mute);background:rgba(var(--bgrgb),.72);border-top-left-radius:6px}.shattr a{color:inherit}
+.shtip{pointer-events:none;z-index:3}.shtip b,.shtip span{display:block}.shtip b{margin:0 0 3px}
+@media(max-width:700px){.shmap{height:58vh}.shlive{margin-left:0;width:100%}#shreg{max-width:100%;overflow-x:auto;scrollbar-width:none}#shreg::-webkit-scrollbar{display:none}}
+.shtop .tf{white-space:nowrap;flex:none}
 .wmapwrap{position:relative}#wmap{display:block;width:100%;height:auto}.wsea{fill:var(--s0);stroke:var(--line2);stroke-width:.6}.wc{fill:var(--s4);stroke:var(--s0);stroke-width:.5}.wc.has:hover,.wc:hover{stroke:var(--ink);stroke-width:.9}
 .wev circle{fill:var(--acc);stroke:var(--bg);stroke-width:1.5;cursor:default}.wev text{font:700 9.5px var(--mono);fill:var(--onacc);pointer-events:none}
 .wtip{display:grid;gap:2px;max-width:280px;white-space:normal}.wtip span{font-size:11px;color:var(--mute)}
@@ -611,6 +620,14 @@ html.i18n-wait body{visibility:hidden}
     <div class="lhead"><b>Свят</b><span>борсите на живо, доларът по света и силните новини за седмицата</span><em>таблото на живо, курсовете веднъж на ден</em></div>
     <section class="c12"><h2>Световни пазари на живо<span class="sub">борсовите договори в Binance, почти денонощно</span></h2><div class="wboard" id="wboard"><span class="skel">Зареждане…</span></div>
       <p class="note">Това са договори в Binance, които следват истинските активи (S&P 500 и Nasdaq 100 през фондовете SPY и QQQ). Търгуват се и когато борсите са затворени, затова цената може леко да се различава от официалната. Промяната е за последните 24 часа. Кликни актив за подробности и графика.</p></section>
+    <section class="c12"><h2>Кораби на живо<span class="sub">AIS сигналите на танкерите по света · на секундата, където има приемници</span></h2>
+      <div class="vtop shtop"><span class="tfs" id="shreg" role="group" aria-label="Район"></span><span class="tfs" role="group" aria-label="Кои кораби"><button type="button" class="tf" data-sk="t">Танкери</button><button type="button" class="tf" data-sk="a">Всички</button></span><span class="shlive off" id="shlive">свързване…</span></div>
+      <div class="shmap" id="shmap" role="application" aria-label="Карта на корабите: влачи за местене, колелцето или щипване за зуум"><div class="shtiles"></div><canvas></canvas>
+        <div class="shzoom"><button type="button" data-sz="1" aria-label="Приближи">+</button><button type="button" data-sz="-1" aria-label="Отдалечи">−</button></div>
+        <div class="shcut" id="shcut" hidden>Отдалечено е: корабите идват само за средата на картата. Приближи, за да видиш всички.</div>
+        <div class="surftip shtip" hidden></div><div class="shattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a> · <a href="https://openwaters.io/ais/" target="_blank" rel="noopener">Open Waters AIS</a></div></div>
+      <div class="kv kv4" id="shsum"></div>
+      <p class="note">Оранжевите са танкерите (петрол, газ, химикали), сините са товарните. Триъгълникът сочи накъде плава корабът, кръгчето значи, че стои. Задръж мишката върху кораб (или го докосни) за името, накъде отива и колко е натоварен. На живо е там, където има приемници на брега: Северно море, Балтика, Сингапур. Хюстън идва с около половин минута закъснение, а Ормуз с минути и с малко кораби. Колко е закъснението в момента, пише горе вдясно. Източници: <span id="shsrc"></span>.</p></section>
     <section class="c8"><h2>Доларът по света<span class="sub">валутата на всяка държава срещу долара · курсове на ЕЦБ</span></h2>
       <div class="vtop"><span class="tfs" role="group" aria-label="Период"><button type="button" class="tf" data-wb="1">1 ден</button><button type="button" class="tf on" data-wb="5">1 седмица</button><button type="button" class="tf" data-wb="22">1 месец</button><button type="button" class="tf" data-wb="63">3 месеца</button></span><span class="wleg"><i class="S"></i>валутата пада срещу долара<i class="L"></i>валутата расте<i class="E"></i>силни новини тази седмица</span></div>
       <div class="wmapwrap" id="wmapwrap"><svg id="wmap" role="img" aria-label="Карта на света по силата на валутите срещу долара"></svg><div class="surftip wtip" id="wtip" hidden></div></div>
@@ -717,6 +734,7 @@ html.i18n-wait body{visibility:hidden}
 <script src="market.js"></script>
 <script src="worldmap.js"></script>
 <script src="world.js"></script>
+<script src="ships.js"></script>
 <script src="fed.js"></script>
 <script src="cmd.js"></script>
 <script src="alerts.js"></script>
