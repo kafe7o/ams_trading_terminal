@@ -753,21 +753,35 @@ async function loadContext() {
   const rv = Math.sqrt(rets.reduce((s, x) => s + x * x, 0) / rets.length * 365) * 100;
   window.amsQuantCtx = Q; setLayer('quant', [...(window.amsQuantBot || []), ...Q]);
   setLayer('of', F);
+  btcPx = +prem.markPrice; btcRv = rv; btcOpen = +dB[dB.length - 1][1];   // today's open of bitcoin, for its IV walls when the chart is on another contract
   try { setLayer('opt', await loadOptions(+prem.markPrice, rv)); }
-  catch (e) { $('ladder').innerHTML = ''; $('optkv').innerHTML = `<p class="err">Опциите не са достъпни: ${esc(e.message)}.${local ? '' : ' На сайта Binance не дава опциите; виждат се в терминала на компютъра (START_TERMINAL.bat).'}</p>`; }
+  catch (e) { if (optShown() === 'BTCUSDT') optErr(e); }
 }
 
-async function loadOptions(S, rv) {
-  const info = await api('eapi', '/eapi/v1/exchangeInfo'), now = Date.now();
-  const exps = [...new Set(info.optionSymbols.filter(s => s.underlying === 'BTCUSDT').map(s => s.symbol.split('-')[1]))].sort();
+// Options exist on a few contracts only (Binance's own list says which). The bot always gets bitcoin's; the Options tab shows the chosen contract's when it has options, otherwise bitcoin's.
+let OPTU = null, optInfoC = null, btcPx = 0, btcRv = 0, btcOpen = 0, optOn = null, OD = 0, OP = 0, OUNIT = 'BTC';   // OD, OP: decimals of the strikes and of the prices on the tab
+const optInfo = () => optInfoC && Date.now() - optInfoC.at < 300e3 ? optInfoC.p : (optInfoC = { at: Date.now(), p: api('eapi', '/eapi/v1/exchangeInfo').then(j => { const had = OPTU; OPTU = new Set(j.optionSymbols.map(x => x.underlying)); if (!had) symLabels(); return j; }).catch(e => { optInfoC = null; throw e; }) }).p;
+const optShown = () => !isBTC() && OPTU && OPTU.has(SYM) ? SYM : 'BTCUSDT';
+const optBlank = () => { optOn = null; skew = null; last.drawLadder = last.drawGex = null;   // the contract on the tab changed: nothing of the old one stays on screen while the new one loads
+  for (const id of ['ladder', 'gexsvg', 'skewsvg']) { const el = $(id); if (el) el.innerHTML = ''; } for (const id of ['optkv', 'gexkv', 'skewkv']) { const el = $(id); if (el) el.innerHTML = '<span class="skel">Зареждане…</span>'; }
+  for (const id of ['optsub', 'gexsub', 'skewsub', 'surfsub']) { const el = $(id); if (el) el.textContent = ''; } const ou = $('optund'); if (ou) ou.textContent = ' · ' + optShown(); if (window.amsSurface) window.amsSurface.set({ xs: [], z: [], yl: [], lo: 0, hi: 5, xl: [], xn: [] }); };
+const optErr = e => { $('ladder').innerHTML = ''; $('optkv').innerHTML = `<p class="err">Опциите не са достъпни: ${esc(e.message)}.${local ? '' : ' На сайта Binance не дава опциите; виждат се в терминала на компютъра (START_TERMINAL.bat).'}</p>`; };
+const kf = v => fmt(v, OD), kp = v => fmt(v, OP), kshort = k => OUNIT === 'BTC' ? (k % 1000 ? (k / 1000).toFixed(1) : k / 1000) + 'k' : fmt(k, OD);   // strikes and prices in the Options tab, in the decimals its contract has
+async function loadOptions(S, rv, und = 'BTCUSDT') {
+  const main = und === 'BTCUSDT', asset = und.replace(/USDT$/, ''), pre = asset + '-';   // main: bitcoin, for the bot and the lines on the chart
+  const info = await optInfo(), now = Date.now();
+  const exps = [...new Set(info.optionSymbols.filter(s => s.underlying === und).map(s => s.symbol.split('-')[1]))].sort();
   const toT = e => Date.UTC(2000 + +e.slice(0, 2), +e.slice(2, 4) - 1, +e.slice(4, 6), 8);
-  const near = exps.filter(e => toT(e) - now > 864e5).slice(0, 6);
-  const [marks, ...ois] = await Promise.all([api('eapi', '/eapi/v1/mark?underlying=BTCUSDT'), ...near.map(e => api('eapi', `/eapi/v1/openInterest?underlyingAsset=BTC&expiration=${e}`))]);
-  const mk = new Map(marks.map(m => [m.symbol, m]));
-  { // IV surface (surface.js): every expiry's implied volatility by delta, out-of-the-money puts on the left and calls on the right
+  let near = exps.filter(e => toT(e) - now > 864e5).slice(0, 6); if (!near.length) near = exps.filter(e => toT(e) > now).slice(0, 6);   // a contract with one expiry that is less than a day away still has it
+  if (!near.length) throw new Error('няма активни падежи за ' + asset);
+  const [marks, ...ois] = await Promise.all([api('eapi', '/eapi/v1/mark?underlying=' + und), ...near.map(e => api('eapi', `/eapi/v1/openInterest?underlyingAsset=${asset}&expiration=${e}`))]);
+  const mk = new Map(marks.map(m => [m.symbol, m])), show = und === optShown();   // the tab is drawn only by the contract it shows
+  if (show) { optOn = und; OUNIT = window.amsOptUnit = asset; OD = main ? 0 : Math.min(4, Math.max(0, ...info.optionSymbols.filter(s => s.underlying === und).map(s => (s.symbol.split('-')[2].split('.')[1] || '').length))); OP = main ? 0 : Math.max(OD, S >= 1000 ? 0 : S >= 100 ? 1 : S >= 1 ? 2 : 4);
+    const ou = $('optund'); if (ou) ou.textContent = ' · ' + und; }
+  if (show) { // IV surface (surface.js): every expiry's implied volatility by delta, out-of-the-money puts on the left and calls on the right
     const xs = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90], z = [], yl = [];
     for (const e of exps) { if (toT(e) - now < 6 * 3600e3) continue;
-      const pt = marks.filter(m => m.symbol.startsWith('BTC-') && m.symbol.split('-')[1] === e && +m.markIV > 0).map(m => { const d = +m.delta, v = +m.markIV * 100;
+      const pt = marks.filter(m => m.symbol.startsWith(pre) && m.symbol.split('-')[1] === e && +m.markIV > 0).map(m => { const d = +m.delta, v = +m.markIV * 100;
         return m.symbol.endsWith('-C') ? (d > 0.03 && d <= 0.5 ? [100 - d * 100, v] : null) : (d < -0.03 && d >= -0.5 ? [-d * 100, v] : null); }).filter(Boolean).sort((p, q) => p[0] - q[0]);
       if (pt.length < 5 || pt[0][0] > 30 || pt.at(-1)[0] < 70) continue;   // an expiry with too few quotes would draw a made-up shape
       z.push(xs.map(x => { const i = pt.findIndex(q => q[0] >= x); if (i <= 0) return (i === 0 ? pt[0] : pt.at(-1))[1]; const p = pt[i - 1], q = pt[i]; return p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0] || 1); }));
@@ -777,7 +791,7 @@ async function loadOptions(S, rv) {
     const ss = $('surfsub'); if (ss) ss.textContent = z.length ? `${z.length} падежа · Binance опции · на минута` : 'няма данни'; }
   const all = ois.flat().map(o => { const [, e, k, t] = o.symbol.split('-'); return { e, k: +k, t, oi: +o.sumOpenInterest, m: mk.get(o.symbol) }; }).filter(o => o.oi > 0);
   const calls = all.filter(o => o.t === 'C'), puts = all.filter(o => o.t === 'P');
-  dispatchEvent(new CustomEvent('ams-opt', { detail: near.map(e => ({ e, c: calls.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0), p: puts.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0) })).filter(r => r.c + r.p > 0) }));   // put/call by expiry for the Volatility tab (vol.js)
+  if (main) dispatchEvent(new CustomEvent('ams-opt', { detail: near.map(e => ({ e, c: calls.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0), p: puts.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0) })).filter(r => r.c + r.p > 0) }));   // put/call by expiry for the Volatility tab (vol.js)
   const pcr = puts.reduce((s, o) => s + o.oi, 0) / (calls.reduce((s, o) => s + o.oi, 0) || 1);
   const e1 = near.find(e => toT(e) - now < 8 * 864e5) || near[0], x1 = all.filter(o => o.e === e1);
   const strikes = [...new Set(x1.map(o => o.k))].sort((a, b) => a - b);
@@ -786,31 +800,31 @@ async function loadOptions(S, rv) {
   const cM = byK(calls), pM = byK(puts);
   const cWall = [...cM].filter(([k]) => k > S).sort((a, b) => b[1] - a[1])[0], pWall = [...pM].filter(([k]) => k < S).sort((a, b) => b[1] - a[1])[0];
   // IV walls + skew monitor: the nearest expiry's implied volatility by strike (puts below the price, calls above), like the Quantpad video
-  const e0 = exps.find(e => toT(e) - now > 12 * 3600e3), m0 = e0 ? marks.filter(m => m.symbol.startsWith('BTC-') && m.symbol.split('-')[1] === e0 && +m.markIV > 0)   /* the feed also carries ETH, BNB... */.map(m => ({ k: +m.symbol.split('-')[2], t: m.symbol.split('-')[3], iv: +m.markIV, d: +m.delta })) : [];
+  const e0 = exps.find(e => toT(e) - now > 12 * 3600e3), m0 = e0 ? marks.filter(m => m.symbol.startsWith(pre) && m.symbol.split('-')[1] === e0 && +m.markIV > 0)   /* the feed also carries ETH, BNB... */.map(m => ({ k: +m.symbol.split('-')[2], t: m.symbol.split('-')[3], iv: +m.markIV, d: +m.delta })) : [];
   if (m0.length) {
     const kN = m0.reduce((b, m) => Math.abs(m.k - S) < Math.abs(b - S) ? m.k : b, m0[0].k), ivs = m0.filter(m => m.k === kN).map(m => m.iv), iv0 = ivs.reduce((a, b) => a + b, 0) / ivs.length;
-    const day0 = Math.floor(now / 864e5) * 864e5, bar = ovX && ovX.find(x => x.t === day0), byK = new Map();
+    const day0 = Math.floor(now / 864e5) * 864e5, bar = SYM === und && ovX && ovX.find(x => x.t === day0), byK = new Map();   // the day's open comes from the chart, so only when the chart is on this contract
     for (const m of m0) { const o = byK.get(m.k) || {}; o[m.t] = m.iv; byK.set(m.k, o); }
     const pts = [...byK].filter(([k]) => Math.abs(k / S - 1) <= 0.2).map(([k, o]) => [k, (k === kN ? iv0 : k < S ? (o.P || o.C) : (o.C || o.P)) * 100]).sort((a, b) => a[0] - b[0]);
     const d25 = (t, d) => m0.filter(m => m.t === t && isFinite(m.d)).sort((a, b) => Math.abs(a.d - d) - Math.abs(b.d - d))[0], p25 = d25('P', -0.25), c25 = d25('C', 0.25);
-    skew = { S, open: bar ? bar.o : S, iv0, e: e0, pts, rr: p25 && c25 ? (p25.iv - c25.iv) * 100 : null };
-    renderSkew();
+    const sk = { S, open: bar ? bar.o : main && btcOpen ? btcOpen : S, iv0, e: e0, pts, rr: p25 && c25 ? (p25.iv - c25.iv) * 100 : null };
+    if (main) { skewB = sk; setIvw(); } if (show) { skew = sk; renderSkew(); }
   }
-  walls = { c: cWall && cWall[0], p: pWall && pWall[0], pain: pain && pain[0] }; setLines();
+  if (main) { walls = { c: cWall && cWall[0], p: pWall && pWall[0], pain: pain && pain[0] }; setLines(); }
   const gex = all.reduce((s, o) => s + (o.m ? +o.m.gamma * o.oi * S * S * 0.01 * (o.t === 'C' ? 1 : -1) : 0), 0);
   const eIV = near.find(e => toT(e) - now > 6 * 864e5) || near[near.length - 1];
   const atm = all.filter(o => o.e === eIV && o.m).sort((a, b) => Math.abs(a.k - S) - Math.abs(b.k - S))[0];
   const iv = atm ? +atm.m.markIV * 100 : null;
   const dPain = pain ? (S / pain[0] - 1) * 100 : 0, days = Math.max(0, Math.round((toT(e1) - now) / 864e5));
-  drawLadder(S, cM, pM, pain && pain[0]);
-  const gv = gexVanna(all, S, toT, now);
-  $('optsub').textContent = `${near.length} падежа до ${near[near.length - 1].slice(4, 6)}.${near[near.length - 1].slice(2, 4)}`;
-  $('optkv').innerHTML = [['Max pain (' + e1.slice(4, 6) + '.' + e1.slice(2, 4) + ', след ' + days + ' д.)', pain ? fmt(pain[0]) : '–'], ['Пут/кол', fmt(pcr, 2)],
-    ['Стена кол (над цената)', cWall ? `${fmt(cWall[0])} · ${fmt(cWall[1], 0)} BTC` : '–'], ['Стена пут (под цената)', pWall ? `${fmt(pWall[0])} · ${fmt(pWall[1], 0)} BTC` : '–'],
-    ['Гама на дилърите', `${gex >= 0 ? '+' : ''}${fmt(gex / 1e6, 1)} млн $ / 1%`], ['Очаквана / реална волат.', `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`]]
-    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  const gv = gexVanna(all, S, toT, now, show, main ? 1 : (btcPx || S) / S), pk = v => main ? fmt(v) : kf(v);
+  if (show) { drawLadder(S, cM, pM, pain && pain[0]);
+  $('optsub').textContent = `${near.length} ${near.length === 1 ? 'падеж' : 'падежа'} до ${near[near.length - 1].slice(4, 6)}.${near[near.length - 1].slice(2, 4)}`;
+  $('optkv').innerHTML = [['Max pain (' + e1.slice(4, 6) + '.' + e1.slice(2, 4) + ', след ' + days + ' д.)', pain ? pk(pain[0]) : '–'], ['Пут/кол', fmt(pcr, 2)],
+    ['Стена кол (над цената)', cWall ? `${pk(cWall[0])} · ${fmt(cWall[1], 0)} ${asset}` : '–'], ['Стена пут (под цената)', pWall ? `${pk(pWall[0])} · ${fmt(pWall[1], 0)} ${asset}` : '–'],
+    ['Гама на дилърите', `${gex >= 0 ? '+' : ''}${fmt(gex / 1e6, Math.abs(gex) < 1e6 ? 2 : 1)} млн $ / 1%`], ['Очаквана / реална волат.', `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`]]
+    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join(''); }
   return [...gv.factors,
-    { n: 'Max pain на опциите', v: pain ? fmt(pain[0]) : '–', f: days <= 7 && dPain > 2 ? 'short' : days <= 7 && dPain < -2 ? 'long' : 'n', s: days <= 7 ? -dPain / 5 : 0,
+    { n: 'Max pain на опциите', v: pain ? pk(pain[0]) : '–', f: days <= 7 && dPain > 2 ? 'short' : days <= 7 && dPain < -2 ? 'long' : 'n', s: days <= 7 ? -dPain / 5 : 0,
       w: days <= 7 && Math.abs(dPain) > 2 ? `цената е ${pct(dPain, 1)} от max pain; до падежа често се дърпа към нея` : `цената е ${pct(dPain, 1)} от max pain; близо е или падежът е далеч` },
     { n: 'Пут/кол съотношение', v: fmt(pcr, 2), f: pcr > 1.2 ? 'long' : pcr < 0.6 ? 'short' : 'n', s: (pcr - 0.9) / 0.6, w: pcr > 1.2 ? 'много защити срещу срив: страх, често близо до дъно' : pcr < 0.6 ? 'много залози нагоре: алчност, често близо до връх' : 'нормален баланс между страх и алчност' },
     { n: 'Гама на дилърите', v: gex >= 0 ? 'положителна' : 'отрицателна', f: 'n', s: 0, w: gex >= 0 ? 'дилърите успокояват пазара: по-малки движения' : 'дилърите усилват движенията: стопът се удря по-лесно' },
@@ -825,11 +839,12 @@ const Ninv = p => { p = Math.min(0.999, Math.max(0.001, p)); const a = [-39.6968
   if (p < pl) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
   if (p > 1 - pl) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
   const q = p - 0.5, r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); };
-let skew = null;
-function renderSkew() {   // sets the IV walls (from the day's open or from the price now) and draws the skew curve
+let skew = null, skewB = null;   // skew: what the Options tab shows; skewB: bitcoin's, for the IV lines on the chart
+const ivOpen = () => { try { return localStorage.getItem('ams_ivref') !== 'now'; } catch { return true; } };
+function setIvw() { if (!skewB) return; const ref = ivOpen() ? skewB.open : skewB.S; ivw = { ref, s: ref * skewB.iv0 * Math.sqrt(1 / 365), iv: skewB.iv0 * 100, e: skewB.e }; }
+function renderSkew() {   // the IV walls (from the day's open or from the price now) and the skew curve of the contract on the tab
   if (!skew) return;
-  const useOpen = (() => { try { return localStorage.getItem('ams_ivref') !== 'now'; } catch { return true; } })(), ref = useOpen ? skew.open : skew.S;
-  ivw = { ref, s: ref * skew.iv0 * Math.sqrt(1 / 365), iv: skew.iv0 * 100, e: skew.e };
+  const useOpen = ivOpen(), ref = useOpen ? skew.open : skew.S, ivw = { ref, s: ref * skew.iv0 * Math.sqrt(1 / 365) }, fmt = (v, d) => d == null ? kp(v) : window.ams.fmt(v, d);   // prices here in the contract's decimals
   if (!$('skewsvg')) return;
   for (const b of document.querySelectorAll('#ivref button')) { b.classList.toggle('on', (b.dataset.r === 'open') === useOpen); b.setAttribute('aria-pressed', (b.dataset.r === 'open') === useOpen); }
   const P = skew.pts, W = 380, H = 150, L = 36, R = 8, T = 12, B = 20;
@@ -842,16 +857,16 @@ function renderSkew() {   // sets the IV walls (from the day's open or from the 
     $('skewsvg').innerHTML = `<path d="${d}L${X(k1).toFixed(1)} ${H - B}L${L} ${H - B}Z" fill="rgba(179,136,255,.10)"/>`
       + [hi, (hi + lo) / 2, lo].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(var(--w),.06)"/><text x="${L - 5}" y="${Y(v) + 3}" text-anchor="end" class="sk-t">${fmt(v, 0)}%</text>`).join('')
       + `<line x1="${xs}" x2="${xs}" y1="${T}" y2="${H - B}" stroke="#8b8f96" stroke-dasharray="3 3"/><text x="${Math.min(W - R - 34, Math.max(L + 34, xs))}" y="8" text-anchor="middle" class="sk-t sk-s">цена ${fmt(skew.S)}</text>`
-      + `<path d="${d}" fill="none" stroke="#b388ff" stroke-width="1.8" stroke-linejoin="round"/>` + P.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="1.8" fill="#b388ff"><title>${fmt(p[0])}: ${fmt(p[1], 1)}%</title></circle>`).join('')
-      + `<text x="${L}" y="${H - 6}" class="sk-t">${fmt(k0)} · путове</text><text x="${W - R}" y="${H - 6}" text-anchor="end" class="sk-t">колове · ${fmt(k1)}</text>`;
+      + `<path d="${d}" fill="none" stroke="#b388ff" stroke-width="1.8" stroke-linejoin="round"/>` + P.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="1.8" fill="#b388ff"><title>${kf(p[0])}: ${fmt(p[1], 1)}%</title></circle>`).join('')
+      + `<text x="${L}" y="${H - 6}" class="sk-t">${kf(k0)} · путове</text><text x="${W - R}" y="${H - 6}" text-anchor="end" class="sk-t">колове · ${kf(k1)}</text>`;
   } else $('skewsvg').innerHTML = '';
   const rr = skew.rr;
   $('skewkv').innerHTML = [[`IV стени днес ±1σ (от ${useOpen ? 'отварянето' : 'цената сега'} ${fmt(ref)})`, `${fmt(ref - ivw.s)} – ${fmt(ref + ivw.s)}`], ['±2σ', `${fmt(ref - 2 * ivw.s)} – ${fmt(ref + 2 * ivw.s)}`],
     ['Наклон (25Δ пут − кол)', rr == null ? 'няма делта от Binance' : `${rr >= 0 ? '+' : '−'}${fmt(Math.abs(rr), 1)} пункта`], ['Какво значи', rr == null ? '–' : rr > 1.5 ? 'путовете са по-скъпи: пазарът се пази от спад' : rr < -1.5 ? 'коловете са по-скъпи: пазарът гони нагоре' : 'балансирано']]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
 }
-document.addEventListener('click', e => { const b = e.target.closest('#ivref button'); if (!b) return; try { localStorage.setItem('ams_ivref', b.dataset.r); } catch {} renderSkew(); setLines(); drawOv(); });
-function gexVanna(all, S, toT, now) {
+document.addEventListener('click', e => { const b = e.target.closest('#ivref button'); if (!b) return; try { localStorage.setItem('ams_ivref', b.dataset.r); } catch {} renderSkew(); setIvw(); setLines(); drawOv(); });
+function gexVanna(all, S, toT, now, show = true, q1 = 1) {   // q1: how many units of this contract are worth one bitcoin (the limits below were set for BTC)
   const G = new Map(), Vn = new Map(); let vexT = 0, gexT = 0;
   for (const o of all) {
     if (!o.m) continue;
@@ -863,15 +878,15 @@ function gexVanna(all, S, toT, now) {
   }
   const ks = [...G.keys()].sort((a, b) => a - b); let cum = 0, flip = null;
   for (let i = 0; i < ks.length; i++) { const p = cum; cum += G.get(ks[i]); if (i && p < 0 && cum >= 0 && flip == null) flip = ks[i]; }
-  drawGex(S, G, Vn, flip);
-  const hasV = Vn.size > 0, vTop = [...Vn].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-  $('gexsub').textContent = flip ? `гама сменя знака около ${fmt(flip)}` : '';
-  $('gexkv').innerHTML = [['Обща гама', `${gexT >= 0 ? '+' : '−'}${fmt(Math.abs(gexT) / 1e6, Math.abs(gexT) < 1e6 ? 2 : 1)} млн $ / 1%`], ['Гама обръщане', flip ? fmt(flip) : 'няма в обхвата'],
-    ['Vanna: IV пада 1 пункт', hasV ? `дилърите ${vexT >= 0 ? 'купуват' : 'продават'} ≈ ${fmt(Math.abs(vexT), 1)} BTC` : 'няма делта от Binance'], ['Най-силна vanna', vTop ? `${fmt(vTop[0])} · ${fmt(vTop[1], 1)} BTC` : '–']]
-    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+  const hasV = Vn.size > 0, vTop = [...Vn].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0], U = q1 === 1 ? 'BTC' : OUNIT, pk = v => q1 === 1 ? fmt(v) : kf(v);
+  if (show) { drawGex(S, G, Vn, flip);
+  $('gexsub').textContent = flip ? `гама сменя знака около ${pk(flip)}` : '';
+  $('gexkv').innerHTML = [['Обща гама', `${gexT >= 0 ? '+' : '−'}${fmt(Math.abs(gexT) / 1e6, Math.abs(gexT) < 1e6 ? 2 : 1)} млн $ / 1%`], ['Гама обръщане', flip ? pk(flip) : 'няма в обхвата'],
+    ['Vanna: IV пада 1 пункт', hasV ? `дилърите ${vexT >= 0 ? 'купуват' : 'продават'} ≈ ${fmt(Math.abs(vexT), 1)} ${U}` : 'няма делта от Binance'], ['Най-силна vanna', vTop ? `${pk(vTop[0])} · ${fmt(vTop[1], 1)} ${U}` : '–']]
+    .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join(''); }
   const F = [];
-  if (flip) F.push({ n: 'Гама обръщане', v: fmt(flip), f: 'n', s: 0, w: S > flip ? 'цената е над нивото: дилърите гасят движенията, по-спокойно' : 'цената е под нивото: дилърите усилват движенията, стопът се удря по-лесно' });
-  if (hasV) F.push({ n: 'Vanna на дилърите', v: `${vexT >= 0 ? '+' : ''}${fmt(vexT, 1)} BTC / пункт IV`, f: Math.abs(vexT) < 5 ? 'n' : vexT > 0 ? 'long' : 'short', s: clamp(vexT / 40) * 0.5,
+  if (flip) F.push({ n: 'Гама обръщане', v: pk(flip), f: 'n', s: 0, w: S > flip ? 'цената е над нивото: дилърите гасят движенията, по-спокойно' : 'цената е под нивото: дилърите усилват движенията, стопът се удря по-лесно' });
+  if (hasV) F.push({ n: 'Vanna на дилърите', v: `${vexT >= 0 ? '+' : ''}${fmt(vexT, 1)} ${U} / пункт IV`, f: Math.abs(vexT) < 5 * q1 ? 'n' : vexT > 0 ? 'long' : 'short', s: clamp(vexT / (40 * q1)) * 0.5,
     w: vexT > 0 ? 'ако волатилността спада, дилърите купуват (vanna поддръжка)' : 'ако волатилността спада, дилърите продават; ако расте, купуват' });
   return { factors: F };
 }
@@ -898,10 +913,10 @@ function drawGex(S, G, Vn, flip) {
     const y = 18 + i * row, g = G.get(k), w = Math.max(1, Math.abs(g) / mx * half), v = Vn.get(k) || 0, vw = Math.abs(v) / vm * half;
     out += `<rect x="${g >= 0 ? mid : mid - w}" y="${y + 2}" width="${w}" height="${row - 6}" rx="2" fill="${g >= 0 ? '#0ecb81' : '#f6465d'}" opacity=".75"/>`;
     if (v) out += `<rect x="${v >= 0 ? mid : mid - vw}" y="${y + row - 4}" width="${Math.max(1, vw)}" height="2" fill="var(--acc)"/>`;
-    out += `<text x="4" y="${y + row - 4}" font-size="9.5" fill="${k === flip ? 'var(--acc2)' : 'var(--mute)'}" font-family="JetBrains Mono, monospace">${k % 1000 ? (k / 1000).toFixed(1) : k / 1000}k</text>`;
+    out += `<text x="4" y="${y + row - 4}" font-size="9.5" fill="${k === flip ? 'var(--acc2)' : 'var(--mute)'}" font-family="JetBrains Mono, monospace">${kshort(k)}</text>`;
   });
   const yP = 18 + ks.findIndex(k => k <= S) * row - 1;
-  if (yP > 18) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="var(--acc)" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="var(--acc)" font-family="JetBrains Mono, monospace">цена ${fmt(S)}</text>`;
+  if (yP > 18) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="var(--acc)" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="var(--acc)" font-family="JetBrains Mono, monospace">цена ${kp(S)}</text>`;
   out += `<text x="${W - 2}" y="${H - 2}" text-anchor="end" font-size="9.5" fill="var(--acc)">тънка черта = vanna</text>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = out;
 }
@@ -916,10 +931,10 @@ function drawLadder(S, cM, pM, pain) {
     const y = 4 + i * row, c = cM.get(k) || 0, p = pM.get(k) || 0;
     out += `<rect x="${mid + 26}" y="${y + 2}" width="${Math.max(1, c / max * half)}" height="${row - 5}" rx="2" fill="#0ecb81" opacity=".75"/>`;
     out += `<rect x="${mid - 26 - Math.max(1, p / max * half)}" y="${y + 2}" width="${Math.max(1, p / max * half)}" height="${row - 5}" rx="2" fill="#f6465d" opacity=".75"/>`;
-    out += `<text x="${mid}" y="${y + row - 4}" text-anchor="middle" font-size="9.5" fill="${k === pain ? 'var(--acc2)' : 'var(--mute)'}" font-family="JetBrains Mono, monospace">${k % 1000 ? (k / 1000).toFixed(1) : k / 1000}k</text>`;
+    out += `<text x="${mid}" y="${y + row - 4}" text-anchor="middle" font-size="9.5" fill="${k === pain ? 'var(--acc2)' : 'var(--mute)'}" font-family="JetBrains Mono, monospace">${kshort(k)}</text>`;
   });
   const yP = 4 + ks.findIndex(k => k <= S) * row - 1;
-  if (yP > 0) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="var(--acc)" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="var(--acc)" font-family="JetBrains Mono, monospace">цена ${fmt(S)}</text>`;
+  if (yP > 0) out += `<line x1="0" y1="${yP}" x2="${W}" y2="${yP}" stroke="var(--acc)" stroke-dasharray="3 3"/><text x="${W - 2}" y="${yP - 3}" text-anchor="end" font-size="10" fill="var(--acc)" font-family="JetBrains Mono, monospace">цена ${kp(S)}</text>`;
   out += `<text x="2" y="10" font-size="10" fill="var(--mute)">пут</text><text x="${W - 2}" y="10" text-anchor="end" font-size="10" fill="var(--mute)">кол</text>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = out;
 }
@@ -1020,6 +1035,12 @@ async function loadHead() {   // everything about a contract that is not BTC: th
   $('fund').textContent = pct(o.fr, 4); $('chg').textContent = pct(o.pCh); $('chg').style.color = o.pCh >= 0 ? 'var(--up)' : 'var(--dn)';
   $('oi').textContent = o.oiNow ? `${money(o.oiNow)} · ${pct(o.oiCh, 1)}` : '–'; $('volh').textContent = money(+t24.quoteVolume); $('volh').style.color = '';
   VS.of = o.F;
+  optInfo().then(async () => {   // the Options tab follows the contract when Binance has options on it (ETH, SOL, BNB, XRP, DOGE, gold, silver…)
+    if (S !== SYM) return; symLabels(); if (!OPTU.has(S)) { delete VS.opt; if (optOn !== 'BTCUSDT' && btcPx) loadOptions(btcPx, btcRv).then(F => setLayer('opt', F)).catch(e => { if (optShown() === 'BTCUSDT') optErr(e); }); return; }
+    try { const d = await api('fapi', `/fapi/v1/klines?symbol=${S}&interval=1d&limit=32`), r = d.slice(-31, -1).map((x, i, a) => i ? Math.log(+x[4] / +a[i - 1][4]) : null).filter(x => x != null);
+      const F = await loadOptions(+prem.markPrice, Math.sqrt(r.reduce((a, x) => a + x * x, 0) / (r.length || 1) * 365) * 100, S); if (S !== SYM) return; VS.opt = F; renderFactors(); }
+    catch (e) { if (S === SYM && optShown() === S) { optErr(e); VS.opt = []; renderFactors(); } }
+  }).catch(() => {});
   try { const X = CTF === '4h' && altOk() ? ALT.bars : indicators((await klinesN(S, '4h', 600)).filter(b => (b.closeT || b.t + TFMS['4h']) < Date.now())); if (S !== SYM) return;
     if (X.length > 80) { ictS = computeICT(X, []); ictS.sym = S; ictS.src = X; ictS.c = X[X.length - 1].c; VS.ict = ictS.factors; } } catch (e) { VS.ict = []; }
   renderFactors(); renderZones(); drawOv();
@@ -1074,7 +1095,7 @@ function vRules() {
 setInterval(vRules, 15000);
 // ---------- changing the contract: the chart, the header, the live stream, the drawings, the positions and the alerts go with it ----------
 function symLabels() {
-  document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = 'of ict live whale'; document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
+  document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = 'of ict live whale' + (OPTU && OPTU.has(SYM) ? ' opt' : ''); document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
   for (const el of document.querySelectorAll('[data-symname]')) el.textContent = SYM + '.P';
   const bt = $('btf'); if (bt) bt.textContent = CTF === '1d' ? '1D' : CTF;
   const vl = $('volhl'); if (vl) vl.textContent = isBTC() ? 'волатилност (90 дни)' : 'оборот за 24 часа';
@@ -1085,7 +1106,7 @@ async function setSym(sym) {
   if (!/^[A-Z0-9]{3,24}$/.test(sym || '') || sym === SYM) return; try { await symbols(); } catch (e) {}
   SYM = sym; try { localStorage.setItem('ams_sym', sym); } catch (e) {}
   userMoved = false; firstDraw = true; forming = null; mark = prevMark = null; liveAt = liveAt && Date.now(); $('px').textContent = '…'; delete $('px').dataset.v;
-  setPriceFmt(); symLabels(); vRules(); applyStrat(); delete VS.of; delete VS.ict; ictS = null; renderFactors(); renderZones(); dispatchEvent(new CustomEvent('ams-sym', { detail: sym }));
+  setPriceFmt(); symLabels(); vRules(); if (optOn && optOn !== optShown()) optBlank(); applyStrat(); delete VS.of; delete VS.ict; delete VS.opt; ictS = null; renderFactors(); renderZones(); dispatchEvent(new CustomEvent('ams-sym', { detail: sym }));
   for (const id of ['chg', 'fund', 'oi']) if (!isBTC()) $(id).textContent = '…';
   try { if (needAlt()) await loadAlt(); } catch (e) { $('px').textContent = 'няма данни'; return; } if (sym !== SYM) return;
   drawCurrent(); linesKey = ''; try { setLines(); } catch (e) {} drawOv(); tickPrice(); tickLive();

@@ -14,8 +14,8 @@ const one = s => {   // one piece of text: as it is, or with its numbers taken o
   if (!CYR.test(s)) return s; let t = D[s]; if (t != null) return t;
   const nums = [], k = s.replace(NUM, m => { nums.push(m); return '{' + (nums.length - 1) + '}'; }); t = D[k];
   if (t != null) return t.replace(/\{(\d+)\}/g, (_, i) => nums[+i] == null ? '' : enNum(nums[+i]));
-  const u = window.amsUnit;   // the live book and the whales of another contract: the same sentences with its unit in the place of BTC
-  if (u && u !== 'BTC' && !/^\d+$/.test(u) && s.includes(' ' + u) && !s.includes(' BTC')) { const r = one(s.split(' ' + u).join(' BTC')); if (r != null) return r.split(' BTC').join(' ' + u); }
+  // the live book, the whales and the options of another contract: the same sentences with its unit in the place of BTC
+  if (!s.includes(' BTC')) for (const u of [window.amsUnit, window.amsOptUnit]) if (u && u !== 'BTC' && !/^\d+$/.test(u) && s.includes(' ' + u)) { const r = one(s.split(' ' + u).join(' BTC')); if (r != null) return r.split(' BTC').join(' ' + u); }
   return null;
 };
 const SEPS = [' · ', ' | ', ' / ', '; ', ': '], norm = s => { const nums = []; return s.replace(NUM, x => { nums.push(x); return '{' + (nums.length - 1) + '}'; }); };
