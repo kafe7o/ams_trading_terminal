@@ -82,8 +82,15 @@ async function pull() {
 const ON = (() => { try { return Object.assign({ heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }, JSON.parse(localStorage.getItem('ams_live') || '{}')); } catch { return { heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }; } })();
 const V = { tf: +(localStorage.getItem('ams_tf') || 1), barW: 12, off: 0, pz: 1, py: 0, ppx: 0, mouse: null, drag: null };   // py = how far the view is moved up/down, in $
 let bars = [], heatAgg = new Map(), qRef = 1;
+// The server keeps the order book and candles only for the last 6 hours (memory on the free plan). Older candles of the chosen timeframe
+// come straight from Binance, so the chart is full; they have no heatmap and no footprint, because nothing was recorded then.
+const HIST = new Map(), histAt = new Map();
+async function loadHist(tf) { if (Date.now() - (histAt.get(tf) || 0) < 5 * 60e3) return; histAt.set(tf, Date.now());
+  try { const a = await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${BTC}&interval=${tf}m&limit=1000`).then(r => r.json()); if (!Array.isArray(a)) return;
+    HIST.set(tf, a.map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }))); dirty = true; draw(); } catch (e) { histAt.delete(tf); } }
 
 function aggregate() {   // minute data -> bars of the chosen timeframe (candles summed, order book averaged)
+  loadHist(V.tf);
   const ms = V.tf * 60e3, C = new Map(), H = new Map();
   for (const c of [...D.candles.values()].sort((a, b) => a.t - b.t)) {
     const t = Math.floor(c.t / ms) * ms; let x = C.get(t);
@@ -91,6 +98,10 @@ function aggregate() {   // minute data -> bars of the chosen timeframe (candles
     x.h = Math.max(x.h, c.h); x.l = Math.min(x.l, c.l); x.c = c.c; x.v += c.v;
     for (const [k, f] of c.fp) { const y = x.fp.get(k) || [0, 0]; y[0] += f[0]; y[1] += f[1]; x.fp.set(k, y); x.hasFp = true; }
   }
+  // history from Binance where nothing was recorded; where the first recorded bar only covers part of its time, Binance gives its true open/high/low
+  const first = C.size ? Math.min(...C.keys()) : Infinity;
+  for (const k of HIST.get(V.tf) || []) { const x = C.get(k.t); if (!x) C.set(k.t, { t: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v, fp: new Map(), hasFp: false, hist: true });
+    else if (k.t === first) { x.o = k.o; x.h = Math.max(x.h, k.h); x.l = Math.min(x.l, k.l); } }
   for (const [t0, col] of D.heat) {
     const t = Math.floor(t0 / ms) * ms; let x = H.get(t);
     if (!x) { x = { n: 0, b: new Map(), a: new Map() }; H.set(t, x); }
@@ -296,7 +307,7 @@ function paint() {
     let i = Math.round(n - 1 - V.off + 0.5 - (R - 14 - M.x) / bw); i = Math.max(0, Math.min(n - 1, i));
     const b = bars[i], c = heatAgg.get(b.t), qb = c ? (c.b.get(k) || 0) : 0, qa = c ? (c.a.get(k) || 0) : 0;
     let buy = 0, sell = 0; for (const [kk, f] of b.fp) if (Math.abs(kk - k) <= step / 2) { buy += f[0]; sell += f[1]; }
-    const lines = [`${hm(b.t)} · ${pb(p)} $`, qb + qa > 0 ? `в книгата: ${qf(qb + qa)} ${unit()} (${qb >= qa ? 'купувачи' : 'продавачи'})` : 'в книгата: празно', b.hasFp ? `сделки тук: купени ${qf(buy)} · продадени ${qf(sell)}` : 'сделки: преди записа', `свещ: делта ${b.buy - b.sell >= 0 ? '+' : ''}${qf(b.buy - b.sell)} ${unit()}`];
+    const lines = [`${hm(b.t)} · ${pb(p)} $`, qb + qa > 0 ? `в книгата: ${qf(qb + qa)} ${unit()} (${qb >= qa ? 'купувачи' : 'продавачи'})` : 'в книгата: празно', b.hasFp ? `сделки тук: купени ${qf(buy)} · продадени ${qf(sell)}` : 'сделки: преди записа', b.hasFp ? `свещ: делта ${b.buy - b.sell >= 0 ? '+' : ''}${qf(b.buy - b.sell)} ${unit()}` : (b.hist ? 'свещ: от Binance, без запис на сделките' : 'свещ: няма сделки')];
     const near = D.liq.filter(L => Math.abs(Y(L.p) - M.y) < 10 && Math.abs(L.t - b.t - V.tf * 30e3) < V.tf * 60e3);
     if (near.length) { const sum = sd => near.filter(L => L.side === sd).reduce((a, L) => a + L.p * L.q, 0), l = sum('long'), sh = sum('short'); if (l) lines.push(`ликвидирани лонгове: ${usd(l)}`); if (sh) lines.push(`ликвидирани шортове: ${usd(sh)}`); }
     if (ON.lmap && window.amsLiqMap) { const lm = window.amsLiqMap.get(X() ? X().sym : 'BTCUSDT'); if (lm && lm.ok) { const kk = Math.round(p / lm.step) * lm.step; let l = 0, sh = 0; for (let d = -1; d <= 1; d++) { l += lm.L.get(kk + d * lm.step) || 0; sh += lm.S.get(kk + d * lm.step) || 0; }
@@ -349,7 +360,7 @@ function status() {
   const dot = v => `<b class="${v === 'на живо' ? 'L' : 'S'}">●</b>`;
   if (s.liq === 'чакам' && s.trades === 'на живо') s.liq = 'на живо (няма ликвидации досега)';
   const first = [...D.heat.keys()].sort((a, b) => a - b)[0];
-  el.innerHTML = `${dot(s.trades)} сделки ${s.trades} · ${dot(s.depth)} книга (фючърси + спот) ${s.depth} · ${dot(s.liq.startsWith('на живо') ? 'на живо' : s.liq)} ликвидации ${s.liq}${first ? ` · сноповете са записани от ${hm(first)}` : ''}`;
+  el.innerHTML = `${dot(s.trades)} сделки ${s.trades} · ${dot(s.depth)} книга (фючърси + спот) ${s.depth} · ${dot(s.liq.startsWith('на живо') ? 'на живо' : s.liq)} ликвидации ${s.liq}${first ? ` · сноповете са записани от ${hm(first)}; по-старите свещи са от Binance, без книга` : ''}`;
 }
 
 // ---------- interaction: wheel = zoom time, Shift+wheel = zoom price, drag = move (left/right and up/down), double click = reset ----------
