@@ -65,7 +65,7 @@ async function pullBTC(shown) {
   } catch (e) { DB.ok = false; }
 }
 async function pull() {
-  const sym = curSym(), other = sym !== BTC, was = D;
+  const sym = curSym(), fx = !!(window.ams && window.ams.isFx && window.ams.isFx()), other = sym !== BTC && !fx, was = D;   // a currency pair has no order book here: the view stays on bitcoin and says so
   await pullBTC(!other);
   if (other) {
     if (RX && RX.sym !== sym) dropX();
@@ -384,7 +384,7 @@ for (const b of document.querySelectorAll('.tf[data-tf]')) { b.classList.toggle(
   b.addEventListener('click', () => { V.tf = +b.dataset.tf; V.off = 0; V.barW = V.tf === 1 ? 12 : 16; dirty = true; document.querySelectorAll('.tf[data-tf]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('ams_tf', V.tf); } catch {} draw(); }); }
 function setHint() {
   const live = !host.hidden, h = $('hint'); if (!h) return;
-  const t = live ? `по-ярко = повече ${unit()} в книгата · ◆ отблъскване · □ поглъщане · ● ликвидации в $ (червено: лонгове, зелено: шортове) · колелце = време · влачи скалата вдясно = цена · влачи = мести` + (D !== DB ? ' · за този инструмент записът върви, докато страницата е отворена' : LOCAL || (window.AMS_CLOUD && !DB.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена') : ''; if (h.dataset.raw !== t) { h.dataset.raw = t; h.textContent = t; } h.hidden = !live;
+  const t = live ? `по-ярко = повече ${unit()} в книгата · ◆ отблъскване · □ поглъщане · ● ликвидации в $ (червено: лонгове, зелено: шортове) · колелце = време · влачи скалата вдясно = цена · влачи = мести` + (D !== DB ? ' · за този инструмент записът върви, докато страницата е отворена' : (window.ams && window.ams.isFx && window.ams.isFx() ? ' · книгата е на BTCUSDT.P: за валутните двойки няма книга' : '') + (LOCAL || (window.AMS_CLOUD && !DB.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена')) : ''; if (h.dataset.raw !== t) { h.dataset.raw = t; h.textContent = t; } h.hidden = !live;
 }
 const setView = v => {
   const live = v === 'live', tv = v === 'tv', fr = $('tvframe'); if (live && !window.AMS_CLOUD) ensureRec();

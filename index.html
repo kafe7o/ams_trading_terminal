@@ -416,7 +416,7 @@ body[data-kind=us][data-w=chart] .vrow,body[data-kind=us]:not([data-w]) .vrow{di
 .vr small{display:block;margin-top:2px;font-size:11.5px;color:var(--mute)}
 .vr.ok i,.vr.up i{color:var(--up)}.vr.no i,.vr.dn i{color:var(--dn)}.vr.wait i{color:var(--acc)}.vr.no{border-color:color-mix(in srgb,var(--dn) 30%,var(--line))}
 @media(max-width:700px){.vrow{padding:6px 10px;gap:5px}.vrow .vtag{display:none}.vr{flex-basis:100%;padding:5px 9px;cursor:pointer}.vr small{display:none}.vrow.more .vr small{display:block}}
-.btctag{display:none;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line2);border-radius:999px;font:600 10px/1 var(--mono);letter-spacing:.05em;color:var(--mute);white-space:nowrap;vertical-align:middle}body[data-sym=other] .btctag{display:inline-flex}.lhead .btctag{font-size:10px;color:var(--mute)}#sec-verdict>.btctag{justify-self:center;align-self:start;margin:0 auto 10px;width:max-content}
+.btctag{display:none;align-items:center;gap:5px;padding:3px 8px;border:1px solid var(--line2);border-radius:999px;font:600 10px/1 var(--mono);letter-spacing:.05em;color:var(--mute);white-space:nowrap;vertical-align:middle}body[data-sym=other] .btctag{display:inline-flex}body[data-follow~=ict] .layer[data-l=ict] .btctag,body[data-follow~=of] .layer[data-l=of] .btctag,body[data-follow~=whale] .layer[data-l=whale] .btctag{display:none}.lhead .btctag{font-size:10px;color:var(--mute)}#sec-verdict>.btctag{justify-self:center;align-self:start;margin:0 auto 10px;width:max-content}
 .toolsmenu .tg[aria-disabled=true]{cursor:help;background:transparent}.toolsmenu .tg[aria-disabled=true] b,.toolsmenu .tg[aria-disabled=true] small{opacity:.5}.toolsmenu .tg[aria-disabled=true]:hover{background:rgba(var(--w),.03)}
 .toolsmenu .tg[aria-disabled=true]::after{content:attr(data-lock);width:auto;height:auto;padding:3px 8px;background:none;border:1px solid var(--line2);border-radius:999px;font:600 9.5px/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
 .amstip{position:fixed;z-index:400;display:flex;gap:10px;align-items:flex-start;width:min(270px,calc(100vw - 16px));padding:11px 13px;border:1px solid var(--line2);border-radius:10px;background:var(--panel2);box-shadow:0 14px 40px rgba(0,0,0,.45);font:12.5px/1.45 var(--sans);color:var(--body);pointer-events:none;animation:amstip .14s ease-out}
@@ -440,7 +440,7 @@ html.i18n-wait body{visibility:hidden}
 <script>if(/[?&]panels\b/.test(location.search)||/^#(my|bot|ict|of|whale|opt|vol|macro|mkt|world|quant|terminal)$/.test(location.hash))document.body.classList.add('panels')</script>
 <header>
   <div class="bwrap"><button type="button" class="brand" id="brandbtn" aria-haspopup="menu" aria-expanded="false" aria-controls="bmenu" title="Акаунт, настройки, изход"><svg class="blogo" width="40" height="40" viewBox="0 0 30 30" aria-hidden="true"><defs><clipPath id="blg"><circle cx="15" cy="15" r="11.7"/></clipPath></defs><circle cx="15" cy="15" r="11.7" fill="#0d0d0d"/><image href="logo.png" x="3.3" y="3.3" width="23.4" height="23.4" clip-path="url(#blg)" preserveAspectRatio="xMidYMid slice"/><circle cx="15" cy="15" r="13" fill="none" stroke="var(--line2)" stroke-width="1.6"/><path d="M15 2a13 13 0 0 1 12.4 9" fill="none" stroke="var(--acc)" stroke-width="1.6" stroke-linecap="round"/></svg>
-    <span class="bt">AMS терминал<small><span data-symname>BTCUSDT.P</span> · <span id="btf">4h</span> · Binance</small></span><svg class="bchev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <span class="bt">AMS терминал<small><span data-symname>BTCUSDT.P</span> · <span id="btf">4h</span> · <span id="bsrc">Binance</span></small></span><svg class="bchev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="bmenu" id="bmenu" role="menu" hidden>
       <div class="bwho"><i id="bdot"></i><span><b id="bname">Без вход</b><small id="bsub">данните се пазят в този браузър</small></span></div>
       <button type="button" role="menuitem" data-a="acct"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.7"/><path d="M2.8 13.5c.6-2.6 2.6-4 5.2-4s4.6 1.4 5.2 4"/></svg>Акаунт</button>
@@ -497,12 +497,12 @@ html.i18n-wait body{visibility:hidden}
       <p class="note" id="modenote"></p></section>
     </div>
     <div class="layer" data-l="ict" role="tabpanel">
-    <div class="lhead"><b>ICT</b><span>зони, ликвидност и структура по 4h свещите</span><em>обновява се на всяка минута</em></div>
+    <div class="lhead"><b>ICT</b><span class="btctag" title="Този таб показва данни за биткойн, каквото и да е избрано на графиката.">BTCUSDT.P</span><span>зони, ликвидност и структура по 4h свещите</span><em>обновява се на всяка минута</em></div>
     <section class="key c5"><h2>ICT: зони и ликвидност<span class="sub">4h, от свещите</span></h2><div class="fl" id="f-ict"><span class="skel">Зареждане…</span></div><p class="note">FVG = празнина, която цената често идва да запълни. Order block = последната насрещна свещ преди силен ход. SMT = BTC и ETH не са съгласни за новия връх/дъно. Изметена ликвидност = цената мина зад стоповете на тълпата и се върна. Зоните са на графиката (бутон „ICT зони“).</p></section>
     <section class="c7"><h2>Зоните сега<span class="sub">най-близките до цената</span></h2><div class="zl" id="ictzones"></div></section>
     </div>
     <div class="layer" data-l="of" role="tabpanel">
-    <div class="lhead"><b>Orderflow</b><span>кой натиска във фючърсите и какво става в книгата</span><em>пазарът на минута, книгата всяка секунда</em></div>
+    <div class="lhead"><b>Orderflow</b><span class="btctag" title="Този таб показва данни за биткойн, каквото и да е избрано на графиката.">BTCUSDT.P</span><span>кой натиска във фючърсите и какво става в книгата</span><em>пазарът на минута, книгата всяка секунда</em></div>
     <section class="key c5"><h2>Orderflow: кой натиска<span class="sub">Binance фючърси</span></h2><div class="fl" id="f-of"><span class="skel">Зареждане…</span></div><p class="note">Данни в реално време, не тествани правила. Funding тествах като правило за 2020–2026 и не подобри бота.</p></section>
     <section class="c7"><h2>Събития в книгата<span class="sub" id="evsub">от записа на живо</span></h2><div class="evctl"><label class="sw"><input type="checkbox" id="snd"> Звук при отблъскване</label><span class="note" id="pullrate"></span></div><p class="evwhere">Събитията се хващат от книгата с поръчки. Самата книга с графиката е в <button type="button" class="lnk" data-go="live">Книга на живо</button>, там се виждат и върху цената.</p><div id="evlog" class="evlog"><span class="skel">Чакам данни от сървъра…</span></div></section>
     </div>
@@ -542,7 +542,7 @@ html.i18n-wait body{visibility:hidden}
     <section class="c5"><h2>Пут/кол по падежи<span class="sub">отворени опции на Binance</span></h2><div id="pcx"><span class="skel">Зареждане…</span></div></section>
     </div>
       <div class="layer" data-l="whale" role="tabpanel">
-    <div class="lhead"><b>Китове</b><span>големите пазарни поръчки на <span data-symname>BTCUSDT.P</span> в Binance</span><em>всяка секунда</em></div>
+    <div class="lhead"><b>Китове</b><span class="btctag" title="Този таб показва данни за биткойн, каквото и да е избрано на графиката.">BTCUSDT.P</span><span>големите пазарни поръчки на <span data-symname>BTCUSDT.P</span> в Binance</span><em>всяка секунда</em></div>
     <section class="c8"><h2>Големи поръчки върху цената<span class="sub" id="whsince"></span></h2>
       <div class="whctl"><span class="tfs" role="group" aria-label="Период"><button type="button" class="tf" data-wh="1">1ч</button><button type="button" class="tf" data-wh="3">3ч</button><button type="button" class="tf" data-wh="6">6ч</button></span><button type="button" class="tf whnow" id="whnow" hidden title="Връща графиката до текущия момент">към сега →</button><span class="whl">поръчки над</span><span class="tfs" role="group" aria-label="Най-малка поръчка"><button type="button" class="tf" data-wm="250000">250 хил $</button><button type="button" class="tf" data-wm="500000">500 хил $</button><button type="button" class="tf" data-wm="1000000">1 млн $</button><button type="button" class="tf" data-wm="5000000">5 млн $</button></span></div>
       <div class="whwrap"><canvas id="whcv" aria-label="Големи поръчки върху 1-минутните свещи"></canvas><div class="surftip whtip" id="whtip" hidden></div></div>
@@ -623,10 +623,10 @@ html.i18n-wait body{visibility:hidden}
     if (!k) { const v = w === 'live' ? 'live' : 'bot', b = document.querySelector('.tab[data-v="' + v + '"]'); if (b && !b.classList.contains('on')) b.click(); }   // „Графика“ и „Книга на живо“ са двата изгледа на мястото на графиката
     const shown = (document.querySelector('.layer.on') || {}).dataset;
     if (X.includes(k)) for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k);
-    else if (window.amsShowLayer && (k ? !shown || shown.l !== k : shown && X.includes(shown.l))) window.amsShowLayer(k || saved());   // след изглед само-горе панелът до графиката се връща на последния си таб
+    else if (window.amsShowLayer && (k ? !shown || shown.l !== k : !shown || shown.l !== saved())) window.amsShowLayer(k || saved());   // след изглед само-горе панелът до графиката се връща на последния си таб
     if (k === 'my') mount(); if (k) { const d = document.querySelector('.layer[data-l="' + k + '"]'); if (d) d.scrollTop = 0; } dispatchEvent(new Event('ams-view'));
     for (const t of tabs) { const on = t.dataset.w === (w || 'chart'); t.classList.toggle('on', on); t.setAttribute('aria-selected', on); if (on && matchMedia('(max-width:900px)').matches) setTimeout(() => t.scrollIntoView({ block: 'nearest', inline: 'center' }), 60); }
-    document.title = (w ? tabs.find(t => t.dataset.w === w).querySelector('span').textContent + ' · ' : '') + 'AMS терминал · ' + ((window.ams && window.ams.sym) || 'BTCUSDT') + '.P';
+    document.title = (w ? tabs.find(t => t.dataset.w === w).querySelector('span').textContent + ' · ' : '') + 'AMS терминал · ' + (window.ams ? window.ams.symName() : 'BTCUSDT.P');
     requestAnimationFrame(() => { dispatchEvent(new Event('resize')); if (window.amsDrawFit) window.amsDrawFit(); if (window.amsRedraw) window.amsRedraw(); }); };   // графиките се мерят по ширината си
   for (const t of tabs) t.addEventListener('click', () => { const w = t.dataset.w; if (w === (cur() || 'chart')) return; if (w === 'chart') { history.pushState(null, '', base() + location.search); set(); } else location.hash = w; });
   addEventListener('hashchange', set); addEventListener('popstate', set);
@@ -692,7 +692,7 @@ html.i18n-wait body{visibility:hidden}
   more.addEventListener('click', e => { e.stopPropagation(); open(menu.hidden); });
   menu.addEventListener('click', e => { e.stopPropagation(); const st = e.target.closest('[data-star]'), pk = e.target.closest('[data-tf]');
     if (st) { const t = st.dataset.star; pins = pins.includes(t) ? pins.filter(x => x !== t) : pins.concat(t); try { localStorage.setItem('ams_tfpins', JSON.stringify(pins)); } catch (e2) {} render(); } else if (pk) { open(false); go(pk.dataset.tf); } });
-  addEventListener('ams-sym', () => { document.title = document.title.replace(/· [A-Z0-9]+\.P$/, '· ' + window.ams.sym + '.P'); });
+  addEventListener('ams-sym', () => { document.title = document.title.replace(/· [A-Z0-9/.]+$/, '· ' + window.ams.symName()); });
   document.addEventListener('click', e => { const g = e.target.closest && e.target.closest('[data-go]'); if (g) { const w = document.querySelector('.wt[data-w=' + g.dataset.go + ']'); if (w) w.click(); } });
   document.addEventListener('click', () => open(false)); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { open(false); more.focus(); } }); addEventListener('blur', () => open(false));
   window.amsTF = { all: ALL, name: NAME, short: SHORT, go }; render(); setTimeout(render, 1500); }</script>

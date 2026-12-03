@@ -27,7 +27,7 @@ addEventListener('ams-whale', e => { const x = e.detail; if (A.whale && x && x.u
 function render() {
   const p = price(), perm = !window.Notification ? 'none' : Notification.permission, ap = $('alprice');
   if (ap) ap.innerHTML = A.price.length ? A.price.slice().sort((a, b) => symOf(a).localeCompare(symOf(b)) || b.p - a.p).map(a => `<div class="alr"><b>${px(a.p)}</b><span>${symOf(a)}.P · ${a.dir === 'up' ? 'когато се качи дотам' : 'когато падне дотам'}${p && symOf(a) === cur() ? ' · на ' + Math.abs((a.p / p - 1) * 100).toFixed(1).replace('.', window.amsDec || ',') + '% от цената' : ''}</span><button type="button" data-del="${a.id}" aria-label="Махни">✕</button></div>`).join('') : '<p class="alnone">Няма зададени аларми. Най-лесно се слагат от плюса в края на кръстчето на графиката или с десен клик.</p>';
-  const al = $('alinl'); if (al) al.textContent = cur() + '.P';
+  const al = $('alinl'); if (al) al.textContent = window.ams && window.ams.symName ? window.ams.symName(cur()) : cur() + '.P';
   if (!$('alwhale')) return;
   $('alwhale').value = String(A.whale); $('albot').checked = !!A.bot; $('alsound').checked = !!A.sound; $('alsnd').value = A.snd; $('alvol').value = String(A.vol);
   $('alperm').innerHTML = perm === 'granted' ? '<span class="ok">Известията от браузъра са разрешени.</span>' : perm === 'denied' ? '<span>Известията от браузъра са забранени за този сайт. Разрешават се от катинарчето до адреса.</span>' : perm === 'none' ? '<span>Този браузър няма известия. Остават звукът и съобщението в страницата.</span>' : '<button type="button" id="alask">Разреши известия от браузъра</button>';
@@ -60,7 +60,7 @@ function openList() {   // the price levels of every contract, with a field to a
 const open = openList;
 // from the plus on the chart: a level at this price; it rings once, when the price gets there
 const add = v => { const p = price(), d = window.ams && window.ams.sdec ? window.ams.sdec() : 1; v = +(+v).toFixed(d); if (!(v > 0) || !p) return false; A.price.push({ id: Date.now(), p: v, dir: v >= p ? 'up' : 'down', s: cur() }); save(); render();
-  fire('Аларма на ' + px(v) + ' · ' + cur() + '.P', v >= p ? 'ще звънне, когато цената се качи дотам' : 'ще звънне, когато цената падне дотам', '', true); return true; };
+  fire('Аларма на ' + px(v) + ' · ' + (window.ams && window.ams.symName ? window.ams.symName(cur()) : cur() + '.P'), v >= p ? 'ще звънне, когато цената се качи дотам' : 'ще звънне, когато цената падне дотам', '', true); return true; };
 window.amsAlerts = { open, fire, mount, add, list: s => s ? A.price.filter(a => symOf(a) === s) : A.price };
 addEventListener('ams-sym', () => { render(); });
 }

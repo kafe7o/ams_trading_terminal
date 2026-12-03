@@ -1,7 +1,38 @@
 // AMS терминал: графиката, решението на AMS BOT 2 и пазарните данни "за" и "против" в реално време.
 {
 const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-const api = (h, p) => fetch(local ? `/p/${h}${p}` : h === 'eapi' && window.AMS_CLOUD ? `${window.AMS_CLOUD}/p/eapi${p}` : `https://${h}.binance.com${p}`) /* options: Binance gives them to a server, not to a page */.then(r => { if (!r.ok) throw new Error(h + ' ' + r.status); return r.json(); });
+// ---------- currency pairs (EUR/USD, USD/JPY…): Binance futures has none, so they come from Kraken's spot FX market, in the shape the rest of the terminal expects from Binance ----------
+const FXP = new Map([['EURUSD', ['EUR/USD', 5]], ['GBPUSD', ['GBP/USD', 5]], ['USDJPY', ['USD/JPY', 3]], ['USDCHF', ['USD/CHF', 5]], ['USDCAD', ['USD/CAD', 5]], ['AUDUSD', ['AUD/USD', 5]], ['EURGBP', ['EUR/GBP', 5]], ['EURJPY', ['EUR/JPY', 3]], ['EURCHF', ['EUR/CHF', 5]], ['EURCAD', ['EUR/CAD', 5]], ['EURAUD', ['EUR/AUD', 5]], ['AUDJPY', ['AUD/JPY', 3]]]);
+const KIV = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240, '1d': 1440 }, KBASE = { '3m': '1m', '2h': '1h', '6h': '1h', '8h': '4h', '12h': '4h', '3d': '1d', '1w': '1d', '1M': '1d' };   // Kraken's own intervals; the others are built from a smaller one
+const KMS = { '1m': 60e3, '3m': 180e3, '5m': 300e3, '15m': 900e3, '30m': 1800e3, '1h': 3600e3, '2h': 7200e3, '4h': 144e5, '6h': 216e5, '8h': 288e5, '12h': 432e5, '1d': 864e5, '3d': 2592e5 };
+const krk = async path => { const r = await fetch('https://api.kraken.com/0/public/' + path); if (!r.ok) throw new Error('Kraken ' + r.status); const j = await r.json(); if (j.error && j.error.length) throw new Error('Kraken ' + j.error[0]); return j.result; };
+const fxOpen = (t, tf) => tf === '1M' ? Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth(), 1) : tf === '1w' ? Math.floor((t - 4 * 864e5) / 6048e5) * 6048e5 + 4 * 864e5 : Math.floor(t / KMS[tf]) * KMS[tf];   // weeks start on Monday, as on Binance
+const fxEnd = (t, tf) => tf === '1M' ? Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth() + 1, 1) - 1 : tf === '1w' ? t + 6048e5 - 1 : t + KMS[tf] - 1;
+let fxKc = null;
+async function fxKlines(sym, tf) {
+  if (fxKc && fxKc.k === sym + tf && Date.now() - fxKc.at < 1500) return fxKc.p;
+  const base = KIV[tf] ? tf : KBASE[tf], pr = krk(`OHLC?pair=${sym}&interval=${KIV[base]}`).then(res => { const a = res[Object.keys(res).find(k => k !== 'last')].map(x => [x[0] * 1000, +x[1], +x[2], +x[3], +x[4], +x[6]]), out = [];
+    for (const x of a) { const t = base === tf ? x[0] : fxOpen(x[0], tf), l = out[out.length - 1]; if (l && l[0] === t) { l[2] = Math.max(l[2], x[2]); l[3] = Math.min(l[3], x[3]); l[4] = x[4]; l[5] += x[5]; } else out.push([t, x[1], x[2], x[3], x[4], x[5], fxEnd(t, tf)]); }
+    if (base !== tf && out.length > 1 && a[0][0] !== out[0][0]) out.shift();   // the first built candle may be missing its beginning
+    return out; });
+  fxKc = { k: sym + tf, at: Date.now(), p: pr }; return pr;
+}
+let fxTc = null;
+const fxTick = () => fxTc && Date.now() - fxTc.at < 3000 ? fxTc.p : (fxTc = { at: Date.now(), p: krk('Ticker?pair=' + [...FXP.keys()].join(',')).then(res => { const names = Object.keys(res), out = new Map(); for (const [s, [ws]] of FXP) { const [b, q] = ws.split('/'), k = names.find(n => n === s || n === 'Z' + b + 'Z' + q || n === b + q || n === ws); if (k) out.set(s, res[k]); }
+  const usd = c => c === 'USD' ? 1 : out.has(c + 'USD') ? +out.get(c + 'USD').c[0] : out.has('USD' + c) ? 1 / +out.get('USD' + c).c[0] : 0, T = new Map();
+  for (const [s, v] of out) { const b = FXP.get(s)[0].split('/')[0], last = +v.c[0], o = +v.o; T.set(s, { symbol: s, lastPrice: String(last), openPrice: String(o), priceChangePercent: (o ? (last / o - 1) * 100 : 0).toFixed(3), volume: v.v[1], quoteVolume: String(+v.v[1] * usd(b)) }); }   // turnover in dollars: the base currency's 24h volume at its dollar rate
+  return T; }).catch(e => { fxTc = null; throw e; }) }).p;
+async function fxApi(p, sym) {
+  const q = new URLSearchParams(p.split('?')[1] || '');
+  if (p.includes('/klines')) { let a = await fxKlines(sym, q.get('interval')); if (q.get('endTime')) a = a.filter(x => x[0] <= +q.get('endTime')); if (q.get('startTime')) a = a.filter(x => x[0] >= +q.get('startTime')); return q.get('startTime') ? a.slice(0, +q.get('limit') || 500) : a.slice(-(+q.get('limit') || 500)); }
+  if (p.includes('/premiumIndex')) { const t = (await fxTick()).get(sym); if (!t) throw new Error('Kraken: няма ' + sym); return { markPrice: t.lastPrice, lastFundingRate: null, nextFundingTime: 0 }; }
+  if (p.includes('/ticker/24hr')) { const t = (await fxTick()).get(sym); if (!t) throw new Error('Kraken: няма ' + sym); const h = await fxKlines(sym, '1h'), ago = h[h.length - 25];   // 24 hours back, like Binance's number
+    return { ...t, priceChangePercent: ago ? ((+t.lastPrice / ago[4] - 1) * 100).toFixed(3) : t.priceChangePercent }; }
+  throw new Error('няма такива данни за валутна двойка');
+}
+const fxHit = (h, p) => { if (h !== 'fapi') return null; const m = /[?&]symbol=([A-Z0-9]+)/.exec(p); return m && FXP.has(m[1]) ? m[1] : null; };
+const api0 = (h, p) => fetch(local ? `/p/${h}${p}` : h === 'eapi' && window.AMS_CLOUD ? `${window.AMS_CLOUD}/p/eapi${p}` : `https://${h}.binance.com${p}`) /* options: Binance gives them to a server, not to a page */.then(r => { if (!r.ok) throw new Error(h + ' ' + r.status); return r.json(); });
+const api = (h, p) => { const fx = fxHit(h, p); return fx ? fxApi(p, fx) : api0(h, p); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n, d = 0) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('bg-BG', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -13,15 +44,17 @@ const clamp = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
 // ---------- the chosen contract: BTCUSDT.P by default, any Binance futures contract from the symbol window ----------
 let SYM = (() => { try { const v = localStorage.getItem('ams_sym'); return /^[A-Z0-9]{3,24}$/.test(v || '') ? v : 'BTCUSDT'; } catch (e) { return 'BTCUSDT'; } })();
 let PREF = {}; const readPref = () => { try { PREF = JSON.parse(localStorage.getItem('ams_ui') || '{}') || {}; } catch (e) { PREF = {}; } }; readPref();   // Settings → Графика
+const isFx = s => FXP.has(s || SYM);   // a currency pair from Kraken: spot, so no funding, no open interest, no futures order flow
+const symName = s => isFx(s) ? FXP.get(s || SYM)[0] : (s || SYM) + '.P';
 const isBTC = () => SYM === 'BTCUSDT';                       // the bot, the options and the recorder are for this contract only
 const btcFam = () => /^BTC(USDT|USDC|USD1?)$/.test(SYM);     // AMS (your strategy) shows only on bitcoin
 const amsOn = () => !!OV.ams && btcFam();
-let SLIST = (() => { try { const c = JSON.parse(localStorage.getItem('ams_syms') || 'null'); return c && Date.now() - c.at < 864e5 && Array.isArray(c.list) ? c.list : null; } catch (e) { return null; } })(), slistP = null;
+let SLIST = (() => { try { const c = JSON.parse(localStorage.getItem('ams_syms') || 'null'); return c && Date.now() - c.at < 864e5 && Array.isArray(c.list) && c.list.some(x => x[3] === 'FXK') ? c.list : null; } catch (e) { return null; } })(), slistP = null;
 // every tradable perpetual: [symbol, base, quote, kind, decimals of the price]; read once a day, it is a big file
-const symbols = () => SLIST ? Promise.resolve(SLIST) : slistP || (slistP = api('fapi', '/fapi/v1/exchangeInfo').then(j => {
-  SLIST = j.symbols.filter(s => s.status === 'TRADING' && /PERPETUAL$/.test(s.contractType)).map(s => { const tk = String((s.filters.find(f => f.filterType === 'PRICE_FILTER') || {}).tickSize || '0.01').replace(/0+$/, ''), d = (tk.split('.')[1] || '').length; return [s.symbol, s.baseAsset, s.quoteAsset, s.underlyingType || 'COIN', d]; });
-  try { localStorage.setItem('ams_syms', JSON.stringify({ at: Date.now(), list: SLIST })); } catch (e) {} return SLIST; }).finally(() => { slistP = null; }));
-const sdec = () => { if (isBTC()) return PREF.dec === false ? 0 : 1; const s = SLIST && SLIST.find(x => x[0] === SYM); return s ? s[4] : 2; };   // how many decimals the price of this contract has
+const symbols = () => SLIST ? Promise.resolve(SLIST) : slistP || (slistP = Promise.all([api('fapi', '/fapi/v1/exchangeInfo'), fxTick().catch(() => null)]).then(([j, fx]) => {
+  SLIST = j.symbols.filter(s => s.status === 'TRADING' && /PERPETUAL$/.test(s.contractType)).map(s => { const tk = String((s.filters.find(f => f.filterType === 'PRICE_FILTER') || {}).tickSize || '0.01').replace(/0+$/, ''), d = (tk.split('.')[1] || '').length; return [s.symbol, s.baseAsset, s.quoteAsset, s.underlyingType || 'COIN', d]; }).concat([...FXP].filter(([k]) => fx && fx.has(k) && +fx.get(k).quoteVolume >= 250e3).map(([k, [ws, d]]) => [k, ws.split('/')[0], ws.split('/')[1], 'FXK', d]));   // only the pairs that really trade there: a pair with a few hundred dollars a day would show a stale price
+  try { if (fx) localStorage.setItem('ams_syms', JSON.stringify({ at: Date.now(), list: SLIST })); } catch (e) {} return SLIST; }).finally(() => { slistP = null; }));
+const sdec = () => { if (isBTC()) return PREF.dec === false ? 0 : 1; if (isFx()) return FXP.get(SYM)[1]; const s = SLIST && SLIST.find(x => x[0] === SYM); return s ? s[4] : 2; };   // how many decimals the price of this contract has
 const pf = v => fmt(v, sdec());
 const money = v => v >= 1e9 ? fmt(v / 1e9, 2) + ' млрд $' : v >= 1e6 ? fmt(v / 1e6, 1) + ' млн $' : fmt(v / 1e3) + ' хил $';
 async function klinesN(sym, interval, n) {
@@ -75,15 +108,15 @@ const markers = LW.createSeriesMarkers(candles, []);
 const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true, ivw: true, ams: false }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
 const cv = document.createElement('canvas'); cv.className = 'ov'; $('chart').appendChild(cv);
 window.amsSetLines = () => setLines();
-window.ams = { get mark() { return mark; }, get tf() { return CTF; }, setTF: tf => TFMS[tf] ? setCTF(tf) : null, get sym() { return SYM; }, setSym, symbols, isBTC, pf, sdec, bn: p => api('fapi', p), last: s => s === SYM ? mark : (TKR.get(s) ? +TKR.get(s).lastPrice : null), seedTickers: () => window.amsTickers(p => api('fapi', p)), tfs: () => Object.keys(TFMS), chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
-const showLayer = k => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
-  for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); try { localStorage.setItem('ams_layer', k); } catch {} requestAnimationFrame(() => window.amsRedraw && window.amsRedraw());
+window.ams = { get mark() { return mark; }, get tf() { return CTF; }, setTF: tf => TFMS[tf] ? setCTF(tf) : null, get sym() { return SYM; }, setSym, symbols, isBTC, isFx, symName, pf, sdec, bn: p => api('fapi', p), last: s => s === SYM ? mark : (TKR.get(s) ? +TKR.get(s).lastPrice : null), seedTickers: () => window.amsTickers(p => api('fapi', p)), tfs: () => Object.keys(TFMS), chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
+const showLayer = (k, keep) => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
+  for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); if (keep !== false) { try { localStorage.setItem('ams_layer', k); } catch {} } requestAnimationFrame(() => window.amsRedraw && window.amsRedraw());
   const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'ivw', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
   for (const key of Object.keys(OV)) if (key !== 'ams') OV[key] = P.includes(key);   // the chart shows what the open level talks about (the strategy add-on is yours to switch)
   document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]); });
   if (typeof setLines === 'function' && ovX) { setLines(); drawOv(); } window.dispatchEvent(new CustomEvent('amslayer', { detail: k })); };
 document.querySelectorAll('.ly').forEach(b => b.addEventListener('click', () => showLayer(b.dataset.l)));
-window.amsShowLayer = k => showLayer(k);   // the tabs on top (index.html)
+window.amsShowLayer = k => showLayer(k, false);   // the tabs on top (index.html): they show a level, but the panel beside the chart remembers only what you picked in it
 queueMicrotask(() => showLayer((() => { try { return localStorage.getItem('ams_layer') || 'bot'; } catch { return 'bot'; } })()));   // after the whole script is set up window.amsDebug = { swings: (...a) => swings(ovX, ...a), stopAdvice: (...a) => stopAdvice(...a) };
 let ovX = null, botTr = [], ovLines = [], walls = null, botStop = null, raf = 0;
 const drawOv = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(paintOv); };
@@ -392,10 +425,11 @@ let stopLine = null, firstDraw = true, snsMarks = [];
 // The bot decides only on closed candles; this is just so the chart, the price label on the right and the indicators move with the market.
 let forming = null, lastEma = null;
 async function tickLive() {
-  if (!ovX || streamLive()) return;   // the live stream below brings the candle several times a second; this is the fallback when it is down
+  if (!ovX || (streamLive() && !isFx())) return;   // the live stream below brings the candle several times a second; this is the fallback when it is down
+  if (isFx() && streamLive() && forming && forming.tf === CTF && Date.now() <= fxEnd(forming.t, CTF) && Date.now() - (forming.at || 0) < 20e3) return;   // a pair: the feed moves the price, the candle itself is read again every 20 s and when a new one starts
   const tf = CTF, sym = SYM;   // a request still in flight when the timeframe or the contract changes must not draw on the new chart
   try { const x = (await api('fapi', `/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=1`))[0]; if (tf !== CTF || sym !== SYM) return; const f = { t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], tf };
-    if (!forming || forming.tf !== tf || f.t !== forming.t || f.c !== forming.rc) forming = { ...f, rc: f.c }; } catch (e) { return; }
+    if (!forming || forming.tf !== tf || f.t !== forming.t || f.c !== forming.rc) forming = { ...f, rc: f.c }; forming.at = Date.now(); } catch (e) { return; }
   const L = window.amsLive && window.amsLive.data;   // every trade from the recorder, between the REST updates
   if (isBTC() && L && L.candles.size) { let m = null; for (const c of L.candles.values()) if (!m || c.t > m.t) m = c;
     if (m && m.t >= forming.t && Date.now() - m.t < 120e3) { forming.c = m.c; forming.h = Math.max(forming.h, m.c); forming.l = Math.min(forming.l, m.c); } }
@@ -416,12 +450,24 @@ setInterval(tickLive, 2000);
 
 // ---------- one live connection from this browser to Binance: the forming candle, the mark price with funding every second, the last price of every contract ----------
 const TKR = new Map(); let sock = null, sockTf = '', sockSym = '', sockAt = 0, sockT0 = 0, tkrSeed = 0, fraf = 0;
-function streamLive() { return Date.now() - sockAt < 5000; } window.amsStreamLive = streamLive;
+function streamLive() { return Date.now() - (isFx() ? fxAt : sockAt) < 5000; } window.amsStreamLive = streamLive;
+// Kraken's live feed for the currency pairs: the last price of all twelve. Open while a pair is on the chart, while the list of instruments is being read, or while a price alert waits on a pair
+let fxSock = null, fxAt = 0, fxT0 = 0, fxWantUntil = 0; const fxLive = () => Date.now() - fxAt < 5000;
+const fxWant = () => isFx() || Date.now() < fxWantUntil || !!(window.amsAlerts && window.amsAlerts.list && [...FXP.keys()].some(k => window.amsAlerts.list(k).length));
+function fxOpenSock() {
+  let ws; fxT0 = Date.now(); try { ws = new WebSocket('wss://ws.kraken.com/v2'); } catch (e) { return; } fxSock = ws; const by = new Map([...FXP].map(([k, [n]]) => [n, k]));
+  ws.onopen = () => ws.send(JSON.stringify({ method: 'subscribe', params: { channel: 'ticker', symbol: [...by.keys()] } }));
+  ws.onmessage = ev => { if (ws !== fxSock) return; let m; try { m = JSON.parse(ev.data); } catch (e) { return; } fxAt = Date.now(); if (m.channel !== 'ticker' || !Array.isArray(m.data)) return;   // the heartbeat every second keeps "live" true on a quiet market
+    for (const d of m.data) { const k = by.get(d.symbol); if (!k || !(d.last > 0)) continue; const t = TKR.get(k) || { symbol: k, quoteVolume: '0' }; t.lastPrice = String(d.last); if (isFinite(d.change_pct)) t.priceChangePercent = (+d.change_pct).toFixed(3); TKR.set(k, t);
+      if (k !== SYM) continue; onMark(+d.last, 0);
+      if (forming && forming.tf === CTF && ovX && Date.now() <= fxEnd(forming.t, CTF)) { forming.c = +d.last; forming.h = Math.max(forming.h, forming.c); forming.l = Math.min(forming.l, forming.c); if (document.hidden) showForming(); else { cancelAnimationFrame(fraf); fraf = requestAnimationFrame(showForming); } } } };
+  ws.onclose = ws.onerror = () => { if (ws === fxSock) fxSock = null; };
+}
 // the 24h numbers of every contract: read once over REST, then kept fresh by the stream (market.js and world.js draw from this)
-window.amsTickers = async get => { if (!TKR.size || !streamLive() || Date.now() - tkrSeed > 900e3) { for (const x of await get('/fapi/v1/ticker/24hr')) TKR.set(x.symbol, x); tkrSeed = Date.now(); } return [...TKR.values()]; };
+window.amsTickers = async get => { if (!TKR.size || !(Date.now() - sockAt < 5000) || Date.now() - tkrSeed > 900e3) { for (const x of await get('/fapi/v1/ticker/24hr')) TKR.set(x.symbol, x); tkrSeed = Date.now(); try { for (const [k, v] of await fxTick()) if (!TKR.has(k) || !fxLive()) TKR.set(k, v); } catch (e) {} } fxWantUntil = Date.now() + 120e3; return [...TKR.values()]; };
 function openStream() {
   let ws; sockTf = CTF; sockSym = SYM; sockT0 = Date.now(); const s = sockSym.toLowerCase();
-  try { ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${s}@kline_${sockTf}/${s}@markPrice@1s/!miniTicker@arr`); } catch (e) { return; }
+  try { ws = new WebSocket('wss://fstream.binance.com/market/stream?streams=' + (isFx() ? '' : `${s}@kline_${sockTf}/${s}@markPrice@1s/`) + '!miniTicker@arr'); } catch (e) { return; }
   sock = ws;
   ws.onmessage = ev => { if (ws !== sock) return; let d; try { d = JSON.parse(ev.data).data; } catch (e) { return; } if (!d) return; sockAt = Date.now();
     if (d.e === 'kline') { const k = d.k; if (k.i !== CTF || d.s !== SYM || !ovX) return; forming = { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, rc: +k.c, tf: k.i };
@@ -432,7 +478,9 @@ function openStream() {
 }
 const startStream = () => { openStream(); setInterval(() => { const now = Date.now();   // reconnects by itself: when the timeframe changes, when the line drops, when it goes quiet
   if (sock && (sockTf !== CTF || sockSym !== SYM || (sock.readyState === 1 && now - Math.max(sockAt, sockT0) > 15000) || (sock.readyState === 0 && now - sockT0 > 10000))) { const w = sock; sock = null; try { w.close(); } catch (e) {} }
-  if (!sock && now - sockT0 > 2000) openStream(); }, 1000); };
+  if (!sock && now - sockT0 > 2000) openStream();
+  const want = fxWant(); if (fxSock && (!want || (fxSock.readyState === 1 && now - Math.max(fxAt, fxT0) > 15000) || (fxSock.readyState === 0 && now - fxT0 > 10000))) { const w = fxSock; fxSock = null; try { w.close(); } catch (e) {} }
+  if (want && !fxSock && now - fxT0 > 2000) fxOpenSock(); }, 1000); };
 
 function drawChart(X, res, allow) {
   const s = x => Math.floor(x.t / 1000);
@@ -953,7 +1001,7 @@ function onMark(p, nextFunding) {
   prevMark = mark; mark = p;
   const el = $('px'); if (!forming) el.textContent = pf(mark);
   if (!forming && prevMark != null && mark !== prevMark) { el.classList.remove('up', 'dn'); el.classList.add(mark > prevMark ? 'up' : 'dn'); setTimeout(() => el.classList.remove('up', 'dn'), 900); }
-  const left = nextFunding - Date.now(); $('fundt').textContent = left > 0 ? `funding · след ${Math.floor(left / 3600e3)}ч ${Math.floor(left % 3600e3 / 60e3)}м` : 'funding';
+  const left = nextFunding - Date.now(); $('fundt').textContent = isFx() ? 'спот · без funding' : left > 0 ? `funding · след ${Math.floor(left / 3600e3)}ч ${Math.floor(left % 3600e3 / 60e3)}м` : 'funding';
   liveAt = Date.now(); clock(); $('dot').className = 'dot';
   if (isBTC() && bot && bot.res.pos) renderPos();
 }
@@ -961,7 +1009,7 @@ async function tickPrice() {
   if (streamLive()) return;   // the stream brings the mark price every second
   const sym = SYM;
   try { const p = await api('fapi', `/fapi/v1/premiumIndex?symbol=${sym}`); if (sym === SYM) onMark(+p.markPrice, +p.nextFundingTime);
-  } catch (e) { liveAt = 0; $('upd').textContent = 'няма връзка с Binance'; $('dot').className = 'dot off'; }
+  } catch (e) { liveAt = 0; $('upd').textContent = isFx() ? 'няма връзка с Kraken' : 'няма връзка с Binance'; $('dot').className = 'dot off'; }
 }
 // ---------- macro: FRED (Fed balance sheet, TGA, reverse repo, dollar, yields, Fed funds) and CFTC COT for CME bitcoin ----------
 async function fredS(id) {
@@ -1035,6 +1083,11 @@ async function tickBot() {
 }
 async function loadHead() {   // everything about a contract that is not BTC: the header, Orderflow and ICT (for BTC the bot's own context fills them)
   if (isBTC()) return; const S = SYM, q = p => api('fapi', p).catch(() => null);
+  if (isFx()) {   // a currency pair: the price, the change and the turnover from Kraken; funding, open interest and the futures order flow do not exist for it
+    const t24 = await api('fapi', `/fapi/v1/ticker/24hr?symbol=${S}`); if (S !== SYM) return; const pc = +t24.priceChangePercent;
+    $('fund').textContent = '–'; $('chg').textContent = pct(pc); $('chg').style.color = pc >= 0 ? 'var(--up)' : 'var(--dn)'; $('oi').textContent = '–'; $('volh').textContent = money(+t24.quoteVolume); $('volh').style.color = '';
+    delete VS.of; delete VS.opt; if (optOn !== 'BTCUSDT' && btcPx) loadOptions(btcPx, btcRv).then(F => setLayer('opt', F)).catch(() => {});
+  } else {
   const [prem, t24, oiH, lsA, lsT, tk, depth] = await Promise.all([api('fapi', `/fapi/v1/premiumIndex?symbol=${S}`), api('fapi', `/fapi/v1/ticker/24hr?symbol=${S}`), q(`/futures/data/openInterestHist?symbol=${S}&period=4h&limit=7`),
     q(`/futures/data/globalLongShortAccountRatio?symbol=${S}&period=4h&limit=1`), q(`/futures/data/topLongShortPositionRatio?symbol=${S}&period=4h&limit=1`), q(`/futures/data/takerlongshortRatio?symbol=${S}&period=4h&limit=2`), q(`/fapi/v1/depth?symbol=${S}&limit=1000`)]);
   if (S !== SYM) return; const o = ofFactors(S, prem, t24, oiH, lsA, lsT, tk, depth);
@@ -1047,6 +1100,7 @@ async function loadHead() {   // everything about a contract that is not BTC: th
       const F = await loadOptions(+prem.markPrice, Math.sqrt(r.reduce((a, x) => a + x * x, 0) / (r.length || 1) * 365) * 100, S); if (S !== SYM) return; VS.opt = F; renderFactors(); }
     catch (e) { if (S === SYM && optShown() === S) { optErr(e); VS.opt = []; renderFactors(); } }
   }).catch(() => {});
+  }
   try { const X = CTF === '4h' && altOk() ? ALT.bars : indicators((await klinesN(S, '4h', 600)).filter(b => (b.closeT || b.t + TFMS['4h']) < Date.now())); if (S !== SYM) return;
     if (X.length > 80) { ictS = computeICT(X, []); ictS.sym = S; ictS.src = X; ictS.c = X[X.length - 1].c; VS.ict = ictS.factors; } } catch (e) { VS.ict = []; }
   renderFactors(); renderZones(); drawOv();
@@ -1116,7 +1170,7 @@ let amsTipEl = null, amsTipT = 0;
 function amsTip(b) {
   clearTimeout(amsTipT); if (!b) { if (amsTipEl) amsTipEl.hidden = true; return; }
   if (!amsTipEl) { amsTipEl = document.createElement('div'); amsTipEl.className = 'amstip'; amsTipEl.setAttribute('role', 'tooltip'); amsTipEl.id = 'amstip'; document.body.appendChild(amsTipEl); }
-  amsTipEl.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg><div><b>Само за биткойн</b><span>AMS е твоята стратегия за BTC: стрелките, EMA линиите, WINDOW и SNS се смятат само там.</span><span>Тук е избран <i>${esc(SYM)}.P</i></span></div>`;
+  amsTipEl.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg><div><b>Само за биткойн</b><span>AMS е твоята стратегия за BTC: стрелките, EMA линиите, WINDOW и SNS се смятат само там.</span><span>Тук е избран <i>${esc(symName())}</i></span></div>`;
   amsTipEl.hidden = false; b.setAttribute('aria-describedby', 'amstip');
   const r = b.getBoundingClientRect(), w = amsTipEl.offsetWidth, h = amsTipEl.offsetHeight, left = r.left - w - 10 >= 8;   // beside the menu when there is room, under the item on a phone
   amsTipEl.style.left = Math.max(8, left ? r.left - w - 10 : Math.min(r.left, innerWidth - w - 8)) + 'px'; amsTipEl.style.top = Math.max(8, Math.min(left ? r.top + (r.height - h) / 2 : r.bottom + 6, innerHeight - h - 8)) + 'px'; amsTipEl.dataset.side = left ? 'left' : 'under';
@@ -1128,12 +1182,12 @@ function amsTip(b) {
     }).observe($('toolsmenu'), { attributes: true, attributeFilter: ['hidden'] }); } }
 // ---------- changing the contract: the chart, the header, the live stream, the drawings, the positions and the alerts go with it ----------
 function symLabels() {
-  document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = 'of ict live whale' + (OPTU && OPTU.has(SYM) ? ' opt' : ''); document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
-  for (const el of document.querySelectorAll('[data-symname]')) el.textContent = SYM + '.P';
+  document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = isFx() ? 'ict' : 'of ict live whale' + (OPTU && OPTU.has(SYM) ? ' opt' : ''); document.documentElement.style.setProperty('--symname', JSON.stringify(symName()));
+  for (const el of document.querySelectorAll('[data-symname]')) el.textContent = symName(); const bs = $('bsrc'); if (bs) bs.textContent = isFx() ? 'Kraken' : 'Binance';
   const bt = $('btf'); if (bt) bt.textContent = CTF === '1d' ? '1D' : CTF;
   const vl = $('volhl'); if (vl) vl.textContent = isBTC() ? 'волатилност (90 дни)' : 'оборот за 24 часа';
   const tg = document.querySelector('#toolsmenu .tg[data-k=ams]'); if (tg) { tg.disabled = false; tg.title = ''; tg.setAttribute('aria-disabled', !btcFam()); tg.dataset.lock = window.T ? window.T('само BTC') : 'само BTC'; if (btcFam()) amsTip(null); }
-  $('chart').setAttribute('aria-label', `Графика ${SYM}.P ${CTF}`);
+  $('chart').setAttribute('aria-label', `Графика ${symName()} ${CTF}`);
 }
 async function setSym(sym) {
   if (!/^[A-Z0-9]{3,24}$/.test(sym || '') || sym === SYM) return; try { await symbols(); } catch (e) {}

@@ -65,7 +65,7 @@ if (root && cv) {
       SB.note = d.since <= d.now - 5.9 * 3600e3 ? 'записва се денонощно · последните 6 часа' : `записва се денонощно · сървърът е рестартиран в ${hm(d.since)}, отпреди това няма запис`;
     } catch (e) { SB.err = 'Няма връзка със сървъра, който записва сделките.'; }
     const sym = (window.ams && window.ams.sym) || 'BTCUSDT', x = window.amsLive && window.amsLive.x, was = S;
-    if (sym === 'BTCUSDT') { S = SB; SX = null; }
+    if (sym === 'BTCUSDT' || (window.ams && window.ams.isFx && window.ams.isFx())) { S = SB; SX = null; }   // a currency pair has no big-order tape here: the tab stays on bitcoin
     else { if (!SX || SX.sym !== sym) { SX = mk(); SX.sym = sym; SX.unit = sym.replace(/USD[TC1]?$/, ''); } S = SX;
       if (x && x.sym === sym && x.rec) { try { feed(SX, x.rec.whales(SX.since), false); SX.base = x.wmin; SX.unit = x.unit; SX.pd = x.pd; SX.note = `записва се в браузъра ти от ${hm(x.t0)}, докато страницата е отворена`; } catch (e) { SX.err = 'Данните за този инструмент не се заредиха. Пробвам пак след малко.'; } }
       else { SX.err = x && x.err ? 'Данните за този инструмент не се заредиха. Пробвам пак след малко.' : 'Свързвам се с Binance…'; SX.note = ''; } }

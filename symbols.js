@@ -5,22 +5,24 @@ const $ = id => document.getElementById(id), A = () => window.ams, FAV = 'ams_sy
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', AVAX: 'Avalanche', LINK: 'Chainlink', TON: 'Toncoin', SUI: 'Sui', LTC: 'Litecoin', PAXG: 'Злато (токен PAXG)',
   XAU: 'Злато', XAG: 'Сребро', XPT: 'Платина', XPD: 'Паладий', COPPER: 'Мед', CL: 'Петрол WTI', BZ: 'Петрол Brent', NG: 'Природен газ',
-  SPY: 'S&P 500 (фонд SPY)', QQQ: 'Nasdaq 100 (фонд QQQ)', NVDA: 'Nvidia', TSLA: 'Tesla', AAPL: 'Apple', MSFT: 'Microsoft', AMZN: 'Amazon', GOOGL: 'Google', META: 'Meta', AMD: 'AMD', MSTR: 'Strategy', COIN: 'Coinbase', HOOD: 'Robinhood', PLTR: 'Palantir', NFLX: 'Netflix', INTC: 'Intel' };
-const KIND = { COIN: 'crypto', INDEX: 'crypto', EQUITY: 'us', HK_EQUITY: 'asia', KR_EQUITY: 'asia', CN_EQUITY: 'asia', COMMODITY: 'cmd', PREMARKET: 'pre' };
-const CATS = [['all', 'Всички'], ['fav', '★ Любими'], ['crypto', 'Крипто'], ['us', 'Акции САЩ'], ['asia', 'Акции Азия'], ['cmd', 'Стоки'], ['pre', 'Pre-IPO']];
-const TAG = { crypto: 'крипто', us: 'акция', asia: 'акция', cmd: 'стока', pre: 'pre-IPO' };
+  SPY: 'S&P 500 (фонд SPY)', QQQ: 'Nasdaq 100 (фонд QQQ)', NVDA: 'Nvidia', TSLA: 'Tesla', AAPL: 'Apple', MSFT: 'Microsoft', AMZN: 'Amazon', GOOGL: 'Google', META: 'Meta', AMD: 'AMD', MSTR: 'Strategy', COIN: 'Coinbase', HOOD: 'Robinhood', PLTR: 'Palantir', NFLX: 'Netflix', INTC: 'Intel',
+  EURUSD: 'Евро / долар', GBPUSD: 'Паунд / долар', USDJPY: 'Долар / йена', USDCHF: 'Долар / швейцарски франк', USDCAD: 'Долар / канадски долар', AUDUSD: 'Австралийски долар / долар', EURGBP: 'Евро / паунд', EURJPY: 'Евро / йена', EURCHF: 'Евро / швейцарски франк', EURCAD: 'Евро / канадски долар', EURAUD: 'Евро / австралийски долар', AUDJPY: 'Австралийски долар / йена', USDBRL: 'Долар / бразилски реал' };
+const nm = x => NAMES[x[0]] || NAMES[x[1]] || '';
+const KIND = { COIN: 'crypto', INDEX: 'crypto', EQUITY: 'us', HK_EQUITY: 'asia', KR_EQUITY: 'asia', CN_EQUITY: 'asia', COMMODITY: 'cmd', PREMARKET: 'pre', TW_EQUITY: 'asia', FX: 'fx', FXK: 'fx' };
+const CATS = [['all', 'Всички'], ['fav', '★ Любими'], ['crypto', 'Крипто'], ['us', 'Акции САЩ'], ['asia', 'Акции Азия'], ['fx', 'Валути'], ['cmd', 'Стоки'], ['pre', 'Pre-IPO']];
+const TAG = { crypto: 'крипто', us: 'акция', asia: 'акция', cmd: 'стока', pre: 'pre-IPO', fx: 'валута' };
 let fav = (() => { try { const v = JSON.parse(localStorage.getItem(FAV) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } })();
 let dlg = null, list = [], tick = new Map(), cat = 'all', q = '', hot = 0, shown = [], timer = 0;
 const num = (v, d) => (+v).toLocaleString('bg-BG', { minimumFractionDigits: d, maximumFractionDigits: d });
 const vol = v => v >= 1e9 ? num(v / 1e9, 2) + ' млрд' : v >= 1e6 ? num(v / 1e6, 1) + ' млн' : num(v / 1e3, 0) + ' хил';
 function rows() {
   const s = q.trim().toUpperCase(), sl = q.trim().toLowerCase(), cur = A().sym;
-  shown = list.filter(x => (cat === 'all' || (cat === 'fav' ? fav.includes(x[0]) : KIND[x[3]] === cat)) && (!s || x[0].includes(s) || x[1].includes(s) || (NAMES[x[1]] || '').toLowerCase().includes(sl)))
+  shown = list.filter(x => (cat === 'all' || (cat === 'fav' ? fav.includes(x[0]) : KIND[x[3]] === cat)) && (!s || x[0].includes(s) || x[1].includes(s) || nm(x).toLowerCase().includes(sl) || (x[1] + '/' + x[2]).includes(s)))
     .map(x => ({ x, t: tick.get(x[0]) })).sort((a, b) => (s && (b.x[1] === s) - (a.x[1] === s)) || ((b.t ? +b.t.quoteVolume : 0) - (a.t ? +a.t.quoteVolume : 0)) || a.x[0].localeCompare(b.x[0])).slice(0, 300);
   hot = Math.max(0, Math.min(hot, shown.length - 1));
   $('symlist').innerHTML = shown.length ? shown.map(({ x, t }, i) => { const c = t ? +t.priceChangePercent : null, k = KIND[x[3]] || 'crypto';
     return `<div class="symrow${x[0] === cur ? ' cur' : ''}${i === hot ? ' hot' : ''}" role="option" aria-selected="${x[0] === cur}" data-s="${x[0]}"><button type="button" class="symfav${fav.includes(x[0]) ? ' on' : ''}" data-f="${x[0]}" aria-label="Любим" title="Любим">★</button>`
-      + `<span class="symn"><b>${esc(x[1])}</b><i>${x[2] === 'USDT' ? '' : '/' + esc(x[2])}</i><small>${esc(NAMES[x[1]] || '')}</small></span><em class="symk">${TAG[k]}</em>`
+      + `<span class="symn"><b>${esc(x[1])}</b><i>${x[2] === 'USDT' ? '' : '/' + esc(x[2])}</i><small>${esc(nm(x))}</small></span><em class="symk">${TAG[k]}</em>`
       + `<span class="symp" data-p>${t ? num(t.lastPrice, x[4]) : '–'}</span><span class="symc ${c == null ? '' : c >= 0 ? 'L' : 'S'}" data-c>${c == null ? '–' : (c > 0 ? '+' : '') + num(c, 2) + '%'}</span><span class="symv" data-v>${t ? vol(+t.quoteVolume) : '–'}</span></div>`; }).join('')
     : `<p class="symnone">${cat === 'fav' && !s ? 'Още нямаш любими. Натисни звездичката до инструмент.' : 'Няма такъв инструмент в Binance фючърси.'}</p>`;
   $('symcount').textContent = `${shown.length}${shown.length === 300 ? '+' : ''} от ${list.length}`;
