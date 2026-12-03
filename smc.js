@@ -52,8 +52,8 @@
       const c = i - o.eqLen;
       if (c >= o.eqLen && atr[i] > 0) {
         let ph = true, pl = true; for (let k = c - o.eqLen; k <= i; k++) { if (k === c) continue; if (B[k].h >= B[c].h) ph = false; if (B[k].l <= B[c].l) pl = false; }
-        if (ph) { const mx = Math.max(B[c].h, eqTop), mn = Math.min(B[c].h, eqTop); if (eqTop && mx < mn + atr[i] * o.eqTh) out.eq.push({ k: 'EQH', x0: eqTopX, x: c, y: mx, y0: eqTop, at: i }); eqTop = B[c].h; eqTopX = c; }
-        if (pl) { const mx = Math.max(B[c].l, eqBtm), mn = Math.min(B[c].l, eqBtm); if (eqBtm && mn > mx - atr[i] * o.eqTh) out.eq.push({ k: 'EQL', x0: eqBtmX, x: c, y: mn, y0: eqBtm, at: i }); eqBtm = B[c].l; eqBtmX = c; }
+        if (ph) { const mx = Math.max(B[c].h, eqTop), mn = Math.min(B[c].h, eqTop); if (eqTop && mx < mn + atr[i] * o.eqTh) out.eq.push({ k: 'EQH', x0: eqTopX, x: c, y: mx, y0: eqTop, y1: B[c].h, at: i }); eqTop = B[c].h; eqTopX = c; }
+        if (pl) { const mx = Math.max(B[c].l, eqBtm), mn = Math.min(B[c].l, eqBtm); if (eqBtm && mn > mx - atr[i] * o.eqTh) out.eq.push({ k: 'EQL', x0: eqBtmX, x: c, y: mn, y0: eqBtm, y1: B[c].l, at: i }); eqBtm = B[c].l; eqBtmX = c; }
       }
       // fair value gaps (chart timeframe)
       if (i >= 2) { dpSum += Math.abs(dp[i - 1]); if (i - 1 - o.fvgWin >= 0) dpSum -= Math.abs(dp[i - 1 - o.fvgWin]);

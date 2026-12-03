@@ -209,22 +209,26 @@ async function ictCheck() {
   const el = $('qict'); if (!el) return; if (ICTR) { el.innerHTML = ICTR; return; } if (ictBusy) return; ictBusy = true;
   try { if (!LONG) { el.innerHTML = '<p class="note">Тегля историята на BTCUSDT 4h от Binance (около 15 000 свещи)…</p>'; LONG = await A().klinesN('BTCUSDT', '4h', 16000); }
     const B = LONG, X = indicators(B), N = B.length, HZ = 30, tests = { 'FVG · бича': [], 'FVG · меча': [], 'Order block · бичи': [], 'Order block · мечи': [] }, base = { bull: [], bear: [] };
-    const res = (j, e, dir, at) => { if (!(at > 0)) return null; const up = e + at, dn = e - at; for (let k = j + 1; k < Math.min(N, j + 1 + HZ); k++) { const x = B[k], hu = x.h >= up, hd = x.l <= dn; if (hu && hd) return null; if (hu) return dir === 'bull'; if (hd) return dir === 'bear'; } return null; };   // 1 ATR in its direction before 1 ATR against
+    // 1 ATR in its direction before 1 ATR against. A zone entry is a limit order filled inside the touch candle: if that candle also reached the stop it is a loss,
+    // and the yardstick of each case is what a random price would give from where that candle closed (pe) - without both, zones beat random even on a random price
+    const res = (j, e, dir, at, inBar) => { if (!(at > 0)) return null; const up = e + at, dn = e - at; if (inBar && (dir === 'bull' ? B[j].l <= dn : B[j].h >= up)) return { w: false, pe: 0 };
+      const pe = Math.max(0, Math.min(1, dir === 'bull' ? (B[j].c - dn) / (2 * at) : (up - B[j].c) / (2 * at)));
+      for (let k = j + 1; k < Math.min(N, j + 1 + HZ); k++) { const x = B[k], hu = x.h >= up, hd = x.l <= dn; if (hu && hd) return null; if (hu) return { w: dir === 'bull', pe }; if (hd) return { w: dir === 'bear', pe }; } return null; };
     const touch = (from, dir, edge) => { for (let j = from; j < Math.min(N - 1, from + 120); j++) if (dir === 'bull' ? B[j].l <= edge : B[j].h >= edge) return j; return -1; };
-    const add = (key, z) => { const j = touch(z.from, z.dir, z.dir === 'bull' ? z.top : z.bot); if (j < 0) return; const r = res(j, z.dir === 'bull' ? z.top : z.bot, z.dir, X[j].atr); if (r != null) tests[key].push(r); };
+    const add = (key, z) => { const j = touch(z.from, z.dir, z.dir === 'bull' ? z.top : z.bot); if (j < 0) return; const r = res(j, z.dir === 'bull' ? z.top : z.bot, z.dir, X[j].atr, true); if (r != null) tests[key].push(r); };
     for (let i = 200; i < N - 2; i++) { const P = B[i - 1], Q = B[i + 1], at = X[i + 1].atr;
       if (Q.l > P.h && Q.l - P.h >= 0.2 * at) add('FVG · бича', { dir: 'bull', from: i + 2, bot: P.h, top: Q.l });
       if (Q.h < P.l && P.l - Q.h >= 0.2 * at) add('FVG · меча', { dir: 'bear', from: i + 2, bot: Q.h, top: P.l }); }
     for (let j = 210; j < N - 1; j++) { const x = B[j], at = X[j].atr; let hi = -Infinity, lo = Infinity; for (let k = j - 10; k < j; k++) { hi = Math.max(hi, B[k].h); lo = Math.min(lo, B[k].l); }   // the same order block the ICT tab draws
       const up = x.c > hi && x.c - x.o > 0.8 * at, dn = x.c < lo && x.o - x.c > 0.8 * at; if (!up && !dn) continue;
       for (let k = j - 1; k >= j - 6; k--) { const y = B[k]; if (up && y.c < y.o) { add('Order block · бичи', { dir: 'bull', from: j + 1, bot: y.l, top: y.h }); break; } if (dn && y.c > y.o) { add('Order block · мечи', { dir: 'bear', from: j + 1, bot: y.l, top: y.h }); break; } } }
-    for (let i = 200; i < N - 1; i += 3) { for (const d of ['bull', 'bear']) { const r = res(i, B[i].c, d, X[i].atr); if (r != null) base[d].push(r); } }
+    for (let i = 200; i < N - 1; i += 3) { for (const d of ['bull', 'bear']) { const r = res(i, B[i].c, d, X[i].atr); if (r != null) base[d].push(r.w); } }
     const bp = d => base[d].filter(Boolean).length / base[d].length;
-    const rows = Object.entries(tests).map(([k, a]) => { const d = /бич/.test(k) ? 'bull' : 'bear', n = a.length, w = a.filter(Boolean).length, [lo, hi] = wilson(w, n), b0 = bp(d);
+    const rows = Object.entries(tests).map(([k, a]) => { const d = /бич/.test(k) ? 'bull' : 'bear', n = a.length, w = a.filter(x => x.w).length, [lo, hi] = wilson(w, n), b0 = n ? a.reduce((t, x) => t + x.pe, 0) / n + bp(d) - 0.5 : NaN;   // random price from the same spots + BTC's drift
       const v = n < 30 ? ['', 'малко случаи'] : lo > b0 ? ['L', 'работи'] : hi < b0 ? ['S', 'по-зле от случайно'] : ['', 'няма предимство'];
       return `<tr><td>${k}</td><td>${f(n)}</td><td>${n ? f(w / n * 100) + '%' : '–'} <small>(${f(lo * 100)}–${f(hi * 100)})</small></td><td>${f(b0 * 100)}%</td><td class="${v[0]}">${v[1]}</td></tr>`; }).join('');
-    ICTR = `<table class="qt"><thead><tr><th>Зона</th><th>Случаи</th><th>Проработила</th><th>Случаен вход</th><th>Извод</th></tr></thead><tbody>${rows}</tbody></table>`
-      + `<p class="note">Всяка зона на 4h от ${new Date(B[200].t).getUTCFullYear()} насам, със същото правило като таба ICT. „Проработила“ значи, че когато цената се е върнала в зоната, е стигнала 1 ATR в посоката ѝ преди 1 ATR срещу нея (в рамките на 5 дни). Сравнено е със случаен вход в същата посока. В скобите е 95% диапазонът: ако в него влиза и случайният вход, зоната не дава предимство.</p>`;
+    ICTR = `<table class="qt"><thead><tr><th>Зона</th><th>Случаи</th><th>Проработила</th><th>Случайно</th><th>Извод</th></tr></thead><tbody>${rows}</tbody></table>`
+      + `<p class="note">Всяка зона на 4h от ${new Date(B[200].t).getUTCFullYear()} насам, със същото правило като таба ICT. „Проработила“ значи, че когато цената се е върнала в зоната, е стигнала 1 ATR в посоката ѝ преди 1 ATR срещу нея (в рамките на 5 дни). Ако свещта на докосването вече е стигнала стопа, се брои загуба. „Случайно“ е какво би дала чисто случайна цена от мястото, където е затворила тази свещ (плюс собствения ръст на BTC). В скобите е 95% диапазонът: ако в него влиза и случайното, зоната не дава предимство.</p>`;
     el.innerHTML = ICTR;
   } catch (e) { el.innerHTML = `<p class="err">Не стана: ${A().esc(e.message || e)}</p>`; }
   finally { ictBusy = false; }

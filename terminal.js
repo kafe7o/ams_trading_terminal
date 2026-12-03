@@ -133,13 +133,13 @@ chart.subscribeCrosshairMove(p => { const i = p && p.logical != null ? Math.roun
 const markers = LW.createSeriesMarkers(candles, []);
 
 // ---------- overlays: volume profile, liquidation heat, liquidity (stop pools), walls, bot stop ----------
-const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true, ivw: true, ams: false }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
+const OV = (() => { try { return Object.assign({ vp: true, liq: true, pool: true, wall: true, stop: true, book: true, ict: true, ta: true, ivw: true, ams: false }, JSON.parse(localStorage.getItem('ams_ov') || '{}')); } catch { return { vp: true, liq: true, pool: true, wall: true, stop: true }; } })();
 const cv = document.createElement('canvas'); cv.className = 'ov'; $('chart').appendChild(cv);
 window.amsSetLines = () => setLines();
 window.ams = { get mark() { return mark; }, get tf() { return CTF; }, setTF: tf => TFMS[tf] ? setCTF(tf) : null, get sym() { return SYM; }, setSym, symbols, isBTC, isFx, symName, pf, sdec, bn: p => api('fapi', p), last: s => s === SYM ? mark : (TKR.get(s) ? +TKR.get(s).lastPrice : null), seedTickers: () => window.amsTickers(p => api('fapi', p)), tfs: () => Object.keys(TFMS), chart, candles, get ovX() { return ovX; }, redraw: () => drawOv(), myStep: () => myStep(), get bot() { return bot; }, get optB() { return optB; }, setLayer: (k, l) => setLayer(k, l), CFG, acctPnl: () => acctPnl(), fmt, pct, esc, klinesN, setIdea: v => { idea = v; setLines(); } };
 const showLayer = (k, keep) => { for (const b of document.querySelectorAll('.ly')) { b.classList.toggle('on', b.dataset.l === k); b.setAttribute('aria-selected', b.dataset.l === k); }
   for (const d of document.querySelectorAll('.layer')) d.classList.toggle('on', d.dataset.l === k); if (keep !== false) { try { localStorage.setItem('ams_layer', k); } catch {} } requestAnimationFrame(() => window.amsRedraw && window.amsRedraw());
-  const P = { bot: ['stop'], ict: ['ict', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'ivw', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
+  const P = { bot: ['stop'], ict: ['ict', 'ta', 'pool', 'stop'], of: ['vp', 'liq', 'book', 'stop'], opt: ['wall', 'ivw', 'stop'], macro: ['stop'], quant: ['stop'] }[k] || ['stop'];
   for (const key of Object.keys(OV)) if (key !== 'ams') OV[key] = P.includes(key);   // the chart shows what the open level talks about (the strategy add-on is yours to switch)
   document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]); });
   if (typeof setLines === 'function' && ovX) { setLines(); drawOv(); } window.dispatchEvent(new CustomEvent('amslayer', { detail: k })); };
@@ -210,6 +210,7 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(drawOv); chart.subscribeCro
   requestAnimationFrame(watch); }
 document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]);
   b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') === 'true') { amsTip(b); return; } OV[b.dataset.k] = !OV[b.dataset.k]; b.classList.toggle('on', OV[b.dataset.k]); b.setAttribute('aria-pressed', OV[b.dataset.k]);
+    if (b.dataset.k === 'ict' && OV.ict && !OV.ta) { OV.ta = true; const t = document.querySelector('.tg[data-k=ta]'); if (t) { t.classList.add('on'); t.setAttribute('aria-pressed', true); } }   // ICT switches Технически анализ on with it
     try { localStorage.setItem('ams_ov', JSON.stringify(OV)); } catch {} if (b.dataset.k === 'ams') applyStrat(); setLines(); drawOv(); }); });
 // "AMS стратегия" add-on (Инструменти): the arrows and EMA lines on top, the WINDOW pane below and the weekly SNS arrows, all at once.
 // Off = a clean chart; the bot keeps working either way.
@@ -259,7 +260,8 @@ function stopAdvice(side, entry, sl, atr) {   // Varchev: stops cluster ("сно
 let stopAdv = null, ict = null, idea = null;
 
 // ---------- ICT on the 4h candles: bullish fair value gaps, liquidity sweeps, SMT with ETH ----------
-// Only bullish FVGs: our own test (Quant tab, every zone on 4h since 2019) gave them 55% (51–58%) against 50% for a random entry; bearish FVGs (50%)
+// Only bullish FVGs are drawn. The fair test (Quant tab: the entry candle's own stop counts, and each case is measured against what a random price
+// would give from where that candle closed) finds no edge for any ICT zone since 2019, bullish FVGs included, so a zone describes price but does not vote; bearish FVGs (50%)
 // and order blocks (49–51%) had no edge, so they are not shown.
 function computeICT(X, E) {
   const N = X.length, c = X[N - 1].c, a = X[N - 1].atr || 1, from = Math.max(12, N - 400), fvg = [];
@@ -280,8 +282,8 @@ function computeICT(X, E) {
   const F = near(fvg, 6), O = [], F2 = [];
   const inZ = [...F, ...O].filter(z => z.inside);
   if (inZ.length) { const z = inZ[0], bull = z.dir === 'bull';
-    F2.push({ n: 'Цената е в зона', v: `${z.kind} ${fmt(z.bot)}–${fmt(z.top)}`, f: bull ? 'long' : 'short', s: bull ? 0.3 : -0.3,
-      w: 'бича празнина (FVG): в теста от 2019 насам в 55% от случаите цената отскача 1 ATR нагоре преди 1 ATR надолу (слабо предимство)' }); }
+    F2.push({ n: 'Цената е в зона', v: `${z.kind} ${fmt(z.bot)}–${fmt(z.top)}`, f: 'n', s: 0,
+      w: 'бича празнина (FVG). Честният тест от 2019 насам (Quant) не намира предимство пред случайното, затова не гласува за посока' }); }
   else { const z = [...F, ...O].sort((p, q) => p.d - q.d)[0];
     F2.push({ n: 'Най-близка зона', v: z ? `${z.kind} ${pct((z.dir === 'bull' ? z.top : z.bot) / c * 100 - 100, 1)}` : 'няма', f: 'n', s: 0,
       w: z ? `${z.dir === 'bull' ? 'бича' : 'меча'} ${z.kind} ${fmt(z.bot)}–${fmt(z.top)}; цената не е в нея` : 'няма отворени бичи FVG наблизо' }); }
@@ -321,7 +323,7 @@ function renderICT() {
 function renderZones() {
   const I = curICT(); if (!I) { $('ictzones').innerHTML = '<p class="note">Смятам зоните…</p>'; return; }
   const fmt = v => isBTC() ? Number(v).toLocaleString('bg-BG', { maximumFractionDigits: 0 }) : pf(v), ict = I, c = I.c, rows = [...ict.fvg, ...ict.ob].sort((p, q) => p.d - q.d).slice(0, 8);
-  $('ictzones').innerHTML = rows.length ? rows.map(z => `<div class="z"><span class="k ${z.dir === 'bull' ? 'L' : 'S'}" title="в теста от 2019: 55% отскок 1 ATR нагоре">${z.kind} ${z.dir === 'bull' ? 'бича' : 'меча'} · 55%</span><b>${fmt(z.bot)}–${fmt(z.top)}</b><small>${z.inside ? 'цената е вътре' : pct(((z.dir === 'bull' ? z.top : z.bot) / c - 1) * 100, 1)}</small></div>`).join('')
+  $('ictzones').innerHTML = rows.length ? rows.map(z => `<div class="z"><span class="k ${z.dir === 'bull' ? 'L' : 'S'}" title="в честния тест от 2019 насам: без предимство пред случайното">${z.kind} ${z.dir === 'bull' ? 'бича' : 'меча'}</span><b>${fmt(z.bot)}–${fmt(z.top)}</b><small>${z.inside ? 'цената е вътре' : pct(((z.dir === 'bull' ? z.top : z.bot) / c - 1) * 100, 1)}</small></div>`).join('')
     : '<p class="note">Няма отворени зони в последните 400 свещи.</p>';
 }
 let linesKey = '', ivw = null;
@@ -365,6 +367,7 @@ function paintOv() {
     }
     g.textBaseline = 'alphabetic';
   }
+  if (OV.ta && window.amsTA) window.amsTA.paint(g, X, { a, b, W, H, Y, xs: i => chart.timeScale().logicalToCoordinate(i), mark });   // Технически анализ (ta_view.js)
   if (OV.pool) {   // Varchev's "снопове": the crowd's stop-losses sit just beyond each obvious high/low; band = level to level + 0.5 ATR
     const atr = X[X.length - 1].atr || 0, s = swings(X, 3, 2); g.font = '10px JetBrains Mono, monospace';
     for (const [o, up] of [...s.up.map(o => [o, true]), ...s.dn.map(o => [o, false])]) {
