@@ -12,6 +12,7 @@ const clamp = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
 
 // ---------- the chosen contract: BTCUSDT.P by default, any Binance futures contract from the symbol window ----------
 let SYM = (() => { try { const v = localStorage.getItem('ams_sym'); return /^[A-Z0-9]{3,24}$/.test(v || '') ? v : 'BTCUSDT'; } catch (e) { return 'BTCUSDT'; } })();
+let PREF = {}; const readPref = () => { try { PREF = JSON.parse(localStorage.getItem('ams_ui') || '{}') || {}; } catch (e) { PREF = {}; } }; readPref();   // Settings → Графика
 const isBTC = () => SYM === 'BTCUSDT';                       // the bot, the options and the recorder are for this contract only
 const btcFam = () => /^BTC(USDT|USDC|USD1?)$/.test(SYM);     // AMS (your strategy) shows only on bitcoin
 const amsOn = () => !!OV.ams && btcFam();
@@ -20,7 +21,7 @@ let SLIST = (() => { try { const c = JSON.parse(localStorage.getItem('ams_syms')
 const symbols = () => SLIST ? Promise.resolve(SLIST) : slistP || (slistP = api('fapi', '/fapi/v1/exchangeInfo').then(j => {
   SLIST = j.symbols.filter(s => s.status === 'TRADING' && /PERPETUAL$/.test(s.contractType)).map(s => { const tk = String((s.filters.find(f => f.filterType === 'PRICE_FILTER') || {}).tickSize || '0.01').replace(/0+$/, ''), d = (tk.split('.')[1] || '').length; return [s.symbol, s.baseAsset, s.quoteAsset, s.underlyingType || 'COIN', d]; });
   try { localStorage.setItem('ams_syms', JSON.stringify({ at: Date.now(), list: SLIST })); } catch (e) {} return SLIST; }).finally(() => { slistP = null; }));
-const sdec = () => { if (isBTC()) return 1; const s = SLIST && SLIST.find(x => x[0] === SYM); return s ? s[4] : 2; };   // how many decimals the price of this contract has
+const sdec = () => { if (isBTC()) return PREF.dec === false ? 0 : 1; const s = SLIST && SLIST.find(x => x[0] === SYM); return s ? s[4] : 2; };   // how many decimals the price of this contract has
 const pf = v => fmt(v, sdec());
 const money = v => v >= 1e9 ? fmt(v / 1e9, 2) + ' млрд $' : v >= 1e6 ? fmt(v / 1e6, 1) + ' млн $' : fmt(v / 1e3) + ' хил $';
 async function klinesN(sym, interval, n) {
@@ -102,7 +103,7 @@ const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLog
     if (lx != null) { vl.style.left = lx + 'px'; vl.style.bottom = th + 'px'; tl.style.left = lx + 'px'; tl.style.bottom = Math.max(0, th - 22) / 2 + 'px'; if (lt != null) tl.textContent = bg(lt * 1000); } };   // the hour under the chart stays too
   pb.addEventListener('pointerenter', () => hold(true)); pb.addEventListener('pointerleave', () => { if (pm.hidden) hold(false); });
   const close = () => { pm.hidden = true; pb.hidden = true; hold(false); };
-  chart.subscribeCrosshairMove(p => { if (!pm.hidden || pb.matches(':hover')) return; clearTimeout(ht);
+  chart.subscribeCrosshairMove(p => { if (!pm.hidden || pb.matches(':hover')) return; clearTimeout(ht); if (PREF.plus === false) { pb.hidden = true; return; }
     const y = p && p.point && (p.paneIndex == null || p.paneIndex === 0) && p.point.y <= chart.panes()[0].getHeight() ? p.point.y : null, v = y == null ? null : candles.coordinateToPrice(y);
     if (v == null) { ht = setTimeout(() => { if (pm.hidden && !pb.matches(':hover')) pb.hidden = true; }, 250); return; }   // it stays while the mouse is on its way to it
     pv = +v.toFixed(sdec()); lx = p.point.x; lt = typeof p.time === 'number' ? p.time : null; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; });
@@ -588,13 +589,13 @@ function renderBot() {
   ];
   if (CFG.varchev) {   // Varchev: always shown when it is on; it is checked once the lines are in a zone
     if (p) rules.push([true, 'Потвърждение по Варчев: включено (вече си в позиция)']);
-    else if (!cand) rules.push([true, 'Потвърждение по Варчев: включено, проверява се щом линиите влязат в зона', 'wait']);
+    else if (!cand) rules.push([true, 'Потвърждение по Варчев: чака зона', 'wait', 'Включено е от „Настройки на бота“. Още няма какво да се провери: гледа се чак когато двете линии влязат в зона. Тогава търси поне едно от трите: CCI се връща през ±100, обратна свещ или избит сноп от стопове.']);
     else { const X = res.bars, N = X.length, swept = X.slice(-6).some(x => cand === 'short' ? x.swH : x.swL), ok = varchevConf(X, N - 1, cand, swept), c = X[N - 1].conf || {};
       rules.push([ok, ok ? `Потвърждение по Варчев: ${[c.cci && 'CCI', c.candle && 'обратна свещ', c.snop && 'избит сноп'].filter(Boolean).join(', ')}` : 'Потвърждение по Варчев: още няма (CCI, свещ или сноп)']); }
   }
   if (CFG.safe) rules.push([!(res.pauseUntil > Date.now()), res.pauseUntil > Date.now() ? `Защитна пауза до ${bg(res.pauseUntil)}` : 'Защитен режим: без пауза']);
   rulesOk = rules.map(r => r[0]);
-  $('rules').innerHTML = rules.map(([ok, t, w]) => `<div class="rule ${w || (ok ? 'ok' : 'no')}"><i>${w ? '…' : ok ? '✓' : '✗'}</i><span>${esc(t)}</span></div>`).join('');
+  $('rules').innerHTML = rules.map(([ok, t, w, why]) => `<div class="rule ${w || (ok ? 'ok' : 'no')}"${why ? ` title="${esc(why)}"` : ''}><i${w ? ' aria-label="чака"' : ''}>${w ? '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 3.4V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>' : ok ? '✓' : '✗'}</i><span>${esc(t)}${why ? `<small>${esc(why)}</small>` : ''}</span></div>`).join('');
 
   let head, cls, why;
   if (p) {
@@ -863,6 +864,9 @@ function gexVanna(all, S, toT, now) {
   return { factors: F };
 }
 const last = {};   // the options charts are drawn to their own width: draw them again when the layout changes or their tab is shown
+const applyPrefs = () => { readPref(); chart.applyOptions({ crosshair: { mode: PREF.cross === 'magnet' ? 1 : 0 }, grid: { vertLines: { visible: PREF.grid !== false }, horzLines: { visible: PREF.grid !== false } } }); setPriceFmt();
+  if (kS.getPane().paneIndex() === 1) { try { chart.panes()[1].setHeight(winH()); } catch (e) {} } linesKey = ''; try { setLines(); } catch (e) {} const lp = forming ? forming.c : mark; if (lp) $('px').textContent = pf(lp); if (forming) showForming(); };
+addEventListener('ams-prefs', applyPrefs); setTimeout(applyPrefs, 0);
 addEventListener('ams-theme', () => {   // the chart, its lines and the drawn cards take their colours from the theme
   chart.applyOptions({ layout: { textColor: amsC('mute'), panes: { separatorColor: amsC('line') } }, grid: { vertLines: { color: amsA('w', .045) }, horzLines: { color: amsA('w', .045) } },
     crosshair: { vertLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') }, horzLine: { color: amsA('acc', .45), labelBackgroundColor: amsC('acc') } }, timeScale: { borderColor: amsC('line') }, rightPriceScale: { borderColor: amsC('line') } });

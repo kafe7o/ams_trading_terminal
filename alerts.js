@@ -24,31 +24,40 @@ setInterval(() => { if (!A.price.length) return; const c = cur(), lastOf = a => 
   A.price = A.price.filter(a => !hit.includes(a)); save(); for (const a of hit) fire(symOf(a) + '.P стигна ' + px(a.p), 'сега е ' + px(lastOf(a) || a.p) + (a.dir === 'up' ? ' · мина нагоре' : ' · мина надолу'), a.dir === 'up' ? 'L' : 'S'); render(); }, 2000);
 addEventListener('ams-whale', e => { const x = e.detail; if (A.whale && x && x.u >= A.whale) fire((x.side === 'buy' ? 'Кит купува ' : 'Кит продава ') + usd(x.u), x.q.toLocaleString('bg-BG', { maximumFractionDigits: 1 }) + ' BTC на ' + px(x.p), x.side === 'buy' ? 'L' : 'S'); });
 { const st = $('state'); let last = null; if (st) new MutationObserver(() => { const v = st.textContent.trim(); if (!v || /Зареждане/.test(v)) return; if (last != null && v !== last && A.bot) fire('Ботът: ' + v, 'преди беше: ' + last); last = v; }).observe(st, { childList: true, characterData: true, subtree: true }); }
-let host = null;
 function render() {
-  if (!host || !host.isConnected) return; const p = price(), perm = !window.Notification ? 'none' : Notification.permission;
-  $('alprice').innerHTML = A.price.length ? A.price.slice().sort((a, b) => b.p - a.p).map(a => `<div class="alr"><b>${px(a.p)}</b><span>${symOf(a)}.P · ${a.dir === 'up' ? 'когато се качи дотам' : 'когато падне дотам'}${p && symOf(a) === cur() ? ' · на ' + Math.abs((a.p / p - 1) * 100).toFixed(1).replace('.', ',') + '% от цената' : ''}</span><button type="button" data-del="${a.id}" aria-label="Махни">✕</button></div>`).join('') : '<p class="alnone">Няма зададени нива.</p>';
+  const p = price(), perm = !window.Notification ? 'none' : Notification.permission, ap = $('alprice');
+  if (ap) ap.innerHTML = A.price.length ? A.price.slice().sort((a, b) => symOf(a).localeCompare(symOf(b)) || b.p - a.p).map(a => `<div class="alr"><b>${px(a.p)}</b><span>${symOf(a)}.P · ${a.dir === 'up' ? 'когато се качи дотам' : 'когато падне дотам'}${p && symOf(a) === cur() ? ' · на ' + Math.abs((a.p / p - 1) * 100).toFixed(1).replace('.', ',') + '% от цената' : ''}</span><button type="button" data-del="${a.id}" aria-label="Махни">✕</button></div>`).join('') : '<p class="alnone">Няма зададени аларми. Най-лесно се слагат от плюса в края на кръстчето на графиката или с десен клик.</p>';
+  const al = $('alinl'); if (al) al.textContent = cur() + '.P';
+  if (!$('alwhale')) return;
   $('alwhale').value = String(A.whale); $('albot').checked = !!A.bot; $('alsound').checked = !!A.sound; $('alsnd').value = A.snd; $('alvol').value = String(A.vol);
   $('alperm').innerHTML = perm === 'granted' ? '<span class="ok">Известията от браузъра са разрешени.</span>' : perm === 'denied' ? '<span>Известията от браузъра са забранени за този сайт. Разрешават се от катинарчето до адреса.</span>' : perm === 'none' ? '<span>Този браузър няма известия. Остават звукът и съобщението в страницата.</span>' : '<button type="button" id="alask">Разреши известия от браузъра</button>';
 }
-function mount(el) {
-  host = el; el.classList.add('aldlg');
-  el.innerHTML = `<h4>Цена</h4><form class="aladd" id="aladd"><input id="alin" type="text" inputmode="decimal" placeholder="напр. 61 500" autocomplete="off" aria-label="Цена за аларма"><button type="submit">Добави</button></form><div id="alprice"></div>
-    <h4>Големи поръчки</h4><label class="alrow">Извести ме при пазарна поръчка<select id="alwhale"><option value="0">изключено</option><option value="1000000">над 1 млн $</option><option value="2000000">над 2 млн $</option><option value="5000000">над 5 млн $</option></select></label>
-    <h4>Бот</h4><label class="alrow sw2"><input type="checkbox" id="albot"> Когато присъдата на бота се смени</label>
-    <h4>Звук</h4><label class="alrow sw2"><input type="checkbox" id="alsound"> Пускай звук при аларма</label>
-    <label class="alrow">Какъв звук<span class="alsndrow"><select id="alsnd"><option value="beep">Сигнал</option><option value="bell">Камбанка</option><option value="double">Двоен</option><option value="rise">Възходящ</option><option value="low">Нисък</option></select><button type="button" id="altest">Пробвай</button></span></label>
+const onClick = e => { const del = e.target.closest('[data-del]'); if (del) { A.price = A.price.filter(a => String(a.id) !== del.dataset.del); save(); render(); }
+  if (e.target.closest('#alask')) Notification.requestPermission().then(render); if (e.target.closest('#altest')) beep(); };
+function mount(el) {   // Settings → Известия: what rings and how
+  el.classList.add('aldlg');
+  el.innerHTML = `<h4>Звук</h4><label class="alrow sw2"><input type="checkbox" id="alsound"> Пускай звук при аларма</label>
+    <label class="alrow">Какъв звук<span class="alsndrow"><select id="alsnd"><option value="beep">Сигнал</option><option value="bell">Камбанка</option><option value="double">Двоен сигнал</option><option value="rise">Възходящ</option><option value="low">Нисък тон</option></select><button type="button" id="altest">Пробвай</button></span></label>
     <label class="alrow">Сила<input type="range" id="alvol" min="0.1" max="1" step="0.1"></label>
     <h4>Известия от браузъра</h4><div class="alperm" id="alperm"></div>
-    <p class="nd-note">Алармата за цена се пуска веднъж и се маха.</p>`;
+    <h4>Големи поръчки</h4><label class="alrow">Извести ме при пазарна поръчка на BTCUSDT.P<select id="alwhale"><option value="0">изключено</option><option value="1000000">над 1 млн $</option><option value="2000000">над 2 млн $</option><option value="5000000">над 5 млн $</option></select></label>
+    <h4>Бот</h4><label class="alrow sw2"><input type="checkbox" id="albot"> Когато присъдата на бота се смени</label>
+    <h4>Ценови аларми</h4><p class="alnone">Слагат се от плюса в края на кръстчето на графиката или с десен клик върху нея. <button type="button" class="lnk" id="allist">Виж всички (${A.price.length})</button></p>`;
   render();
-  el.addEventListener('click', e => { const del = e.target.closest('[data-del]'); if (del) { A.price = A.price.filter(a => String(a.id) !== del.dataset.del); save(); render(); }
-    if (e.target.closest('#alask')) Notification.requestPermission().then(render); if (e.target.closest('#altest')) beep(); });
+  el.addEventListener('click', e => { onClick(e); if (e.target.closest('#allist')) { const d = el.closest('dialog'); if (d) d.close(); openList(); } });
   el.addEventListener('change', e => { const t = e.target; if (t.id === 'alwhale') A.whale = +t.value; else if (t.id === 'albot') A.bot = t.checked; else if (t.id === 'alsound') A.sound = t.checked; else if (t.id === 'alsnd') { A.snd = t.value; beep(); } else if (t.id === 'alvol') { A.vol = +t.value; beep(); } else return; save(); });
-  el.querySelector('#aladd').addEventListener('submit', e => { e.preventDefault(); const inp = $('alin'), v = +inp.value.replace(/\s/g, '').replace(',', '.'), p = price(); if (!(v > 0) || !p) { inp.focus(); return; }
-    A.price.push({ id: Date.now(), p: v, dir: v >= p ? 'up' : 'down', s: cur() }); save(); inp.value = ''; render(); });
 }
-const open = () => { if (window.amsSettings) window.amsSettings.open('alerts'); };
+let ld = null;
+function openList() {   // the price levels of every contract, with a field to add one for the contract on the chart
+  if (ld) return; ld = document.createElement('dialog'); ld.className = 'ndlg allst';
+  ld.innerHTML = `<div class="stghead"><b>Ценови аларми</b><button type="button" class="nd-x" aria-label="Затвори">✕</button></div><div class="aldlg allbody"><form class="aladd" id="aladd"><input id="alin" type="text" inputmode="decimal" placeholder="цена" autocomplete="off" aria-label="Цена за аларма"><button type="submit">Добави за <span id="alinl"></span></button></form><div id="alprice"></div><p class="nd-note">Всяка аларма звънва веднъж и се маха. Работят, докато терминалът е отворен в браузъра, може и в заден таб. <button type="button" class="lnk" id="alset">Звук и известия</button></p></div>`;
+  document.body.appendChild(ld); render();
+  ld.addEventListener('click', e => { if (e.target === ld || e.target.closest('.nd-x')) return ld.close(); onClick(e); if (e.target.closest('#alset')) { ld.close(); if (window.amsSettings) window.amsSettings.open('alerts'); } });
+  ld.querySelector('#aladd').addEventListener('submit', e => { e.preventDefault(); const inp = $('alin'), v = +inp.value.replace(/\s/g, '').replace(',', '.'), p = price(); if (!(v > 0) || !p) { inp.focus(); return; }
+    A.price.push({ id: Date.now(), p: v, dir: v >= p ? 'up' : 'down', s: cur() }); save(); inp.value = ''; render(); });
+  ld.addEventListener('close', () => { ld.remove(); ld = null; }); ld.showModal();
+}
+const open = openList;
 // from the plus on the chart: a level at this price; it rings once, when the price gets there
 const add = v => { const p = price(), d = window.ams && window.ams.sdec ? window.ams.sdec() : 1; v = +(+v).toFixed(d); if (!(v > 0) || !p) return false; A.price.push({ id: Date.now(), p: v, dir: v >= p ? 'up' : 'down', s: cur() }); save(); render();
   fire('Аларма на ' + px(v) + ' · ' + cur() + '.P', v >= p ? 'ще звънне, когато цената се качи дотам' : 'ще звънне, когато цената падне дотам', '', true); return true; };
