@@ -5,3 +5,7 @@ data/
 *.png
 .DS_Store
 Thumbs.db
+!icon-192.png
+!icon-512.png
+!icon-mask.png
+!apple-icon.png

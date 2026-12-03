@@ -3,7 +3,9 @@
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = 8787, HOSTS = { fapi: 'fapi.binance.com', eapi: 'eapi.binance.com', drb: 'www.deribit.com' };   // drb: Deribit's public volatility index (DVOL)
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+// без вход: логото и всичко, което телефонът и лаптопът искат, за да инсталират сайта като приложение (няма нищо тайно в тях)
+const OPEN = new Set(['/favicon.png', '/logo.png', '/icon-192.png', '/icon-512.png', '/icon-mask.png', '/apple-icon.png', '/manifest.webmanifest', '/sw.js']);
 const auth = require('./auth.js');   // login for the cloud site; on your PC there is no login
 const live = require('./live.js'), rec = live.createRecorder({ file: path.join(__dirname, 'live_cache.json') });
 const xw = require('./xwhale.js').createX();
@@ -88,8 +90,8 @@ async function indexFor(user, res) {   // the page with the account's own data (
 const server = http.createServer((req, res) => {
   const o = req.headers.origin, pathOnly = req.url.split('?')[0];
   if (req.url === '/ping') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return res.end('ok ' + (process.env.RENDER_GIT_COMMIT || '').slice(0, 7)); }   // which version is running, to check a deploy from outside
-  if (pathOnly === '/favicon.png' || pathOnly === '/logo.png') { let img; try { img = fs.readFileSync(path.join(__dirname, pathOnly.slice(1))); } catch (e) { res.writeHead(404); return res.end(); }   /* a missing picture must never take the server down */
-    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=3600' }); return res.end(img); }   // the logo is not a secret: the sign-in page shows it in the browser tab too
+  if (OPEN.has(pathOnly)) { let img; try { img = fs.readFileSync(path.join(__dirname, pathOnly.slice(1))); } catch (e) { res.writeHead(404); return res.end(); }   /* a missing picture must never take the server down */
+    res.writeHead(200, { 'content-type': TYPES[path.extname(pathOnly)], 'cache-control': pathOnly === '/sw.js' ? 'no-cache' : 'max-age=3600' }); return res.end(img); }   // the logo is not a secret: the sign-in page shows it in the browser tab too
   if (pathOnly === '/health') {   // how the recorder is doing, without signing in: nothing private, only counts and states
     const w = rec.whales(Date.now()); res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return res.end(JSON.stringify({ ver: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7), now: w.now, since: w.since, filled: w.filled, candles: w.nc, whales: w.nw, status: rec.status, xwhales: xw.size, xstatus: xw.status, proc: { up: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1048576), cpu: diag.cpu, lagMs: diag.lag } }));
