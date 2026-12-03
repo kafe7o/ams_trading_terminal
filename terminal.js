@@ -105,7 +105,7 @@ const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLog
   const close = () => { pm.hidden = true; pb.hidden = true; hold(false); };
   chart.subscribeCrosshairMove(p => { if (!pm.hidden || pb.matches(':hover')) return; clearTimeout(ht); if (PREF.plus === false) { pb.hidden = true; return; }
     const y = p && p.point && (p.paneIndex == null || p.paneIndex === 0) && p.point.y <= chart.panes()[0].getHeight() ? p.point.y : null, v = y == null ? null : candles.coordinateToPrice(y);
-    if (v == null) { ht = setTimeout(() => { if (pm.hidden && !pb.matches(':hover')) pb.hidden = true; }, 250); return; }   // it stays while the mouse is on its way to it
+    if (v == null) { ht = setTimeout(() => { if (pm.hidden && !pb.matches(':hover')) pb.hidden = true; }, touchy ? 250 : 60); return; }   // just long enough for the mouse to step onto it
     pv = +v.toFixed(sdec()); lx = p.point.x; lt = typeof p.time === 'number' ? p.time : null; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; });
   const openMenu = at => { if (pv == null) return; const s = pf(pv), ic = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
     pm.innerHTML = `<button type="button" role="menuitem" data-c="alert">${ic('M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8zM6.5 14h3')}Аларма на ${s}</button><button type="button" role="menuitem" data-c="line">${ic('M2 8h12')}Хоризонтална линия на ${s}</button><hr><button type="button" role="menuitem" data-c="all">${ic('M3 4.5h10M3 8h10M3 11.5h10')}Всички аларми</button>`;
@@ -114,6 +114,12 @@ const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLog
     else { pm.style.left = 'auto'; pm.style.right = pb.style.right; pm.style.top = Math.max(4, Math.min(parseFloat(pb.style.top) + 24, host.clientHeight - pm.offsetHeight - 6)) + 'px'; }
     pm.querySelector('button').focus(); };
   pb.addEventListener('click', () => openMenu(null));
+  // like TradingView: the plus lives only while the mouse is over the candles. Out of that area, over WINDOW, between the two, or out of the browser window, it goes at once
+  let touchy = false; const inPane = e => { const r = host.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return x >= 0 && x <= chart.timeScale().width() && y >= 0 && y <= chart.panes()[0].getHeight(); };
+  const gone = () => { if (!pm.hidden || pb.hidden) return; clearTimeout(ht); pb.hidden = true; hold(false); };
+  addEventListener('pointermove', e => { touchy = e.pointerType === 'touch'; if (!touchy && !inPane(e)) gone(); }, { passive: true });
+  const goneM = () => { if (!touchy) gone(); };   // a finger has no "left the window": on touch the plus keeps its own timing
+  document.addEventListener('mouseleave', goneM); document.documentElement.addEventListener('mouseleave', goneM); addEventListener('mouseout', e => { if (!e.relatedTarget) goneM(); }); addEventListener('blur', gone);
   // right click: the same menu at the mouse, never the browser's own menu
   host.addEventListener('contextmenu', e => { e.preventDefault(); const r = host.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (pm.contains(e.target) || x > chart.timeScale().width() || y > chart.panes()[0].getHeight()) return; const v = candles.coordinateToPrice(y); if (v == null) return;
@@ -142,7 +148,7 @@ chart.timeScale().subscribeVisibleLogicalRangeChange(drawOv); chart.subscribeCro
   const watch = () => { requestAnimationFrame(watch); const tr = document.querySelectorAll('#chart tr'); if (tr.length !== rows) { rows = tr.length; ro.disconnect(); tr.forEach(r => ro.observe(r)); } check(); };
   requestAnimationFrame(watch); }
 document.querySelectorAll('.tg').forEach(b => { b.classList.toggle('on', !!OV[b.dataset.k]); b.setAttribute('aria-pressed', !!OV[b.dataset.k]);
-  b.addEventListener('click', () => { OV[b.dataset.k] = !OV[b.dataset.k]; b.classList.toggle('on', OV[b.dataset.k]); b.setAttribute('aria-pressed', OV[b.dataset.k]);
+  b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') === 'true') { amsTip(b); return; } OV[b.dataset.k] = !OV[b.dataset.k]; b.classList.toggle('on', OV[b.dataset.k]); b.setAttribute('aria-pressed', OV[b.dataset.k]);
     try { localStorage.setItem('ams_ov', JSON.stringify(OV)); } catch {} if (b.dataset.k === 'ams') applyStrat(); setLines(); drawOv(); }); });
 // "AMS стратегия" add-on (Инструменти): the arrows and EMA lines on top, the WINDOW pane below and the weekly SNS arrows, all at once.
 // Off = a clean chart; the bot keeps working either way.
@@ -1057,10 +1063,17 @@ function usSession(t) {   // open now (and for how many minutes), or when it ope
     if (c > t && nyDay(nyAt(c))) return { open: false, next: Math.floor(c / 60e3) * 60e3 }; }
   return { open: false, next: null };
 }
+function usLastClose(t) {   // when the last regular session ended (16:00 New York, 13:00 on the short days)
+  const p = nyAt(t);
+  for (let k = 0; k < 12; k++) { let c = t - k * 864e5; const q = nyAt(c); if (!nyDay(q)) continue; const cm = NYE.includes(q.d) ? 780 : 960;
+    c += (cm - q.m) * 60e3; c += (cm - nyAt(c).m) * 60e3; c = Math.floor(c / 60e3) * 60e3; if (c <= t && nyAt(c).d === q.d) return c; }
+  return null;
+}
 const usKind = () => { const s = SLIST && SLIST.find(x => x[0] === SYM); return !!s && s[3] === 'EQUITY'; };
 const dur = m => { m = Math.max(1, Math.ceil(m)); const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return d ? `${d} д ${h} ч` : h ? `${h} ч ${m % 60} мин` : `${m} мин`; };
 const VIDX = { SPY: ['SP500', 'S&P 500'], QQQ: ['NASDAQ100', 'Nasdaq 100'] };   // for the two index funds the index itself is measured (FRED has its whole history)
 let V200 = null;   // { sym, at, ...result }
+let VPC = null;    // { sym, t, px }: what the contract cost when the exchange last closed, to show where it points before the next open
 async function loadV200() {
   const S = SYM, base = (SLIST.find(x => x[0] === S) || [])[1], ix = VIDX[base];
   try {
@@ -1079,6 +1092,11 @@ function vRules() {
     : ss.open ? ['ok', '✓', `Борсата в САЩ е отворена от ${dur(ss.since)}. Първите 30 минути минаха.`]
     : ss.next ? ['wait', VCLOCK, `Борсата в САЩ е затворена. Отваря след ${dur((ss.next - now) / 60e3)} (${hm(ss.next)} софийско време).`]
     : ['wait', VCLOCK, 'Борсата в САЩ е затворена.'];
+  let C = null;   // before the open: the contract trades day and night, so its price now is where the market expects the stock to start
+  if (!ss.open) { const lc = usLastClose(now);
+    if (lc && (!VPC || VPC.sym !== SYM || VPC.t !== lc)) { const me = VPC = { sym: SYM, t: lc, px: null }; api('fapi', `/fapi/v1/klines?symbol=${SYM}&interval=1m&startTime=${lc - 60e3}&limit=1`).then(a => { if (VPC === me && a[0] && +a[0][0] === lc - 60e3) { me.px = +a[0][4]; vRules(); } }).catch(() => { setTimeout(() => { if (VPC === me) VPC = null; }, 60e3); }); }
+    if (VPC && VPC.sym === SYM && VPC.px && mark != null) { const d = (mark / VPC.px - 1) * 100, up = d >= 0;
+      C = [[up ? 'up' : 'dn', up ? '▲' : '▼', `Преди отварянето: договорът е на ${pf(mark)}, ${pct(d, 2)} спрямо затварянето на борсата (${pf(VPC.px)}).`], 'Договорът в Binance се търгува денонощно, затова цената му сега сочи откъде се очаква да тръгне акцията. Не е официалната предборсова цена на борсата.']; } }
   const whyA = 'Правило на Бисер Варчев: акции и индекси не се търгуват в първите 30 минути след отварянето на борсата в САЩ.';
   const v = V200 && V200.sym === SYM ? V200 : null; if (!v || now - v.at > 3600e3) loadV200().then(vRules);
   let B, whyB = 'Варчев гледа дневната графика спрямо 200-дневната средна.'; const whyC = ' Тук тя е по дневните свещи на договора в Binance, само в дните, в които борсата в САЩ работи.';
@@ -1089,17 +1107,32 @@ function vRules() {
     if (px == null) B = ['wait', VCLOCK, '200-дневна средна: чакам цената…'];
     else { const up = px >= v.sma; B = [up ? 'up' : 'dn', up ? '▲' : '▼', ` е ${up ? 'над' : 'под'} 200-дневната си средна: ${fmt(px, d)} срещу ${fmt(v.sma, d)} (${pct((px / v.sma - 1) * 100, 1)}).`, v.name];
       whyB += v.live ? whyC : ` Това е самият индекс по данни на FRED, последно затваряне ${bg(v.asof).slice(0, 5)}.`; } }
-  const html = '<b class="vtag">Варчев</b>' + [[A, whyA], [B, whyB]].map(([r, why]) => `<div class="vr ${r[0]}"><i>${r[1]}</i><span>${r[3] ? `<b>${esc(r[3])}</b>` : ''}${esc(r[2])}<small>${esc(why)}</small></span></div>`).join('');
+  const html = '<b class="vtag">Варчев</b>' + [[A, whyA], ...(C ? [C] : []), [B, whyB]].map(([r, why]) => `<div class="vr ${r[0]}"><i>${r[1]}</i><span>${r[3] ? `<b>${esc(r[3])}</b>` : ''}${esc(r[2])}<small>${esc(why)}</small></span></div>`).join('');
   if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } el.onclick = () => el.classList.toggle('more');   // on a phone the explanation opens with a tap
 }
 setInterval(vRules, 15000);
+// AMS is switched off on any contract but bitcoin; pointing at it says why, at once (the browser's own tooltip takes over a second and falls off the edge when the side panel is closed)
+let amsTipEl = null, amsTipT = 0;
+function amsTip(b) {
+  clearTimeout(amsTipT); if (!b) { if (amsTipEl) amsTipEl.hidden = true; return; }
+  if (!amsTipEl) { amsTipEl = document.createElement('div'); amsTipEl.className = 'amstip'; amsTipEl.setAttribute('role', 'tooltip'); amsTipEl.id = 'amstip'; document.body.appendChild(amsTipEl); }
+  amsTipEl.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg><div><b>Само за биткойн</b><span>AMS е твоята стратегия за BTC: стрелките, EMA линиите, WINDOW и SNS се смятат само там.</span><span>Тук е избран <i>${esc(SYM)}.P</i></span></div>`;
+  amsTipEl.hidden = false; b.setAttribute('aria-describedby', 'amstip');
+  const r = b.getBoundingClientRect(), w = amsTipEl.offsetWidth, h = amsTipEl.offsetHeight, left = r.left - w - 10 >= 8;   // beside the menu when there is room, under the item on a phone
+  amsTipEl.style.left = Math.max(8, left ? r.left - w - 10 : Math.min(r.left, innerWidth - w - 8)) + 'px'; amsTipEl.style.top = Math.max(8, Math.min(left ? r.top + (r.height - h) / 2 : r.bottom + 6, innerHeight - h - 8)) + 'px'; amsTipEl.dataset.side = left ? 'left' : 'under';
+}
+{ const tg = document.querySelector('#toolsmenu .tg[data-k=ams]'), off = () => tg.getAttribute('aria-disabled') === 'true';
+  if (tg) { tg.addEventListener('pointerenter', e => { if (off() && e.pointerType !== 'touch') { clearTimeout(amsTipT); amsTipT = setTimeout(() => amsTip(tg), 200); } }); tg.addEventListener('pointerleave', () => amsTip(null)); tg.addEventListener('focus', () => { if (off() && tg.matches(':focus-visible')) amsTip(tg); }); tg.addEventListener('blur', () => amsTip(null));
+    addEventListener('pointerdown', e => { if (amsTipEl && !amsTipEl.hidden && !tg.contains(e.target)) amsTip(null); }, true); addEventListener('scroll', () => amsTip(null), true); new MutationObserver(() => { const m = $('toolsmenu'); if (m.hidden) { amsTip(null); return; }
+      if (matchMedia('(max-width:700px)').matches) { m.style.right = 'auto'; m.style.left = Math.min(0, innerWidth - 8 - m.offsetWidth - $('tools').getBoundingClientRect().left) + 'px'; } else m.style.left = m.style.right = '';   // on a phone the menu must not hang out of the screen
+    }).observe($('toolsmenu'), { attributes: true, attributeFilter: ['hidden'] }); } }
 // ---------- changing the contract: the chart, the header, the live stream, the drawings, the positions and the alerts go with it ----------
 function symLabels() {
   document.body.dataset.sym = isBTC() ? 'btc' : 'other'; document.body.dataset.follow = 'of ict live whale' + (OPTU && OPTU.has(SYM) ? ' opt' : ''); document.documentElement.style.setProperty('--symname', JSON.stringify(SYM + '.P'));
   for (const el of document.querySelectorAll('[data-symname]')) el.textContent = SYM + '.P';
   const bt = $('btf'); if (bt) bt.textContent = CTF === '1d' ? '1D' : CTF;
   const vl = $('volhl'); if (vl) vl.textContent = isBTC() ? 'волатилност (90 дни)' : 'оборот за 24 часа';
-  const tg = document.querySelector('#toolsmenu .tg[data-k=ams]'); if (tg) { tg.disabled = !btcFam(); tg.title = btcFam() ? '' : 'AMS работи само на биткойн (BTCUSDT.P). Избери BTC, за да го пуснеш.'; }
+  const tg = document.querySelector('#toolsmenu .tg[data-k=ams]'); if (tg) { tg.disabled = false; tg.title = ''; tg.setAttribute('aria-disabled', !btcFam()); tg.dataset.lock = window.T ? window.T('само BTC') : 'само BTC'; if (btcFam()) amsTip(null); }
   $('chart').setAttribute('aria-label', `Графика ${SYM}.P ${CTF}`);
 }
 async function setSym(sym) {
