@@ -9,7 +9,7 @@ const NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', BNB: 'BNB', XRP:
   EURUSD: 'Евро / долар', GBPUSD: 'Паунд / долар', USDJPY: 'Долар / йена', USDCHF: 'Долар / швейцарски франк', USDCAD: 'Долар / канадски долар', AUDUSD: 'Австралийски долар / долар', EURGBP: 'Евро / паунд', EURJPY: 'Евро / йена', EURCHF: 'Евро / швейцарски франк', EURCAD: 'Евро / канадски долар', EURAUD: 'Евро / австралийски долар', AUDJPY: 'Австралийски долар / йена', USDBRL: 'Долар / бразилски реал' };
 const nm = x => NAMES[x[0]] || NAMES[x[1]] || '';
 const KIND = { COIN: 'crypto', INDEX: 'crypto', EQUITY: 'us', HK_EQUITY: 'asia', KR_EQUITY: 'asia', CN_EQUITY: 'asia', COMMODITY: 'cmd', PREMARKET: 'pre', TW_EQUITY: 'asia', FX: 'fx', FXK: 'fx' };
-const CATS = [['all', 'Всички'], ['fav', '★ Любими'], ['crypto', 'Крипто'], ['us', 'Акции САЩ'], ['asia', 'Акции Азия'], ['fx', 'Валути'], ['cmd', 'Стоки'], ['pre', 'Pre-IPO']];
+const CATS = [['all', 'Всички'], ['fav', '★ Любими'], ['crypto', 'Крипто'], ['us', 'Акции САЩ'], ['asia', 'Акции Азия'], ['cmd', 'Стоки'], ['pre', 'Pre-IPO']];
 const TAG = { crypto: 'крипто', us: 'акция', asia: 'акция', cmd: 'стока', pre: 'pre-IPO', fx: 'валута' };
 let fav = (() => { try { const v = JSON.parse(localStorage.getItem(FAV) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } })();
 let dlg = null, list = [], tick = new Map(), cat = 'all', q = '', hot = 0, shown = [], timer = 0;

@@ -2,7 +2,7 @@
 {
 const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 // ---------- currency pairs (EUR/USD, USD/JPY…): Binance futures has none, so they come from Kraken's spot FX market, in the shape the rest of the terminal expects from Binance ----------
-const FXP = new Map([['EURUSD', ['EUR/USD', 5]], ['GBPUSD', ['GBP/USD', 5]], ['USDJPY', ['USD/JPY', 3]], ['USDCHF', ['USD/CHF', 5]], ['USDCAD', ['USD/CAD', 5]], ['AUDUSD', ['AUD/USD', 5]], ['EURGBP', ['EUR/GBP', 5]], ['EURJPY', ['EUR/JPY', 3]], ['EURCHF', ['EUR/CHF', 5]], ['EURCAD', ['EUR/CAD', 5]], ['EURAUD', ['EUR/AUD', 5]], ['AUDJPY', ['AUD/JPY', 3]]]);
+const FXP = new Map();   // switched off: the pairs came from Kraken, which is a crypto exchange and not the real currency market; the adapter below stays unused until there is a proper free source by the second
 const KIV = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240, '1d': 1440 }, KBASE = { '3m': '1m', '2h': '1h', '6h': '1h', '8h': '4h', '12h': '4h', '3d': '1d', '1w': '1d', '1M': '1d' };   // Kraken's own intervals; the others are built from a smaller one
 const KMS = { '1m': 60e3, '3m': 180e3, '5m': 300e3, '15m': 900e3, '30m': 1800e3, '1h': 3600e3, '2h': 7200e3, '4h': 144e5, '6h': 216e5, '8h': 288e5, '12h': 432e5, '1d': 864e5, '3d': 2592e5 };
 const krk = async path => { const r = await fetch('https://api.kraken.com/0/public/' + path); if (!r.ok) throw new Error('Kraken ' + r.status); const j = await r.json(); if (j.error && j.error.length) throw new Error('Kraken ' + j.error[0]); return j.result; };
@@ -42,7 +42,7 @@ const SIDE = { long: 'ЛОНГ', short: 'ШОРТ' };
 const clamp = (x, a = -1, b = 1) => Math.max(a, Math.min(b, x));
 
 // ---------- the chosen contract: BTCUSDT.P by default, any Binance futures contract from the symbol window ----------
-let SYM = (() => { try { const v = localStorage.getItem('ams_sym'); return /^[A-Z0-9]{3,24}$/.test(v || '') ? v : 'BTCUSDT'; } catch (e) { return 'BTCUSDT'; } })();
+let SYM = (() => { try { const v = localStorage.getItem('ams_sym'); return /^[A-Z0-9]{3,24}$/.test(v || '') && !/^(EUR|GBP|AUD|USD)(USD|GBP|CHF|CAD|JPY|AUD)$/.test(v) ? v : 'BTCUSDT'; } catch (e) { return 'BTCUSDT'; } })();
 let PREF = {}; const readPref = () => { try { PREF = JSON.parse(localStorage.getItem('ams_ui') || '{}') || {}; } catch (e) { PREF = {}; } }; readPref();   // Settings → Графика
 const isFx = s => FXP.has(s || SYM);   // a currency pair from Kraken: spot, so no funding, no open interest, no futures order flow
 // how a contract is called on screen: a coin keeps the TradingView name of its perpetual (BTCUSDT.P); a stock, a fund or a commodity is called by its own ticker (NVDA, XAU), because "NVDAUSDT.P" reads like a mistake
@@ -52,7 +52,7 @@ const symSrc = () => { if (isFx()) return 'валута · Kraken'; const r = sy
 const isBTC = () => SYM === 'BTCUSDT';                       // the bot, the options and the recorder are for this contract only
 const btcFam = () => /^BTC(USDT|USDC|USD1?)$/.test(SYM);     // AMS (your strategy) shows only on bitcoin
 const amsOn = () => !!OV.ams && btcFam();
-let SLIST = (() => { try { const c = JSON.parse(localStorage.getItem('ams_syms') || 'null'); return c && Date.now() - c.at < 864e5 && Array.isArray(c.list) && c.list.some(x => x[3] === 'FXK') ? c.list : null; } catch (e) { return null; } })(), slistP = null;
+let SLIST = (() => { try { const c = JSON.parse(localStorage.getItem('ams_syms') || 'null'); return c && Date.now() - c.at < 864e5 && Array.isArray(c.list) && !c.list.some(x => x[3] === 'FXK') ? c.list : null; } catch (e) { return null; } })(), slistP = null;
 // every tradable perpetual: [symbol, base, quote, kind, decimals of the price]; read once a day, it is a big file
 const symbols = () => SLIST ? Promise.resolve(SLIST) : slistP || (slistP = Promise.all([api('fapi', '/fapi/v1/exchangeInfo'), fxTick().catch(() => null)]).then(([j, fx]) => {
   SLIST = j.symbols.filter(s => s.status === 'TRADING' && /PERPETUAL$/.test(s.contractType)).map(s => { const tk = String((s.filters.find(f => f.filterType === 'PRICE_FILTER') || {}).tickSize || '0.01').replace(/0+$/, ''), d = (tk.split('.')[1] || '').length; return [s.symbol, s.baseAsset, s.quoteAsset, s.underlyingType || 'COIN', d]; }).concat([...FXP].filter(([k]) => fx && fx.has(k) && +fx.get(k).quoteVolume >= 250e3).map(([k, [ws, d]]) => [k, ws.split('/')[0], ws.split('/')[1], 'FXK', d]));   // only the pairs that really trade there: a pair with a few hundred dollars a day would show a stale price
@@ -847,7 +847,7 @@ async function loadOptions(S, rv, und = 'BTCUSDT') {
       yl.push(e.slice(4, 6) + '.' + e.slice(2, 4)); }
     const fl = z.flat(), lo = fl.length ? Math.floor(Math.min(...fl) / 5) * 5 : 0, hi = fl.length ? Math.max(lo + 5, Math.ceil(Math.max(...fl) / 5) * 5) : 5;
     if (window.amsSurface) window.amsSurface.set({ xs, z, yl, lo, hi, xl: xs.map(x => ({ 10: '10Δ пут', 25: '25Δ пут', 50: 'ATM', 75: '25Δ кол', 90: '10Δ кол' })[x] || ''), xn: xs.map(x => x === 50 ? 'ATM' : x < 50 ? x + 'Δ пут' : (100 - x) + 'Δ кол') });
-    const ss = $('surfsub'); if (ss) ss.textContent = z.length ? `${z.length} падежа · Binance опции · на минута` : 'няма данни'; }
+    const ss = $('surfsub'); if (ss) ss.textContent = z.length ? `${z.length} ${z.length === 1 ? 'падеж' : 'падежа'} · Binance опции · обновено ${new Date().toLocaleTimeString('bg-BG', { timeZone: 'Europe/Sofia' })}` : 'няма данни'; }
   const all = ois.flat().map(o => { const [, e, k, t] = o.symbol.split('-'); return { e, k: +k, t, oi: +o.sumOpenInterest, m: mk.get(o.symbol) }; }).filter(o => o.oi > 0);
   const calls = all.filter(o => o.t === 'C'), puts = all.filter(o => o.t === 'P');
   if (show) dispatchEvent(new CustomEvent('ams-opt', { detail: { und, asset, rows: near.map(e => ({ e, c: calls.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0), p: puts.filter(o => o.e === e).reduce((s, o) => s + o.oi, 0) })).filter(r => r.c + r.p > 0)  } }));   // put/call by expiry for the Volatility tab (vol.js)
