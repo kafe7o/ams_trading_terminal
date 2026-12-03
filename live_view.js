@@ -370,14 +370,14 @@ cv.addEventListener('wheel', e => { e.preventDefault();
   else V.barW = Math.min(160, Math.max(3, V.barW * (e.deltaY > 0 ? 1 / 1.15 : 1.15)));
   draw(); }, { passive: false });
 const P = new Map();   // active pointers, for pinch zoom on phones
-cv.addEventListener('pointerdown', e => { if (onAxis(e) && e.pointerType !== 'touch') { V.ax = { y: e.clientY, pz: V.pz }; cv.setPointerCapture(e.pointerId); return; }   // drag the scale: up = closer, down = further
-  P.set(e.pointerId, e.clientX); V.drag = P.size === 1 ? { x: e.clientX, y: e.clientY, off: V.off, py: V.py, mouse: e.pointerType !== 'touch' } : null; if (P.size === 2) { const [a, b] = [...P.values()]; V.pinch = { d: Math.abs(a - b) || 1, w: V.barW }; } cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerdown', e => { if (onAxis(e) && !P.size) { V.ax = { y: e.clientY, pz: V.pz }; cv.setPointerCapture(e.pointerId); return; }   // drag the scale (mouse or finger): up = closer, down = further
+  P.set(e.pointerId, e.clientX); V.drag = P.size === 1 ? { x: e.clientX, y: e.clientY, off: V.off, py: V.py } : null; if (P.size === 2) { const [a, b] = [...P.values()]; V.pinch = { d: Math.abs(a - b) || 1, w: V.barW }; } cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => { if (V.ax) { V.pz = Math.min(8, Math.max(0.2, V.ax.pz * Math.exp((e.clientY - V.ax.y) / 160))); draw(); return; } cv.style.cursor = onAxis(e) ? 'ns-resize' : '';
   const r = cv.getBoundingClientRect(); V.mouse = e.pointerType === 'touch' ? null : { x: e.clientX - r.left, y: e.clientY - r.top };
   if (P.has(e.pointerId)) P.set(e.pointerId, e.clientX);
   if (V.pinch && P.size === 2) { const [a, b] = [...P.values()]; V.barW = Math.min(160, Math.max(3, V.pinch.w * (Math.abs(a - b) || 1) / V.pinch.d)); draw(); return; }
   if (V.drag) { V.off = Math.max(-5, Math.min(bars.length - 5, V.drag.off + (e.clientX - V.drag.x) / V.barW));
-    if (V.drag.mouse) V.py = V.drag.py + (e.clientY - V.drag.y) * V.ppx; }   // with the mouse the view also moves up/down; on a phone a vertical swipe stays a page scroll
+    V.py = V.drag.py + (e.clientY - V.drag.y) * V.ppx; }   // the view also moves up/down, with the mouse and with a finger (the chart never scrolled the page: touch-action none)
   draw(); });
 const up = e => { V.ax = null; P.delete(e.pointerId); V.drag = null; if (P.size < 2) V.pinch = null; draw(); };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
