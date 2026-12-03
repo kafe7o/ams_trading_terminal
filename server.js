@@ -6,6 +6,7 @@ const PORT = 8787, HOSTS = { fapi: 'fapi.binance.com', eapi: 'eapi.binance.com',
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png' };
 const auth = require('./auth.js');   // login for the cloud site; on your PC there is no login
 const live = require('./live.js'), rec = live.createRecorder({ file: path.join(__dirname, 'live_cache.json') });
+const xw = require('./xwhale.js').createX();   // китовете на BTC от Bybit, OKX, Coinbase, Bitget и Binance спот, денонощно
 const cache = new Map();   // short cache so many panels do not hammer Binance
 const paused = new Map();   // host -> until when Binance told this address to stop asking (418/429)
 async function proxy(host, rest, res) {
@@ -87,7 +88,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=3600' }); return res.end(img); }   // the logo is not a secret: the sign-in page shows it in the browser tab too
   if (pathOnly === '/health') {   // how the recorder is doing, without signing in: nothing private, only counts and states
     const w = rec.whales(Date.now()); res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    return res.end(JSON.stringify({ ver: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7), now: w.now, since: w.since, filled: w.filled, candles: w.nc, whales: w.nw, status: rec.status }));
+    return res.end(JSON.stringify({ ver: (process.env.RENDER_GIT_COMMIT || '').slice(0, 7), now: w.now, since: w.since, filled: w.filled, candles: w.nc, whales: w.nw, status: rec.status, xwhales: xw.size, xstatus: xw.status }));
   }
   if (AUTH) {
     if (pathOnly === '/login') return auth.loginRoute(req, res);
@@ -110,6 +111,10 @@ const server = http.createServer((req, res) => {
   if (/^\/whale(\?|$)/.test(req.url)) {   // the Whales tab: big market orders recorded by live.js, with the 1m candles under them
     const since = +(new URL(req.url, 'http://x').searchParams.get('since') || 0);
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(rec.whales(since)));
+  }
+  if (/^\/xwhale(\?|$)/.test(req.url)) {   // the Whales tab: big orders of the other exchanges (xwhale.js)
+    const since = +(new URL(req.url, 'http://x').searchParams.get('since') || 0);
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(xw.whales(since)));
   }
   if (req.url === '/journal' && req.method === 'POST' && !CLOUD) {   // the trade journal (journal.js) is saved next to the terminal as journal.json
     let body = ''; req.on('data', c => { body += c; if (body.length > 4e6) req.destroy(); });
@@ -153,14 +158,15 @@ if (require.main === module) (async () => {
     try { const get = async p => { const r = await fetch(me + p, { headers: { cookie }, redirect: 'manual', signal: AbortSignal.timeout(25000) }); if (r.status !== 200) throw new Error('отговор ' + r.status); return r.json(); };
       const [d, w] = await Promise.all([get('/live?since=0'), get('/whale?since=0')]), n = rec.restore(d, w);
       rec.status.carry = `пренесени от предишната версия: ${n.candles} свещи, ${n.whales} кита`; console.log(rec.status.carry);
+      try { const x = await get('/xwhale?since=0'); rec.status.carry += `, ${xw.restore(x.whale)} от другите борси`; } catch (e) { /* the previous version did not have them yet */ }
     } catch (e) { rec.status.carry = 'не се пренесоха (' + String(e.message || e).slice(0, 60) + ')'; console.log('Пренасяне: ' + rec.status.carry); }
   };
   if (CLOUD) {
-    await handoff(); live.start(rec);
+    await handoff(); live.start(rec); xw.start();
     fhProbe();
     server.listen(+process.env.PORT, '0.0.0.0', () => console.log('AMS терминал в облака на порт ' + process.env.PORT));
     const me = process.env.RENDER_EXTERNAL_URL;   // the free Render plan sleeps after 15 min without visits: knock on our own door every 10 min
     if (me) setInterval(() => fetch(me + '/ping').catch(() => {}), 10 * 60e3);
-  } else { live.start(rec); server.listen(PORT, '127.0.0.1', () => console.log(`AMS терминал: http://localhost:${PORT}  (затвори прозореца, за да го спреш)`)); }
+  } else { live.start(rec); xw.start(); server.listen(PORT, '127.0.0.1', () => console.log(`AMS терминал: http://localhost:${PORT}  (затвори прозореца, за да го спреш)`)); }
 })();
-module.exports = { server, proxy, cache, rec };
+module.exports = { server, proxy, cache, rec, xw };

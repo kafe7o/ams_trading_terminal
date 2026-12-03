@@ -1,7 +1,7 @@
 // AMS терминал - таб „Китове“: големите пазарни поръчки като кръгчета върху 1-минутните свещи,
 // нетният им натиск отгоре и списък с последните. За биткойн ги записва сървърът (live.js) и страницата ги чете от /whale;
 // за друг инструмент ги записва браузърът, докато страницата е отворена (същият записвач, пуснат от live_view.js).
-// За биткойн браузърът слуша и Bybit, OKX, Coinbase, Bitget и Binance спот, докато страницата е отворена.
+// За биткойн и Bybit, OKX, Coinbase, Bitget и Binance спот: записва ги сървърът (xwhale.js), а браузърът поема само борса, която сървърът не стига.
 {
 const root = document.querySelector('.layer[data-l="whale"]'), cv = document.getElementById('whcv');
 if (root && cv) {
@@ -12,25 +12,21 @@ if (root && cv) {
   let C = SB.C, W = SB.W, last = 0, err = '', hours = 3, span = 3 * 3600e3, off = 0, mult = 2, min = 500e3, hot = null, marks = [], drag = null, geo = null;
   const use = () => { C = S.C; W = S.W; last = S.last; err = S.err; min = S.base * mult; };   // span: how much time is on screen; off: how far back from now its right edge is
   const GREEN = '#0ecb81', RED = '#f6465d';
-  // ---------- the other exchanges for BTC (Bybit, OKX, Coinbase, Bitget, Binance spot): the browser listens while the page is open.
-  // One big order arrives there as many small fills: they are put back together (Coinbase by the taker's order id, the rest by exchange, side and millisecond).
-  const XW = new Map(), XS = { Bybit: 0, OKX: 0, Coinbase: 0, Bitget: 0, 'Binance спот': 0 }, XMIN = 100e3; let XT0 = 0; let exf = 'all';
-  const grp = new Map(); function piece(ex, key, t, side, q, p) { const k = ex + '|' + key; let g = grp.get(k); if (!g) { g = { ex, t, side, q: 0, pq: 0, at: 0 }; grp.set(k, g); } g.q += q; g.pq += p * q; g.at = Date.now(); XS[ex] = Date.now(); }
-  setInterval(() => { const now = Date.now(); for (const [k, g] of grp) if (now - g.at > (g.ex === 'Coinbase' ? 1200 : 400)) { grp.delete(k); const p = g.pq / g.q, u = p * g.q; if (u >= XMIN) XW.set(k + '|' + g.t, { t: g.t, p, q: g.q, u, side: g.side, ex: g.ex }); }
-    const cut = now - 6.5 * 3600e3; for (const [k, x] of XW) if (x.t < cut) XW.delete(k); }, 250);
-  const XWS = {}; function xopen(ex, url, sub, on) { if (XWS[ex]) return; let ws; try { ws = new WebSocket(url); } catch (e) { return; } XWS[ex] = ws;
-    ws.onopen = () => { if (sub) ws.send(JSON.stringify(sub)); }; ws.onmessage = e => { try { on(JSON.parse(e.data)); } catch (x) {} };
-    ws.onclose = () => { XWS[ex] = null; setTimeout(() => xopen(ex, url, sub, on), 5000); }; }
-  setInterval(() => { for (const [ex, ws] of Object.entries(XWS)) if (ws && ws.readyState === 1) { if (ex === 'Bitget') ws.send('ping'); if (ex === 'Bybit') ws.send('{"op":"ping"}'); } }, 20e3);   // Bybit и Bitget затварят без ping
-  let xon = false; const xstart = () => { if (xon) return; xon = true; XT0 = Date.now();
-    xopen('Bybit', 'wss://stream.bybit.com/v5/public/linear', { op: 'subscribe', args: ['publicTrade.BTCUSDT'] }, d => { if (d.topic && d.data) for (const x of d.data) piece('Bybit', x.T + x.S, +x.T, x.S === 'Buy' ? 'buy' : 'sell', +x.v, +x.p); });
-    xopen('OKX', 'wss://ws.okx.com:8443/ws/v5/public', { op: 'subscribe', args: [{ channel: 'trades', instId: 'BTC-USDT-SWAP' }] }, d => { if (d.arg && d.data) for (const x of d.data) piece('OKX', x.ts + x.side, +x.ts, x.side, +x.sz * 0.01, +x.px); });   // 1 договор = 0,01 BTC
-    xopen('Coinbase', 'wss://ws-feed.exchange.coinbase.com', { type: 'subscribe', product_ids: ['BTC-USD'], channels: ['matches'] }, d => { if (d.type === 'match') piece('Coinbase', d.taker_order_id, Date.parse(d.time), d.side === 'sell' ? 'buy' : 'sell', +d.size, +d.price); });   // side е на чакащата поръчка: купувачът е от другата страна
-    xopen('Bitget', 'wss://ws.bitget.com/v2/ws/public', { op: 'subscribe', args: [{ instType: 'USDT-FUTURES', channel: 'trade', instId: 'BTCUSDT' }] }, d => { if (d.arg && d.data) for (const x of d.data) piece('Bitget', x.ts + x.side, +x.ts, x.side, +x.size, +x.price); });
-    xopen('Binance спот', 'wss://stream.binance.com:9443/ws/btcusdt@aggTrade', null, d => { if (d.e === 'aggTrade') piece('Binance спот', d.T + (d.m ? 's' : 'b'), +d.T, d.m ? 'sell' : 'buy', +d.q, +d.p); });
-  };
-  if (matchMedia('(pointer: fine)').matches) xstart();   // на компютър от отварянето на страницата, на телефон от първото отваряне на таба (батерия)
-  const exOf = x => x.ex || 'Binance', pool = () => { const a = [...W.values()]; if (S !== SB) return a; return a.concat([...XW.values()]).filter(x => exf === 'all' || exOf(x) === exf); };
+  // ---------- the other exchanges for BTC (Bybit, OKX, Coinbase, Bitget, Binance spot): the server records them nonstop (xwhale.js, /xwhale).
+  // An exchange the server cannot reach (some block cloud servers) is recorded by this browser instead, from the moment the page opens, on a phone too.
+  const XW = new Map(), BX = window.AMSX ? window.AMSX.createX() : null, BXon = new Set(); let xsince = 0, xst = {}, xok = false, xfail = 0, xT0 = Date.now(), exf = 'all';
+  async function xpoll() {
+    try { const r = await fetch('/xwhale?since=' + xsince, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); const d = await r.json(); for (const x of d.whale) XW.set(x.k, x);
+      xsince = Math.max(0, d.now - 90e3); xst = d.status || {}; xok = true; xfail = 0; xT0 = d.since;
+      const cut = d.now - 6.5 * 3600e3; for (const [k, x] of XW) if (x.t < cut) XW.delete(k); }
+    catch (e) { xfail++; if (xfail >= 3) { xok = false; xst = {}; } }
+    if (!BX) return; const all = Object.keys(window.AMSX.XEX), need = all.filter(ex => !xok || !xst[ex] || (xst[ex].st !== 'на живо' && Date.now() - xT0 > 60e3));   // сървърът не я записва: браузърът поема
+    const add = need.filter(ex => !BXon.has(ex)), drop = [...BXon].filter(ex => !need.includes(ex)); if (add.length) { BX.start(add); add.forEach(ex => BXon.add(ex)); } if (drop.length) { BX.stop(drop); drop.forEach(ex => BXon.delete(ex)); }
+  }
+  xpoll(); setInterval(xpoll, 1000);
+  const xall = () => { const a = [...XW.values()]; if (BX) for (const x of BX.whales(0).whale) if (BXon.has(x.ex) && !XW.has(x.k)) a.push(x); return a; };
+  const xnote = () => { const srv = Object.keys(xst).filter(ex => xst[ex].st === 'на живо'), br = [...BXon]; return (srv.length ? ` · ${srv.join(', ')}: денонощно` : '') + (br.length ? ` · ${br.join(', ')}: от браузъра, докато страницата е отворена` : ''); };
+  const exOf = x => x.ex || 'Binance', pool = () => { const a = [...W.values()]; if (S !== SB) return a; return a.concat(xall()).filter(x => exf === 'all' || exOf(x) === exf); };
   function draw() {
     const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
@@ -91,8 +87,8 @@ if (root && cv) {
     else { if (!SX || SX.sym !== sym) { SX = mk(); SX.sym = sym; SX.unit = sym.replace(/USD[TC1]?$/, ''); } S = SX;
       if (x && x.sym === sym && x.rec) { try { feed(SX, x.rec.whales(SX.since), false); SX.base = x.wmin; SX.unit = x.unit; SX.pd = x.pd; SX.note = `записва се в браузъра ти от ${hm(x.t0)}, докато страницата е отворена`; } catch (e) { SX.err = 'Данните за този инструмент не се заредиха. Пробвам пак след малко.'; } }
       else { SX.err = x && x.err ? 'Данните за този инструмент не се заредиха. Пробвам пак след малко.' : 'Свързвам се с Binance…'; SX.note = ''; } }
-    if (S !== was) { off = 0; hot = null; tip.hidden = true; $('whstats').innerHTML = '<span class="skel">Зареждане…</span>'; $('whlist').innerHTML = ''; } use(); buttons(); $('whsince').textContent = S.note + (S === SB ? ` · другите борси: от ${hm(XT0)}, докато страницата е отворена` : ''); $('whexf').hidden = S !== SB;
-    if (window.amsShown ? window.amsShown('whale') : root.classList.contains('on')) { if (S === SB) xstart(); draw(); }
+    if (S !== was) { off = 0; hot = null; tip.hidden = true; $('whstats').innerHTML = '<span class="skel">Зареждане…</span>'; $('whlist').innerHTML = ''; } use(); buttons(); $('whsince').textContent = S.note + (S === SB ? xnote() : ''); $('whexf').hidden = S !== SB;
+    if (window.amsShown ? window.amsShown('whale') : root.classList.contains('on')) draw();
   }
   const MAXB = 6 * 3600e3, clamp = () => { span = Math.max(10 * 60e3, Math.min(MAXB, span)); off = Math.max(0, Math.min(MAXB - span, off)); const b = $('whnow'); if (b) b.hidden = off < 30e3;
     root.querySelectorAll('[data-wh]').forEach(x => x.classList.toggle('on', off < 30e3 && Math.abs(+x.dataset.wh * 3600e3 - span) < 1000)); };

@@ -753,6 +753,7 @@ html.i18n-wait body{visibility:hidden}
         shown = true; const b = document.createElement('div'); b.className = 'newver'; b.setAttribute('role', 'status'); b.innerHTML = '<span>Пусната е нова версия на терминала.</span><button type="button">Презареди</button>'; b.querySelector('button').addEventListener('click', () => location.reload()); document.body.appendChild(b); } catch (e) { /* без връзка: пробва пак */ } };
     setInterval(check, 30e3); document.addEventListener('visibilitychange', check); } }</script>
 <script src="vol.js"></script>
+<script src="xwhale.js"></script>
 <script src="whale.js"></script>
 <script src="market.js"></script>
 <script src="world.js"></script>
