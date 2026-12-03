@@ -82,14 +82,17 @@ const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLog
   pb.innerHTML = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.2v7.6M1.2 5h7.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
   pm.className = 'cpmenu'; pm.hidden = true; pm.setAttribute('role', 'menu');
   // on the plus the mouse has left the chart, so the chart hides its own line and price: these two stand in for them
-  const hl = document.createElement('i'), lb = document.createElement('b'); hl.className = 'cpline'; lb.className = 'cplabel'; hl.hidden = lb.hidden = true; host.append(hl, lb, pb, pm);
-  const hold = on => { hl.hidden = lb.hidden = !on; if (!on) return; const w = candles.priceScale().width(), y = parseFloat(pb.style.top) + 10; hl.style.top = y + 'px'; hl.style.right = w + 'px'; lb.style.top = (y - 9) + 'px'; lb.style.width = w + 'px'; lb.textContent = pv.toFixed(1); };
+  const hl = document.createElement('i'), lb = document.createElement('b'), vl = document.createElement('i'), tl = document.createElement('b'); let lx = null, lt = null;
+  hl.className = 'cpline'; lb.className = 'cplabel'; vl.className = 'cpvline'; tl.className = 'cptime'; hl.hidden = lb.hidden = vl.hidden = tl.hidden = true; host.append(hl, vl, lb, tl, pb, pm);
+  const hold = on => { hl.hidden = lb.hidden = !on; vl.hidden = !on || lx == null; tl.hidden = !on || lx == null || lt == null; if (!on) return; const w = candles.priceScale().width(), y = parseFloat(pb.style.top) + 10, th = chart.timeScale().height();
+    hl.style.top = y + 'px'; hl.style.right = w + 'px'; lb.style.top = (y - 9) + 'px'; lb.style.width = w + 'px'; lb.textContent = pv.toFixed(1);
+    if (lx != null) { vl.style.left = lx + 'px'; vl.style.bottom = th + 'px'; tl.style.left = lx + 'px'; tl.style.bottom = Math.max(0, th - 22) / 2 + 'px'; if (lt != null) tl.textContent = bg(lt * 1000); } };   // the hour under the chart stays too
   pb.addEventListener('pointerenter', () => hold(true)); pb.addEventListener('pointerleave', () => { if (pm.hidden) hold(false); });
   const close = () => { pm.hidden = true; pb.hidden = true; hold(false); };
   chart.subscribeCrosshairMove(p => { if (!pm.hidden || pb.matches(':hover')) return; clearTimeout(ht);
     const y = p && p.point && (p.paneIndex == null || p.paneIndex === 0) && p.point.y <= chart.panes()[0].getHeight() ? p.point.y : null, v = y == null ? null : candles.coordinateToPrice(y);
     if (v == null) { ht = setTimeout(() => { if (pm.hidden && !pb.matches(':hover')) pb.hidden = true; }, 250); return; }   // it stays while the mouse is on its way to it
-    pv = Math.round(v * 10) / 10; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; });
+    pv = Math.round(v * 10) / 10; lx = p.point.x; lt = typeof p.time === 'number' ? p.time : null; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; });
   const openMenu = at => { if (pv == null) return; const s = fmt(pv, 1), ic = d => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
     pm.innerHTML = `<button type="button" role="menuitem" data-c="alert">${ic('M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8zM6.5 14h3')}Аларма на ${s}</button><button type="button" role="menuitem" data-c="line">${ic('M2 8h12')}Хоризонтална линия на ${s}</button><hr><button type="button" role="menuitem" data-c="all">${ic('M3 4.5h10M3 8h10M3 11.5h10')}Всички аларми</button>`;
     pm.hidden = false; hold(true);
@@ -100,7 +103,8 @@ const fitRecent = () => { if (!userMoved && ovX) chart.timeScale().setVisibleLog
   // right click: the same menu at the mouse, never the browser's own menu
   host.addEventListener('contextmenu', e => { e.preventDefault(); const r = host.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     if (pm.contains(e.target) || x > chart.timeScale().width() || y > chart.panes()[0].getHeight()) return; const v = candles.coordinateToPrice(y); if (v == null) return;
-    pv = Math.round(v * 10) / 10; pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; openMenu({ x, y }); });
+    pv = Math.round(v * 10) / 10; lx = x; const lg = chart.timeScale().coordinateToLogical(x), bar = lg == null || !ovX ? null : ovX[Math.round(lg)]; lt = bar ? bar.t / 1000 : null;
+    pb.hidden = false; pb.style.top = (y - 10) + 'px'; pb.style.right = (candles.priceScale().width() + 3) + 'px'; openMenu({ x, y }); });
   pm.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = b.dataset.c;
     if (c === 'alert' && window.amsAlerts) window.amsAlerts.add(pv); else if (c === 'line' && window.amsDrawAdd) window.amsDrawAdd('hline', pv); else if (c === 'all' && window.amsAlerts) window.amsAlerts.open(); close(); });
   addEventListener('pointerdown', e => { if (!pm.hidden && !pm.contains(e.target) && !pb.contains(e.target)) close(); }, true);

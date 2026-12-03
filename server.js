@@ -127,12 +127,22 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); fs.createReadStream(f).on('error', () => { try { res.destroy(); } catch (e) {} }).pipe(res);
 });
 server.on('error', e => { if (e.code === 'EADDRINUSE') { console.log('Терминалът вече върви в друг прозорец. Този може да го затвориш.'); process.exit(0); } throw e; });
-if (require.main === module) {
-  rec.load(); live.start(rec);
+if (require.main === module) (async () => {
+  rec.load();
+  // During a deploy Render starts this new version while the previous one is still answering at the public address.
+  // Before taking over, ask it for everything it has recorded (order book heat, candles, whales, events), so a deploy does not wipe the record.
+  const handoff = async () => {
+    const me = process.env.RENDER_EXTERNAL_URL, cookie = auth.selfCookie && auth.selfCookie(); if (!me) return; if (!cookie) { rec.status.carry = 'няма акаунти, няма пренасяне'; return; }
+    try { const get = async p => { const r = await fetch(me + p, { headers: { cookie }, redirect: 'manual', signal: AbortSignal.timeout(25000) }); if (r.status !== 200) throw new Error('отговор ' + r.status); return r.json(); };
+      const [d, w] = await Promise.all([get('/live?since=0'), get('/whale?since=0')]), n = rec.restore(d, w);
+      rec.status.carry = `пренесени от предишната версия: ${n.candles} свещи, ${n.whales} кита`; console.log(rec.status.carry);
+    } catch (e) { rec.status.carry = 'не се пренесоха (' + String(e.message || e).slice(0, 60) + ')'; console.log('Пренасяне: ' + rec.status.carry); }
+  };
   if (CLOUD) {
+    await handoff(); live.start(rec);
     server.listen(+process.env.PORT, '0.0.0.0', () => console.log('AMS терминал в облака на порт ' + process.env.PORT));
     const me = process.env.RENDER_EXTERNAL_URL;   // the free Render plan sleeps after 15 min without visits: knock on our own door every 10 min
     if (me) setInterval(() => fetch(me + '/ping').catch(() => {}), 10 * 60e3);
-  } else server.listen(PORT, '127.0.0.1', () => console.log(`AMS терминал: http://localhost:${PORT}  (затвори прозореца, за да го спреш)`));
-}
+  } else { live.start(rec); server.listen(PORT, '127.0.0.1', () => console.log(`AMS терминал: http://localhost:${PORT}  (затвори прозореца, за да го спреш)`)); }
+})();
 module.exports = { server, proxy, cache, rec };

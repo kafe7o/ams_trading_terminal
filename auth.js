@@ -124,4 +124,6 @@ async function stateRoute(req, res, user) {
   } catch (e) { json(500, { error: String(e.message || e) }); }
 }
 
-module.exports = { enabled, who, loginRoute, logoutRoute, stateRoute, loadState, persist: !!KV, KEYS, nameOf: u => NAMES.get(u) || u };
+// a one-minute pass for the server itself: the new version uses it to ask the previous one for its recorded data during a deploy
+const selfCookie = () => { const u = [...USERS.keys()][0]; if (!u) return null; const b = Buffer.from(JSON.stringify({ u, e: Date.now() + 60e3 })).toString('base64url'); return COOKIE + '=' + b + '.' + sign(b); };
+module.exports = { enabled, who, selfCookie, loginRoute, logoutRoute, stateRoute, loadState, persist: !!KV, KEYS, nameOf: u => NAMES.get(u) || u };

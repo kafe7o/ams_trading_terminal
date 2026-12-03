@@ -123,7 +123,15 @@ function createRecorder(opts = {}) {
       liq = d.liq || []; ev = d.ev || []; whale = d.whale || [];
     } catch (e) { /* broken file: start fresh */ }
   }
-  return { onDepth, onTrade, onLiq, backfill, seedKlines, snapshot, whales, save, load, prune, status };
+  function restore(d, w) {   // what the previous version of the server had recorded (handed over during a deploy), in the shape of snapshot(0) and whales(0)
+    let n = 0;
+    for (const c of d.heat || []) if (!heat.has(c.t)) heat.set(c.t, { n: 1, b: new Map(c.b), a: new Map(c.a) });
+    for (const c of d.candles || []) if (!candles.has(c.t)) { candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, s]) => [k, [b, s]])) }); n++; }
+    liq = (d.liq || []).concat(liq); ev = (d.ev || []).concat(ev); if (w && Array.isArray(w.whale)) whale = w.whale.concat(whale);
+    const st = d.status || {}; if (st.since > 0 && st.since < status.since) { status.filled = st.filled || st.since; status.since = st.since; }   // the record goes on, it does not start over
+    prune(); return { candles: n, whales: whale.length };
+  }
+  return { onDepth, onTrade, onLiq, backfill, seedKlines, snapshot, whales, save, load, restore, prune, status };
 }
 
 // Live feed from Binance USDT-M futures: websocket for trades + liquidations, REST for the order book every 5 s.
