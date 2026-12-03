@@ -74,13 +74,13 @@ async function pull() {
     D = DX || (DX = mkD());
   } else { if (RX) dropX(); D = DB; }
   window.amsUnit = D !== DB && RX ? RX.unit : '';   // for the English texts: the unit takes the place of BTC
-  if (D !== was) { V.off = 0; V.pz = 1; V.ax = null; } setHint();
+  if (D !== was) { V.off = 0; V.pz = 1; V.py = 0; V.ax = null; } setHint();
   dirty = true; renderEvents(); draw();
 }
 
 // ---------- view state ----------
 const ON = (() => { try { return Object.assign({ heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }, JSON.parse(localStorage.getItem('ams_live') || '{}')); } catch { return { heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }; } })();
-const V = { tf: +(localStorage.getItem('ams_tf') || 1), barW: 12, off: 0, pz: 1, mouse: null, drag: null };
+const V = { tf: +(localStorage.getItem('ams_tf') || 1), barW: 12, off: 0, pz: 1, py: 0, ppx: 0, mouse: null, drag: null };   // py = how far the view is moved up/down, in $
 let bars = [], heatAgg = new Map(), qRef = 1;
 
 function aggregate() {   // minute data -> bars of the chosen timeframe (candles summed, order book averaged)
@@ -134,8 +134,8 @@ function paint() {
   for (let i = 0; i < n; i++) { const x = xAt(i); if (x > -bw && x < R + bw) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); } }
   let lo = Infinity, hi = -Infinity;
   for (let i = i0; i <= i1; i++) { lo = Math.min(lo, bars[i].l); hi = Math.max(hi, bars[i].h); }
-  const last = bars[n - 1].c, mid = (lo + hi) / 2, half = Math.max((hi - lo) / 2 * 1.35, last * 0.0025) * V.pz;
-  const pHi = mid + half, pLo = mid - half, Y = p => top + (pHi - p) / (pHi - pLo) * (plotB - top);
+  const last = bars[n - 1].c, mid = (lo + hi) / 2 + V.py, half = Math.max((hi - lo) / 2 * 1.35, last * 0.0025) * V.pz;
+  const pHi = mid + half, pLo = mid - half, Y = p => top + (pHi - p) / (pHi - pLo) * (plotB - top); V.ppx = (pHi - pLo) / Math.max(1, plotB - top);
   const step = D.step, px1 = (plotB - top) / (pHi - pLo) * step;   // pixels per $10 bucket
   g.save(); g.beginPath(); g.rect(0, top, R, plotB - top); g.clip();
 
@@ -352,7 +352,7 @@ function status() {
   el.innerHTML = `${dot(s.trades)} сделки ${s.trades} · ${dot(s.depth)} книга (фючърси + спот) ${s.depth} · ${dot(s.liq.startsWith('на живо') ? 'на живо' : s.liq)} ликвидации ${s.liq}${first ? ` · сноповете са записани от ${hm(first)}` : ''}`;
 }
 
-// ---------- interaction: wheel = zoom time, Shift+wheel = zoom price, drag = move, double click = reset ----------
+// ---------- interaction: wheel = zoom time, Shift+wheel = zoom price, drag = move (left/right and up/down), double click = reset ----------
 const onAxis = e => { const r = cv.getBoundingClientRect(); return e.clientX - r.left > r.width - 70; };   // the price scale on the right
 cv.addEventListener('wheel', e => { e.preventDefault();
   if (e.shiftKey || onAxis(e)) V.pz = Math.min(8, Math.max(0.2, V.pz * (e.deltaY > 0 ? 1.12 : 1 / 1.12)));
@@ -360,23 +360,25 @@ cv.addEventListener('wheel', e => { e.preventDefault();
   draw(); }, { passive: false });
 const P = new Map();   // active pointers, for pinch zoom on phones
 cv.addEventListener('pointerdown', e => { if (onAxis(e) && e.pointerType !== 'touch') { V.ax = { y: e.clientY, pz: V.pz }; cv.setPointerCapture(e.pointerId); return; }   // drag the scale: up = closer, down = further
-  P.set(e.pointerId, e.clientX); V.drag = P.size === 1 ? { x: e.clientX, off: V.off } : null; if (P.size === 2) { const [a, b] = [...P.values()]; V.pinch = { d: Math.abs(a - b) || 1, w: V.barW }; } cv.setPointerCapture(e.pointerId); });
+  P.set(e.pointerId, e.clientX); V.drag = P.size === 1 ? { x: e.clientX, y: e.clientY, off: V.off, py: V.py, mouse: e.pointerType !== 'touch' } : null; if (P.size === 2) { const [a, b] = [...P.values()]; V.pinch = { d: Math.abs(a - b) || 1, w: V.barW }; } cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => { if (V.ax) { V.pz = Math.min(8, Math.max(0.2, V.ax.pz * Math.exp((e.clientY - V.ax.y) / 160))); draw(); return; } cv.style.cursor = onAxis(e) ? 'ns-resize' : '';
   const r = cv.getBoundingClientRect(); V.mouse = e.pointerType === 'touch' ? null : { x: e.clientX - r.left, y: e.clientY - r.top };
   if (P.has(e.pointerId)) P.set(e.pointerId, e.clientX);
   if (V.pinch && P.size === 2) { const [a, b] = [...P.values()]; V.barW = Math.min(160, Math.max(3, V.pinch.w * (Math.abs(a - b) || 1) / V.pinch.d)); draw(); return; }
-  if (V.drag) V.off = Math.max(-5, Math.min(bars.length - 5, V.drag.off + (e.clientX - V.drag.x) / V.barW)); draw(); });
+  if (V.drag) { V.off = Math.max(-5, Math.min(bars.length - 5, V.drag.off + (e.clientX - V.drag.x) / V.barW));
+    if (V.drag.mouse) V.py = V.drag.py + (e.clientY - V.drag.y) * V.ppx; }   // with the mouse the view also moves up/down; on a phone a vertical swipe stays a page scroll
+  draw(); });
 const up = e => { V.ax = null; P.delete(e.pointerId); V.drag = null; if (P.size < 2) V.pinch = null; draw(); };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('pointerleave', () => { V.mouse = null; draw(); });
-cv.addEventListener('dblclick', () => { V.off = 0; V.pz = 1; V.barW = V.tf === 1 ? 12 : 16; draw(); });
+cv.addEventListener('dblclick', () => { V.off = 0; V.pz = 1; V.py = 0; V.barW = V.tf === 1 ? 12 : 16; draw(); });
 new ResizeObserver(draw).observe(host);
 
 // ---------- controls ----------
 for (const b of document.querySelectorAll('.ltg')) { b.classList.toggle('on', !!ON[b.dataset.k]); b.setAttribute('aria-pressed', !!ON[b.dataset.k]);
   b.addEventListener('click', () => { ON[b.dataset.k] = !ON[b.dataset.k]; b.classList.toggle('on', ON[b.dataset.k]); b.setAttribute('aria-pressed', ON[b.dataset.k]); try { localStorage.setItem('ams_live', JSON.stringify(ON)); } catch {} draw(); }); }
 for (const b of document.querySelectorAll('.tf[data-tf]')) { b.classList.toggle('on', +b.dataset.tf === V.tf);
-  b.addEventListener('click', () => { V.tf = +b.dataset.tf; V.off = 0; V.barW = V.tf === 1 ? 12 : 16; dirty = true; document.querySelectorAll('.tf[data-tf]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('ams_tf', V.tf); } catch {} draw(); }); }
+  b.addEventListener('click', () => { V.tf = +b.dataset.tf; V.off = 0; V.py = 0; V.barW = V.tf === 1 ? 12 : 16; dirty = true; document.querySelectorAll('.tf[data-tf]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('ams_tf', V.tf); } catch {} draw(); }); }
 function setHint() {
   const live = !host.hidden, h = $('hint'); if (!h) return;
   const t = live ? `по-ярко = повече ${unit()} в книгата · ◆ отблъскване · □ поглъщане · ● станали ликвидации в $ (червено: лонгове, зелено: шортове) · ленти вдясно = къде ще изгорят позиции, ако цената стигне дотам (оценка) · колелце = време · влачи скалата вдясно = цена · влачи = мести` + (D !== DB ? ' · за този инструмент записът върви, докато страницата е отворена' : (window.ams && window.ams.isFx && window.ams.isFx() ? ' · книгата е на BTCUSDT.P: за валутните двойки няма книга' : '') + (LOCAL || (window.AMS_CLOUD && !DB.cloudFail) ? '' : ' · на сайта книгата се трупа, докато страницата е отворена')) : ''; if (h.dataset.raw !== t) { h.dataset.raw = t; h.textContent = t; } h.hidden = !live;
