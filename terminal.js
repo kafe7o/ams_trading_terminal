@@ -937,7 +937,7 @@ function renderSkew() {   // the IV walls (from the day's open or from the price
   } else $('skewsvg').innerHTML = '';
   const rr = skew.rr;
   $('skewkv').innerHTML = [[`IV стени днес ±1σ (от ${useOpen ? 'отварянето' : 'цената сега'} ${fmt(ref)})`, `${fmt(ref - ivw.s)} – ${fmt(ref + ivw.s)}`], ['±2σ', `${fmt(ref - 2 * ivw.s)} – ${fmt(ref + 2 * ivw.s)}`],
-    ['Наклон (25Δ пут − кол)', rr == null ? 'няма делта от Binance' : `${rr >= 0 ? '+' : '−'}${fmt(Math.abs(rr), 1)} пункта`], ['Какво значи', rr == null ? '–' : rr > 1.5 ? 'путовете са по-скъпи: пазарът се пази от спад' : rr < -1.5 ? 'коловете са по-скъпи: пазарът гони нагоре' : 'балансирано']]
+    ['Наклон (25Δ пут − кол)', rr == null ? 'няма делта' : `${rr >= 0 ? '+' : '−'}${fmt(Math.abs(rr), 1)} пункта`], ['Какво значи', rr == null ? '–' : rr > 1.5 ? 'путовете са по-скъпи: пазарът се пази от спад' : rr < -1.5 ? 'коловете са по-скъпи: пазарът гони нагоре' : 'балансирано']]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
 }
 document.addEventListener('click', e => { const b = e.target.closest('#ivref button'); if (!b) return; try { localStorage.setItem('ams_ivref', b.dataset.r); } catch {} renderSkew(); setIvw(); setLines(); drawOv(); });
@@ -957,7 +957,7 @@ function gexVanna(all, S, toT, now, show = true, q1 = 1) {   // q1: how many uni
   if (show) { drawGex(S, G, Vn, flip);
   $('gexsub').textContent = flip ? `гама сменя знака около ${pk(flip)}` : '';
   $('gexkv').innerHTML = [['Обща гама', `${gexT >= 0 ? '+' : '−'}${fmt(Math.abs(gexT) / 1e6, Math.abs(gexT) < 1e6 ? 2 : 1)} млн $ / 1%`], ['Гама обръщане', flip ? pk(flip) : 'няма в обхвата'],
-    ['Vanna: IV пада 1 пункт', hasV ? `дилърите ${vexT >= 0 ? 'купуват' : 'продават'} ≈ ${fmt(Math.abs(vexT), 1)} ${U}` : 'няма делта от Binance'], ['Най-силна vanna', vTop ? `${pk(vTop[0])} · ${fmt(vTop[1], 1)} ${U}` : '–']]
+    ['Vanna: IV пада 1 пункт', hasV ? `дилърите ${vexT >= 0 ? 'купуват' : 'продават'} ≈ ${fmt(Math.abs(vexT), 1)} ${U}` : 'няма делта'], ['Най-силна vanna', vTop ? `${pk(vTop[0])} · ${fmt(vTop[1], 1)} ${U}` : '–']]
     .map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join(''); }
   const F = [];
   if (flip) F.push({ n: 'Гама обръщане', v: pk(flip), f: 'n', s: 0, w: S > flip ? 'цената е над нивото: дилърите гасят движенията, по-спокойно' : 'цената е под нивото: дилърите усилват движенията, стопът се удря по-лесно' });

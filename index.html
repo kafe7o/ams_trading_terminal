@@ -174,7 +174,7 @@ aside{counter-reset:sec;background:linear-gradient(180deg,rgba(var(--bgrgb),.85)
 section{position:relative;animation:rise .6s cubic-bezier(.2,.7,.2,1) both}
 aside section:nth-child(2){animation-delay:.06s}aside section:nth-child(3){animation-delay:.12s}aside section:nth-child(4){animation-delay:.18s}aside section:nth-child(5){animation-delay:.24s}aside section:nth-child(6){animation-delay:.3s}aside section:nth-child(7){animation-delay:.36s}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-section::before{content:"";position:absolute;left:0;top:0;width:10px;height:10px;border:solid rgba(var(--accrgb),.55);border-width:1px 0 0 1px}
+
 h2{counter-increment:sec;font:600 11.5px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--ink);display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}
 h2::before{content:counter(sec,decimal-leading-zero);color:var(--acc);font-weight:700}
 h2 .sub{font:400 11px var(--sans);text-transform:none;letter-spacing:0;margin-left:0}
@@ -316,7 +316,7 @@ header .cmdbtn+.live{margin-left:0}
 .frtab td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);font-family:var(--mono);color:var(--ink);white-space:nowrap}.frtab td small{display:block;color:var(--mute);font-size:10.5px}.frtab td.L{color:var(--up)}.frtab td.S{color:var(--dn)}.frtab td.mute{color:var(--mute);text-align:left}.frtab tfoot td{font-weight:700;border-top:1px solid var(--line2);border-bottom:0}
 .whex{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--line2);border-radius:4px;font:500 9.5px var(--mono);color:var(--mute);vertical-align:1px}.whex2{display:grid;gap:4px;margin-top:4px}.whex2 div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:baseline;padding:4px 0;border-top:1px solid var(--line);font:11.5px var(--mono)}.whex2 span{color:var(--body)}.whex2 b.L{color:var(--up)}.whex2 b.S{color:var(--dn)}.whex2 small{grid-column:1/-1;color:var(--mute);font-size:10.5px}#whexf{margin-top:6px}#whexf[hidden]{display:none}
 /* „?“ на картите и обиколката (help.js) */
-section.hashelp{position:relative}section.hashelp>.note:last-of-type{padding-right:44px}
+section.hashelp{position:relative}section.hashelp>.note:has(+ .qhelp){padding-right:44px}section.hashelp:not(:has(> .note + .qhelp)){padding-bottom:50px}
 .qhelp{position:absolute;right:14px;bottom:12px;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--panel));color:var(--acc);font:700 15px/1 var(--sans);cursor:pointer;display:grid;place-items:center;transition:transform .18s,background .18s,box-shadow .18s;z-index:2}
 .qhelp:hover,.qhelp:focus-visible{transform:scale(1.08);background:var(--acc);color:var(--onacc);box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 22%,transparent);outline:none}
 .htour{position:fixed;inset:0;z-index:300;opacity:0;transition:opacity .2s}.htour.on{opacity:1}.hshade{position:absolute;inset:0}
