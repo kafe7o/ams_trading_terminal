@@ -24,24 +24,28 @@ if (ME) {
       .then(r => { if (r.status === 401) { location.href = '/login'; return; } if (!r.ok) throw 0; return r.json(); }).then(j => { if (j && j.rev) rev = j.rev; }).catch(() => { dirty = true; timer = setTimeout(push, 15e3); });
   };
   const mark = key => { if (!KEYS.includes(key)) return; dirty = true; clearTimeout(timer); timer = setTimeout(push, 1500); };
-  Storage.prototype.setItem = function (k, v) { rawSet.call(this, k, v); if (this === LS) mark(k); };
+  const rawGet = Storage.prototype.getItem;
+  Storage.prototype.setItem = function (k, v) { const same = this === LS && rawGet.call(this, k) === String(v); rawSet.call(this, k, v); if (this === LS && !same) mark(k); };   // the same value again is not a change (no reload ping-pong between two devices)
   Storage.prototype.removeItem = function (k) { rawDel.call(this, k); if (this === LS) mark(k); };
   addEventListener('pagehide', () => push(true));
   if (dirty) timer = setTimeout(push, 3000);
   if (top) {
-    // back on this tab: if another device changed the account meanwhile, take its version (quietly; a note offers the reload)
-    const check = async () => {
+    // back on this tab: if another device changed the account meanwhile, take its version and reload by itself, no note to click.
+    // Not in the middle of work: while this device is being used (a click, a key, a scroll in the last minute) the reload waits.
+    let lastUse = 0, pending = false; for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { lastUse = Date.now(); }, { passive: true, capture: true });
+    const reload = () => { if (dirty) return; let t = 0; try { t = +sessionStorage.getItem('ams_autoreload') || 0; } catch (e) {} if (Date.now() - t < 120e3) return;   // at most once every 2 minutes
+      try { sessionStorage.setItem('ams_autoreload', Date.now()); } catch (e) {} location.reload(); };
+    const reloadWhenIdle = back => { if (back || Date.now() - lastUse > 60e3) { reload(); return; } if (!pending) { pending = true; const t = setInterval(() => { if (document.hidden || Date.now() - lastUse < 60e3) return; clearInterval(t); pending = false; reload(); }, 5e3); } };
+    const check = async back => {
       try {
         const r = await fetch('/me/state', { cache: 'no-store' }); if (r.status === 401) { location.href = '/login'; return; } if (!r.ok) return;
         const s = await r.json(); if (s.rev <= rev) return; if (s.by === id) { rev = s.rev; return; }
         if (dirty) return;   // this device has newer unsaved changes: they win
-        apply(s.k || {}); rev = s.rev;   // без презареждане: записва се тихо, ти решаваш кога да презаредиш
-        if (!document.querySelector('.newver.sync')) { const b = document.createElement('div'); b.className = 'newver sync'; b.setAttribute('role', 'status'); b.innerHTML = '<span>Има промени от друго устройство (теми, рисунки, позиции).</span><button type="button">Презареди</button><button type="button" class="nvx" aria-label="Затвори">×</button>';
-          b.querySelector('button').addEventListener('click', () => location.reload()); b.querySelector('.nvx').addEventListener('click', () => b.remove()); document.body.appendChild(b); setTimeout(() => b.remove(), 20e3); }
+        apply(s.k || {}); rev = s.rev; reloadWhenIdle(back);
       } catch (e) { /* offline */ }
     };
-    document.addEventListener('visibilitychange', () => { if (document.hidden) push(true); else check(); });
-    setInterval(() => { if (!document.hidden) check(); }, 5 * 60e3);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) push(true); else check(true); });
+    setInterval(() => { if (!document.hidden) check(false); }, 60e3);   // every minute, so the other device's change arrives soon
     window.amsFlush = () => push(true);   // the menu on the logo (index.html) calls this before signing out
   }
 }
