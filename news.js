@@ -65,7 +65,9 @@ function render() {
   if (base == null) { $('cal').innerHTML = '<p class="note">Новините идват през сървъра (START_TERMINAL.bat или облачния).</p>'; return; }
   if (!N) { $('cal').innerHTML = '<span class="skel">Зареждане…</span>'; return; }
   if (N.down) { $('cal').innerHTML = '<p class="note">Новините не се заредиха от сървъра. Пробвам пак след 5 минути.</p>'; $('news').innerHTML = ''; return; }
-  const now = Date.now(); CAL = N.cal.filter(e => e.t > now - 12 * 3600e3).sort((a, b) => a.t - b.t);
+  // a news item that has passed stays for the rest of its day and goes at 00:30 the next night (your local time)
+  const gone = t => { const d = new Date(t); d.setHours(24, 30, 0, 0); return d.getTime(); };
+  const now = Date.now(); CAL = N.cal.filter(e => now < gone(e.t)).sort((a, b) => a.t - b.t);
   const next = CAL.find(e => e.t > now && e.impact === 'High'), soon = next && next.t - now < 2 * 3600e3;
   $('cal').innerHTML = (next ? `<button type="button" class="nnext${soon ? ' soon' : ''}" data-i="${CAL.indexOf(next)}"><span>Следваща силна новина</span><b>${esc(bgTitle(next.title))}</b><em>${day(next.t)} · ${hm(next.t)} · ${left(next.t - now)}</em></button>` : '<p class="note">Тази седмица няма още силни новини за долара.</p>')
     + '<div class="ncal">' + CAL.map((e, i) => { const past = e.t <= now, hi = e.impact === 'High';
