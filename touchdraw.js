@@ -4,17 +4,17 @@
 {
 const host = document.getElementById('chart'), A = () => window.ams;
 const el = document.createElement('div'); el.className = 'tcx'; el.hidden = true;
-el.innerHTML = '<i class="tcx-h"></i><i class="tcx-v"></i><b class="tcx-d"></b><span class="tcx-p"></span><span class="tcx-hint">Мести с пръст · тап = постави</span>';
+el.innerHTML = '<i class="tcx-h"></i><i class="tcx-v"></i><span class="tcx-p"></span><span class="tcx-hint">Мести с пръст · тап = постави</span>';   // the plain cross, no dot in the middle
 host.appendChild(el);
-const [hl, vl, dot, tag] = ['.tcx-h', '.tcx-v', '.tcx-d', '.tcx-p'].map(s => el.querySelector(s));
-let cx = null, cy = null, touch = null, shown = false, was = '', pad = matchMedia('(pointer:coarse)').matches;
+const [hl, vl, tag] = ['.tcx-h', '.tcx-v', '.tcx-p'].map(s => el.querySelector(s));
+let cx = null, cy = null, touch = null, shown = false, pad = matchMedia('(pointer:coarse)').matches;
 // is a drawing tool or the position tool waiting for points? (freehand brush keeps drawing under the finger)
 const active = () => { if (window.amsPosMode && window.amsPosMode()) return true; const d = window.amsDrawTool && window.amsDrawTool(); return !!(d && !d.pointer && d.n > 0); };
 const pane = () => { try { return { w: A().chart.timeScale().width(), h: A().chart.panes()[0].getHeight() }; } catch (e) { return { w: host.clientWidth - 60, h: host.clientHeight }; } };
 const fire = (type, btn) => { const r = host.getBoundingClientRect(); host.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: r.left + cx, clientY: r.top + cy, pointerType: 'mouse', pointerId: 77, isPrimary: true, button: btn, buttons: btn === 0 ? 1 : 0 })); };
 function paint() {
   const P = pane(); cx = Math.max(2, Math.min(P.w - 2, cx)); cy = Math.max(2, Math.min(P.h - 2, cy));
-  hl.style.cssText = `top:${cy}px;width:${P.w}px`; vl.style.cssText = `left:${cx}px;height:${P.h}px`; dot.style.cssText = `left:${cx}px;top:${cy}px`;
+  hl.style.cssText = `top:${cy}px;width:${P.w}px`; vl.style.cssText = `left:${cx}px;height:${P.h}px`;
   const p = A() && A().candles ? A().candles.coordinateToPrice(cy) : null; tag.textContent = p == null ? '' : A().fmt(p, p < 10 ? 4 : p < 1000 ? 2 : 1); tag.style.cssText = `top:${cy}px;left:${P.w}px`;
   fire('pointermove', -1);   // a line being drawn follows the crosshair
 }
@@ -23,11 +23,12 @@ function show(on) {
   if (on) { const P = pane(); if (cx == null) { cx = P.w / 2; cy = P.h / 2; } A().chart.applyOptions({ handleScroll: false, handleScale: false }); paint(); }
   else { touch = null; A() && A().chart.applyOptions({ handleScroll: true, handleScale: true }); }
 }
-// the chart takes the finger from the moment a tool is picked, before the first touch: a gesture that starts while the browser
-// may still scroll the page gets cancelled by it
+// the chart takes the finger from the moment a tool is picked or a drawing/position is selected (its bar is on top), before the
+// first touch: a gesture that starts while the browser may still scroll the page gets cancelled by it, and nothing moves.
+// Nothing selected: the page scrolls as usual.
 let held = false;
-setInterval(() => { const act = active() && !!(A() && A().ovX);
-  if (act !== held) { held = act; if (act) { was = host.style.touchAction; host.style.touchAction = 'none'; } else host.style.touchAction = was; }
+setInterval(() => { const act = active() && !!(A() && A().ovX), hold = act || !!host.querySelector('.drawsel:not([hidden])');
+  if (hold !== held || (hold && host.style.touchAction !== 'none')) { held = hold; host.style.touchAction = hold ? 'none' : ''; }
   show(pad && act); }, 150);   // the tool is picked or finished elsewhere (toolbar, position buttons)
 host.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'touch' || !active() || (e.target.closest && e.target.closest('.drawsel,.drawbar,.dfly,button,input'))) return;

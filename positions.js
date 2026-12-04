@@ -38,6 +38,9 @@ function label(g, x, y, text, bg, fg = '#0a0a0a', alt) {
   g.fillStyle = bg; g.beginPath(); g.roundRect ? g.roundRect(x - w / 2, y - 10, w, 20, 4) : g.rect(x - w / 2, y - 10, w, 20); g.fill();
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y + 0.5);
 }
+// the bar of a selected drawing/position never covers what it belongs to: when that reaches the top of the chart, the bar goes to the bottom
+window.amsBarPlace = (bar, y0, y1, H) => { if (bar.hidden) return; const bh = bar.offsetHeight || 34, top = 10, low = H - bh - 10;
+  const t = Math.min(y0, y1) < top + bh + 10 && Math.max(y0, y1) < low - 10 ? low : top; if (bar._t !== t) { bar._t = t; bar.style.top = t + 'px'; } };
 window.amsPosPaint = (g, W, H) => {
   if (!A() || !A().ovX) return;
   const risk = riskNow(), mark = A().mark; PW = W;
@@ -76,6 +79,7 @@ window.amsPosPaint = (g, W, H) => {
     else if (mark) { const pl = (long ? mark - p.e : p.e - mark) * lot; mid += ` · сега ${pl >= 0 ? '+' : '−'}${f(Math.abs(pl))} $`; }
     label(g, cx, yE, mid, on ? amsC('acc') : amsA('ink', .92), on ? amsC('onacc') : amsC('bg'), short);
     if (on) {   // handles
+      window.amsBarPlace(pbar, Math.min(yT, yS, yE), Math.max(yT, yS, yE), H);
       g.fillStyle = amsC('acc'); for (const y of [yT, yE, yS]) g.fillRect(x0 - 4, y - 4, 8, 8);
       g.fillRect(x1 - 3, Math.min(yT, yS) + Math.abs(yT - yS) / 2 - 8, 6, 16);
     }

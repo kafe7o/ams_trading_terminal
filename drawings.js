@@ -204,6 +204,7 @@ window.amsDrawPaint = (g, W, H) => {
   if (!A() || !A().ovX) return;
   g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip();
   if (!O.hide) for (const d of D) paintOne(g, d, W, H, d.id === sel || d.id === hov);
+  const sd = sel && D.find(x => x.id === sel); if (sd && window.amsBarPlace) { const ys = sd.pts.map(px).filter(Boolean).map(q => q.y); if (ys.length) window.amsBarPlace(selbar, Math.min(...ys), Math.max(...ys), H); }
   for (const d of [draft, free, ruler]) if (d) paintOne(g, d, W, H, d !== ruler);
   g.restore();
 };
