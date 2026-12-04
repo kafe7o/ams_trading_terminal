@@ -11,7 +11,7 @@ const loadFor = s => { try { return s === 'BTCUSDT' ? JSON.parse(localStorage.ge
 let P = loadFor(csym);
 let mode = null, sel = null, drag = null, hover = null, hovId = null;   // like TradingView: texts only when selected or under the mouse
 const save = () => { try { if (csym === 'BTCUSDT') localStorage.setItem(KEY, JSON.stringify(P)); else { const m = JSON.parse(localStorage.getItem(KEYX) || '{}'); if (P.length) m[csym] = P; else delete m[csym]; localStorage.setItem(KEYX, JSON.stringify(m)); } } catch {} };
-addEventListener('ams-sym', e => { csym = e.detail; P = loadFor(csym); sel = null; if (A() && A().redraw) A().redraw(); });
+addEventListener('ams-sym', e => { csym = e.detail; P = loadFor(csym); setSel(null); if (A() && A().redraw) A().redraw(); });
 const ts = () => A().chart.timeScale();
 const idxOf = t => { const X = A().ovX; if (!X) return null; let lo = 0, hi = X.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (X[m].t < t) lo = m + 1; else hi = m; } return lo; };
 const riskNow = () => A().CFG.risk[A().myStep()];
@@ -32,8 +32,9 @@ function outcome(p, i) {   // did price reach the target or the stop first after
   return null;
 }
 let PW = 0;   // pane width, so labels never leave the chart
-function label(g, x, y, text, bg, fg = '#0a0a0a') {
-  g.font = '600 11px JetBrains Mono, Consolas, monospace'; const w = g.measureText(text).width + 12; x = Math.max(w / 2 + 4, Math.min(PW - w / 2 - 4, x));
+function label(g, x, y, text, bg, fg = '#0a0a0a', alt) {
+  g.font = '600 11px JetBrains Mono, Consolas, monospace'; let w = g.measureText(text).width + 12;
+  if (alt && w > PW - 8) { text = alt; w = g.measureText(text).width + 12; }   // on a narrow screen the short version, so nothing runs off the chart x = Math.max(w / 2 + 4, Math.min(PW - w / 2 - 4, x));
   g.fillStyle = bg; g.beginPath(); g.roundRect ? g.roundRect(x - w / 2, y - 10, w, 20, 4) : g.rect(x - w / 2, y - 10, w, 20); g.fill();
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y + 0.5);
 }
@@ -66,13 +67,14 @@ window.amsPosPaint = (g, W, H) => {
     }
     if (!on && hovId !== p.id) { g.restore(); continue; }
     const cx = (x0 + x1) / 2, pctT = (p.tp / p.e - 1) * 100, pctS = (p.sl / p.e - 1) * 100;
-    label(g, cx, long ? yT - 14 : yT + 14, `Цел ${f(p.tp)} (${pctT >= 0 ? '+' : ''}${f(pctT, 2)}%) · +${f(risk * rr)} $`, '#0ecb81');
-    label(g, cx, long ? yS + 14 : yS - 14, `Стоп ${f(p.sl)} (${pctS >= 0 ? '+' : ''}${f(pctS, 2)}%) · −${f(risk)} $`, '#f6465d', '#fff');
-    let mid = `${long ? 'ЛОНГ' : 'ШОРТ'} ${f(p.e)} · ${f(lot, 2)} BTC · R:R ${f(rr, 2)}`;
+    label(g, cx, long ? yT - 14 : yT + 14, `Цел ${f(p.tp)} (${pctT >= 0 ? '+' : ''}${f(pctT, 2)}%) · +${f(risk * rr)} $`, '#0ecb81', undefined, `Цел ${f(p.tp)} · +${f(risk * rr)} $`);
+    label(g, cx, long ? yS + 14 : yS - 14, `Стоп ${f(p.sl)} (${pctS >= 0 ? '+' : ''}${f(pctS, 2)}%) · −${f(risk)} $`, '#f6465d', '#fff', `Стоп ${f(p.sl)} · −${f(risk)} $`);
+    let mid = `${long ? 'ЛОНГ' : 'ШОРТ'} ${f(p.e)} · ${f(lot, 2)} BTC · R:R ${f(rr, 2)}`, short = `${long ? 'ЛОНГ' : 'ШОРТ'} ${f(p.e)} · R:R ${f(rr, 2)}`;
+    if (o) short += o.k === 'target' ? ' · ЦЕЛ ✓' : ' · СТОП ✗';
     if (o) mid += o.k === 'target' ? ` · ЦЕЛ ✓ +${f(risk * rr)} $` : ` · СТОП ✗ −${f(risk)} $`;
     else if (q.i + p.w < A().ovX.length - 1) mid += ' · не стигна нито цел, нито стоп';
     else if (mark) { const pl = (long ? mark - p.e : p.e - mark) * lot; mid += ` · сега ${pl >= 0 ? '+' : '−'}${f(Math.abs(pl))} $`; }
-    label(g, cx, yE, mid, on ? amsC('acc') : amsA('ink', .92), on ? amsC('onacc') : amsC('bg'));
+    label(g, cx, yE, mid, on ? amsC('acc') : amsA('ink', .92), on ? amsC('onacc') : amsC('bg'), short);
     if (on) {   // handles
       g.fillStyle = amsC('acc'); for (const y of [yT, yE, yS]) g.fillRect(x0 - 4, y - 4, 8, 8);
       g.fillRect(x1 - 3, Math.min(yT, yS) + Math.abs(yT - yS) / 2 - 8, 6, 16);
@@ -83,16 +85,29 @@ window.amsPosPaint = (g, W, H) => {
 
 // ---------- mouse: place, select, drag ----------
 const host = $('chart');
+// like TradingView: a selected position gets a small bar on top - reverse it (long <-> short) or delete it
+const pbar = document.createElement('div'); pbar.className = 'drawsel possel'; pbar.hidden = true;
+pbar.innerHTML = '<button type="button" class="dsw" data-rev title="Обърни: лонг ↔ шорт">Обърни</button><button type="button" data-del title="Изтрий (Delete)" aria-label="Изтрий позицията">✕ Изтрий</button>';
+host.appendChild(pbar); for (const ev of ['pointerdown', 'mousedown', 'wheel', 'dblclick']) pbar.addEventListener(ev, e => e.stopPropagation());
+function setSel(v) { sel = v; pbar.hidden = !P.some(p => p.id === sel); if (v && window.amsDrawDeselect) window.amsDrawDeselect(); }
+window.amsPosDeselect = () => { if (sel) { setSel(null); A() && A().redraw(); } };
+window.amsPosMode = () => mode;
+pbar.addEventListener('click', e => { const p = P.find(x => x.id === sel); if (!p) return; e.stopPropagation();
+  if (e.target.closest('[data-del]')) { P = P.filter(x => x.id !== sel); setSel(null); }
+  else if (e.target.closest('[data-rev]')) { p.side = p.side === 'long' ? 'short' : 'long'; p.sl = 2 * p.e - p.sl; p.tp = 2 * p.e - p.tp; }   // the levels flip around the entry
+  save(); A().redraw(); });
 const pt = e => { const r = host.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+let finger = false;   // a finger gets a bigger grab area, like in TradingView's app
 function hit(m) {
+  const k = finger ? 2.4 : 1;
   for (const p of [...P].reverse()) {
     const q = geom(p); if (!q) continue;
-    const top = Math.min(q.yT, q.yS), bot = Math.max(q.yT, q.yS), inX = m.x >= q.x0 - 6 && m.x <= q.x1 + 6;
-    if (!inX || m.y < top - 8 || m.y > bot + 8) continue;
-    if (Math.abs(m.x - q.x1) <= 7) return { p, part: 'w' };
-    if (Math.abs(m.y - q.yT) <= 6) return { p, part: 'tp' };
-    if (Math.abs(m.y - q.yS) <= 6) return { p, part: 'sl' };
-    if (Math.abs(m.y - q.yE) <= 6) return { p, part: 'e' };
+    const top = Math.min(q.yT, q.yS), bot = Math.max(q.yT, q.yS), inX = m.x >= q.x0 - 6 * k && m.x <= q.x1 + 6 * k;
+    if (!inX || m.y < top - 8 * k || m.y > bot + 8 * k) continue;
+    if (Math.abs(m.x - q.x1) <= 7 * k) return { p, part: 'w' };
+    if (Math.abs(m.y - q.yT) <= 6 * k) return { p, part: 'tp' };
+    if (Math.abs(m.y - q.yS) <= 6 * k) return { p, part: 'sl' };
+    if (Math.abs(m.y - q.yE) <= 6 * k) return { p, part: 'e' };
     return { p, part: 'move' };
   }
   return null;
@@ -100,18 +115,18 @@ function hit(m) {
 const lock = on => A().chart.applyOptions({ handleScroll: !on, handleScale: !on });
 const block = e => { e.stopPropagation(); e.preventDefault(); };
 host.addEventListener('pointerdown', e => {
-  if (!A() || !A().ovX) return;
-  const m = pt(e);
+  if (!A() || !A().ovX || pbar.contains(e.target)) return;
+  finger = e.pointerType === 'touch'; const m = pt(e);
   if (mode) {   // place a new position where you clicked
     const X = A().ovX, L = A().bot && A().bot.res.last, atr = (L && L.atr) || 1000;
     const i = Math.max(0, Math.min(X.length - 1, Math.round(ts().coordinateToLogical(m.x)))), e0 = A().candles.coordinateToPrice(m.y);
     if (e0 == null) return;
     const d = 1.75 * atr, long = mode === 'long', p = { id: Date.now(), side: mode, t: X[i].t, w: 20, e: Math.round(e0), sl: Math.round(long ? e0 - d : e0 + d), tp: Math.round(long ? e0 + 2 * d : e0 - 2 * d) };
-    P.push(p); sel = p.id; setMode(null); save(); A().redraw(); block(e); return;
+    P.push(p); setMode(null); setSel(p.id); save(); A().redraw(); block(e); return;
   }
   const h = hit(m);
-  if (!h) { if (sel) { sel = null; A().redraw(); } return; }
-  sel = h.p.id; drag = { ...h, m0: m, p0: { ...h.p }, i0: idxOf(h.p.t) }; lock(true); host.setPointerCapture(e.pointerId); A().redraw(); block(e);
+  if (!h) { if (sel) { setSel(null); A().redraw(); } return; }
+  setSel(h.p.id); drag = { ...h, m0: m, p0: { ...h.p }, i0: idxOf(h.p.t) }; lock(true); host.setPointerCapture(e.pointerId); A().redraw(); block(e);
 }, true);
 host.addEventListener('pointerleave', () => { if (hovId && !drag) { hovId = null; A() && A().redraw(); } });
 host.addEventListener('pointermove', e => {
@@ -134,18 +149,18 @@ host.addEventListener('pointermove', e => {
 const end = e => { if (!drag) return; drag = null; lock(false); save(); A().redraw(); };
 host.addEventListener('pointerup', end, true); host.addEventListener('pointercancel', end, true);
 document.addEventListener('keydown', e => {
-  if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { P = P.filter(p => p.id !== sel); sel = null; save(); A().redraw(); }
-  if (e.key === 'Escape') { setMode(null); sel = null; A().redraw(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { P = P.filter(p => p.id !== sel); setSel(null); save(); A().redraw(); }
+  if (e.key === 'Escape') { setMode(null); setSel(null); A().redraw(); }
 });
 
 // ---------- buttons ----------
 function setMode(m) {
   mode = m; host.style.cursor = m ? 'crosshair' : '';
   for (const b of document.querySelectorAll('.pbtn[data-m]')) b.classList.toggle('on', b.dataset.m === m);
-  $('poshint').textContent = m ? `Кликни на графиката, където е входът за ${m === 'long' ? 'лонга' : 'шорта'}. Esc = откажи.` : '';
+  $('poshint').textContent = m && !matchMedia('(pointer:coarse)').matches ? `Кликни на графиката, където е входът за ${m === 'long' ? 'лонга' : 'шорта'}. Esc = откажи.` : '';   // on a phone the crosshair shows its own hint
 }
 for (const b of document.querySelectorAll('.pbtn[data-m]')) b.addEventListener('click', () => setMode(mode === b.dataset.m ? null : b.dataset.m));
-$('posdel').addEventListener('click', () => { if (sel) P = P.filter(p => p.id !== sel); else if (P.length && confirmClear()) P = []; sel = null; save(); setMode(null); A().redraw(); });
+$('posdel').addEventListener('click', () => { if (sel) P = P.filter(p => p.id !== sel); else if (P.length && confirmClear()) P = []; setSel(null); save(); setMode(null); A().redraw(); });
 function confirmClear() { const b = $('posdel'); if (b.dataset.arm) { delete b.dataset.arm; b.textContent = 'Изтрий'; return true; } b.dataset.arm = '1'; b.textContent = 'Пак за всички'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Изтрий'; }, 3000); return false; }
 setInterval(() => { if (P.length) A().redraw(); }, 5000);   // live P&L
 setMode(null);

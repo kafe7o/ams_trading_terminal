@@ -327,11 +327,11 @@ function editText(d) {
 const pt = e => { const r = host.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 const lock = on => A().chart.applyOptions({ handleScroll: !on, handleScale: !on });
 const block = e => { e.stopPropagation(); e.preventDefault(); };
-const ours = e => bar.contains(e.target) || selbar.contains(e.target) || (e.target.closest && e.target.closest('.cplus,.cpmenu,.cauto')) || (e.target.classList && e.target.classList.contains('drawtext'));   // clicks on the toolbar are not clicks on the chart
+const ours = e => bar.contains(e.target) || selbar.contains(e.target) || (e.target.closest && e.target.closest('.cplus,.cpmenu,.cauto,.possel,.tcx')) || (e.target.classList && e.target.classList.contains('drawtext'));   // clicks on the toolbar are not clicks on the chart
 function finish(d) {
   if (d.type === 'ruler') { ruler = d; setTool(pointer); return; }
   if (d.type === 'zoom') { const l = d.pts.map(q => logicalOf(q.t)); if (Math.abs(l[1] - l[0]) >= 3) ts().setVisibleLogicalRange({ from: Math.min(...l), to: Math.max(...l) }); setTool(pointer); return; }
-  snap(); D.push(d); sel = d.id; save(); done1(); showSel(); if (TXT.has(d.type)) editText(d);
+  snap(); D.push(d); sel = d.id; window.amsPosDeselect && window.amsPosDeselect(); save(); done1(); showSel(); if (TXT.has(d.type)) editText(d);
 }
 host.addEventListener('pointerdown', e => {
   if (e.defaultPrevented || ours(e) || !A() || !A().ovX || e.button !== 0) return;   // the position tool got it first
@@ -350,7 +350,7 @@ host.addEventListener('pointerdown', e => {
   }
   const h = hit(m);
   if (!h) { if (sel) { sel = null; showSel(); A().redraw(); } return; }
-  sel = h.d.id; showSel(); snap();
+  sel = h.d.id; window.amsPosDeselect && window.amsPosDeselect(); showSel(); snap();
   drag = { d: h.d, part: h.part, m0: m, p0: h.d.pts.map(q => ({ ...q })), l0: h.d.pts.map(q => logicalOf(q.t)), fine: h.d.type === 'brush' || h.d.type === 'marker' };
   lock(true); host.setPointerCapture(e.pointerId); A().redraw(); block(e);
 }, true);
@@ -394,5 +394,7 @@ const fit = () => { if (matchMedia('(max-width:700px)').matches) { bar.style.rem
   bar.style.setProperty('--bh', Math.max(20, Math.min(32, Math.floor(free / n) - 1)) + 'px'); };
 new ResizeObserver(fit).observe(host); fit(); window.amsDrawFit = fit;
 addEventListener('ams-sym', e => { csym = e.detail; D = loadFor(csym); sel = null; draft = free = ruler = null; undo = []; showSel(); if (A()) A().redraw(); });
+window.amsDrawDeselect = () => { if (sel) { sel = null; showSel(); A() && A().redraw(); } };   // a position was selected: only one bar on top
+window.amsDrawTool = () => ({ pointer: isPointer(tool), n: T[tool] ? T[tool][1] : 0 });   // for the finger crosshair (touchdraw.js)
 window.amsDrawAdd = (type, p) => { const X = A().ovX; if (!X || !X.length) return; snap(); D.push({ id: Date.now(), type, color: DEFC[type] || COLORS[0], pts: [{ t: X[X.length - 1].t, p }] }); save(); A().redraw(); };   // from the plus on the chart
 }
