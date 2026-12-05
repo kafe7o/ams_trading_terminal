@@ -36,7 +36,10 @@ const XEX = mkXEX({ bybit: 'BTCUSDT', okx: { id: 'BTC-USDT-SWAP', ct: 0.01 }, co
 
 // ---------- any other instrument: where else does exactly the same thing trade? Asked from the browser (each exchange's public list).
 // A name match alone is not enough (CVX is a coin on Binance and Chevron on Hyperliquid): the price there must be within 1% of the chart's.
-const ALIAS = { XAU: ['GOLD'], XAG: ['SILVER'], XPT: ['PLATINUM'], XPD: ['PALLADIUM'], CL: ['WTIOIL'], BZ: ['BRENTOIL'], SKHYNIX: ['SKHX'], SAMSUNG: ['SMSN'] };
+// the same company or commodity under another exchange's name (checked one by one on 05.12.2026; the price must still match)
+const ALIAS = { XAU: ['GOLD'], XAG: ['SILVER'], XPT: ['PLATINUM'], XPD: ['PALLADIUM'], CL: ['WTIOIL'], BZ: ['BRENTOIL'], COPPER: ['XCU'], NATGAS: ['NG'], SKHYNIX: ['SKHX'], SAMSUNG: ['SMSN'],
+  NOK: ['NOKIA'], GIGADEV: ['GIGADEVICE'], ANT: ['ANTHROPIC'], FOXCONN: ['HONHAI'], HK0700: ['TENCENTHKD', 'TENCENT'], HK1810: ['XIAOMIHKD', 'XIAOMI'], HK0992: ['LENOVOHKD', 'LENOVO'],
+  QNT: ['QUANT'], PUMP: ['PUMPFUN'], '龙虾': ['LONGXIA'], '牛来': ['NIULAI'] };
 let LS = null, LSat = 0;
 async function lists() {   // every exchange's list with prices, kept for 10 minutes
   if (LS && Date.now() - LSat < 600e3) return LS;
@@ -45,14 +48,14 @@ async function lists() {   // every exchange's list with prices, kept for 10 min
   const [byL, byS, okI, okT, okS, bg, cb, kr, db, bs, hm, hx] = await Promise.all([j('https://api.bybit.com/v5/market/tickers?category=linear'), j('https://api.bybit.com/v5/market/tickers?category=spot'),
     j('https://www.okx.com/api/v5/public/instruments?instType=SWAP'), j('https://www.okx.com/api/v5/market/tickers?instType=SWAP'), j('https://www.okx.com/api/v5/market/tickers?instType=SPOT'),
     j('https://api.bitget.com/api/v2/mix/market/tickers?productType=USDT-FUTURES'), j('https://api.exchange.coinbase.com/products'), j('https://api.kraken.com/0/public/AssetPairs'),
-    j('https://www.deribit.com/api/v2/public/get_instruments?currency=any&kind=future'), j('https://api.binance.com/api/v3/ticker/price'), hp({ type: 'metaAndAssetCtxs' }), hp({ type: 'metaAndAssetCtxs', dex: 'xyz' })]);
+    Promise.all(['USDC', 'BTC', 'ETH'].map(c => j(`https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=${c}&kind=future`))), j('https://api.binance.com/api/v3/ticker/price'), hp({ type: 'metaAndAssetCtxs' }), hp({ type: 'metaAndAssetCtxs', dex: 'xyz' })]);
   const map = (a, k, v) => new Map((a || []).map(x => [k(x), v(x)]));
   const hl = (r, pre) => { const o = new Map(); if (r) r[0].universe.forEach((u, i) => { const c = r[1][i]; if (!u.isDelisted && +c.dayNtlVlm > 0) o.set(u.name.slice(pre), +c.markPx); }); return o; };
   const okct = map(okI && okI.data, x => x.instId, x => x.ctValCcy && x.ctType === 'linear' ? +x.ctVal : 0);
   LS = { byL: map(byL && byL.result.list, x => x.symbol, x => +x.lastPrice), byS: map(byS && byS.result.list, x => x.symbol, x => +x.lastPrice),
     okT: map(okT && okT.data, x => x.instId, x => +x.last), okS: map(okS && okS.data, x => x.instId, x => +x.last), okct,
     bg: map(bg && bg.data, x => x.symbol, x => +x.lastPr), cb: new Set((cb || []).filter(x => x.status === 'online').map(x => x.id)),
-    kr: map(kr && Object.values(kr.result || {}), x => x.wsname, x => x.altname), db: new Set(((db && db.result) || []).filter(x => x.is_active !== false).map(x => x.instrument_name)),
+    kr: map(kr && Object.values(kr.result || {}), x => x.wsname, x => x.altname), db: new Map((db || []).flatMap(r => (r && r.result) || []).map(x => [x.instrument_name, +x.mark_price])),   // one request per currency, not one per instrument (Deribit limits many in a row)
     bs: map(bs, x => x.symbol, x => +x.price), hm: hl(hm, 0), hx: hl(hx, 4) };
   LSat = Date.now(); return LS;
 }
@@ -60,10 +63,12 @@ async function lists() {   // every exchange's list with prices, kept for 10 min
 async function discover(base, coin, ref) {
   const L = await lists(), j = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
   const ok = p => p > 0 && ref > 0 && Math.abs(p / ref - 1) < 0.01;
-  const names = [base, ...(ALIAS[base] || [])], k1000 = /^1000/.test(base) ? base.slice(4) : null, m = {};
+  const names = [base, ...(ALIAS[base] || [])]; if (!coin && /.X$/.test(base) && base.length > 3) names.push(base.slice(0, -1));   // Binance adds an X when a stock's ticker is taken by a coin: QNTX = QNT, BBX = BlackBerry, STXX = Seagate
+  const k1000 = /^1000/.test(base) ? base.slice(4) : null, m = {}; if (coin && k1000) names.push(k1000 + '1000');   // Bybit: SHIB1000 = 1000SHIB
   for (const n of names) {
-    if (!m.bybit && ok(L.byL.get(n + 'USDT'))) m.bybit = n + 'USDT';
-    if (!m.bitget && ok(L.bg.get(n + 'USDT'))) m.bitget = n + 'USDT';
+    for (const x of coin ? [n] : [n, n + 'STOCK']) {   // Bybit and Bitget write GMESTOCK, APPSTOCK... when the plain name is a coin
+      if (!m.bybit && ok(L.byL.get(x + 'USDT'))) m.bybit = x + 'USDT';
+      if (!m.bitget && ok(L.bg.get(x + 'USDT'))) m.bitget = x + 'USDT'; }
     if (!m.okx && L.okct.get(n + '-USDT-SWAP') > 0 && ok(L.okT.get(n + '-USDT-SWAP'))) m.okx = { id: n + '-USDT-SWAP', ct: L.okct.get(n + '-USDT-SWAP') };
     if (!m.hl) { const h = coin ? L.hm : L.hx, c = coin && k1000 ? 'k' + k1000 : n; if (ok(h.get(c))) m.hl = coin ? c : 'xyz:' + c; }
     if (coin) {
@@ -72,14 +77,13 @@ async function discover(base, coin, ref) {
       if (!m.okxSpot && ok(L.okS.get(n + '-USDT'))) m.okxSpot = n + '-USDT';
     }
   }
-  // these three lists have no prices: the price is asked for the one match
+  // these two lists have no prices: the price is asked for the one match
   const chk = async (u, f) => { try { return ok(f(await j(u))); } catch (e) { return false; } };
   const n0 = coin && k1000 ? k1000 : base, jobs = [];
   if (coin && L.cb.has(n0 + '-USD') && !k1000) jobs.push(chk(`https://api.exchange.coinbase.com/products/${n0}-USD/ticker`, d => +d.price).then(v => { if (v) m.coinbase = n0 + '-USD'; }));
   const kw = (base === 'DOGE' ? 'XDG' : base) + '/USD';
   if (coin && L.kr.has(kw)) jobs.push(chk('https://api.kraken.com/0/public/Ticker?pair=' + L.kr.get(kw), d => +Object.values(d.result)[0].c[0]).then(v => { if (v) m.kraken = base + '/USD'; }));
-  for (const n of names) for (const [id, inv] of [[n + '-PERPETUAL', true], [n + '_USDC-PERPETUAL', false]]) if (L.db.has(id)) {
-    jobs.push(chk('https://www.deribit.com/api/v2/public/ticker?instrument_name=' + id, d => +d.result.last_price).then(v => { if (v && (!m.deribit || inv)) m.deribit = { id, inv }; })); }
+  for (const n of names) for (const [id, inv] of [[n + '-PERPETUAL', true], [n + '_USDC-PERPETUAL', false]]) if (ok(L.db.get(id)) && (!m.deribit || inv)) m.deribit = { id, inv };
   await Promise.all(jobs);
   return m;
 }
