@@ -26,14 +26,15 @@ function createRecorder(opts = {}) {
   const pulled = new Map();   // minute -> BTC pulled from the book without being traded
   const addEv = e => { if (ev.some(x => x.type === e.type && x.side === e.side && x.p === e.p && e.t - x.t < 60e3)) return; ev.push(e); };
 
+  const sum = (rows) => { const m = new Map(); for (const [p, q] of rows) { const k = bk(+p); m.set(k, (m.get(k) || 0) + +q); } return m; };
+  const r3 = m => [...m].map(([k, q]) => [k, +q.toFixed(3)]);
+  function setBook(d) { book = { b: r3(sum(d.bids)), a: r3(sum(d.asks)), t: now() }; status.depth = 'на живо'; }   // "Книга сега" every second; the heat map and the events stay on their 5-second step
   function onDepth(d) {          // d: { bids: [[p, q]], asks: [[p, q]] } (strings or numbers)
     const t = minute(now()), col = heat.get(t) || { n: 0, b: new Map(), a: new Map() };
-    const sum = (rows) => { const m = new Map(); for (const [p, q] of rows) { const k = bk(+p); m.set(k, (m.get(k) || 0) + +q); } return m; };
     const B = sum(d.bids), A = sum(d.asks);
     for (const [k, q] of B) col.b.set(k, (col.b.get(k) || 0) + q);
     for (const [k, q] of A) col.a.set(k, (col.a.get(k) || 0) + q);
     col.n++; heat.set(t, col);
-    const r3 = m => [...m].map(([k, q]) => [k, +q.toFixed(3)]);
     book = { b: r3(B), a: r3(A), t: now() }; status.depth = 'на живо';
     if (prev && last) {
       const all = [...prev.b.values(), ...prev.a.values()].sort((x, y) => x - y), med = all[Math.floor(all.length / 2)] || 1, big = Math.max(25 * K, med * 6), T = now();
@@ -148,7 +149,7 @@ function createRecorder(opts = {}) {
     const st = d.status || {}; if (st.since > 0 && st.since < status.since) { status.filled = st.filled || st.since; status.since = st.since; }   // the record goes on, it does not start over
     prune(); return { candles: n, whales: whale.length };
   }
-  return { onDepth, onTrade, onLiq, backfill, seedKlines, snapshot, whales, save, load, restore, prune, status };
+  return { onDepth, setBook, onTrade, onLiq, backfill, seedKlines, snapshot, whales, save, load, restore, prune, status };
 }
 
 // Live feed from Binance USDT-M futures: websocket for trades + liquidations, REST for the order book every 5 s.
@@ -187,8 +188,8 @@ function start(rec, log = console.log, opt = {}) {   // opt.light: the website o
     // the whole book within ±2.5% of the price, and further out (to ±8%) the big walls only: a wall must not vanish from the chart just because the price ran away from it
     const mid = (bb + ba) / 2, lo = mid * 0.975, hi = mid * 1.025, flo = mid * 0.92, fhi = mid * 1.08, W = opt.wall || 20, bids = [], asks = [];
     for (const bk of [FUT, SPOT]) { for (const [p, q] of bk.b) { if (p >= lo || (p >= flo && q >= W)) bids.push([p, q]); else if (p < mid * 0.9) bk.b.delete(p); } for (const [p, q] of bk.a) { if (p <= hi || (p <= fhi && q >= W)) asks.push([p, q]); else if (p > mid * 1.1) bk.a.delete(p); } }
-    rec.onDepth({ bids, asks }); };
-  setTimeout(() => { if (!dead) depth(); }, 3000); timers.push(setInterval(depth, 5000));
+    if (++dn % 5 === 0) rec.onDepth({ bids, asks }); else rec.setBook({ bids, asks }); };
+  let dn = 4; setTimeout(() => { if (!dead) depth(); }, 3000); timers.push(setInterval(depth, 1000));   // the book every second, the heat map and the events every 5
   let ws = null, lastMsg = 0, wait = 1000;
   const connect = () => {
     if (typeof WebSocket === 'undefined') { rec.status.trades = rec.status.liq = 'нужен е по-нов Node.js'; return; }
