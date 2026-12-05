@@ -493,8 +493,9 @@ function openStream() {
   ws.onmessage = ev => { if (ws !== sock) return; let d; try { d = JSON.parse(ev.data).data; } catch (e) { return; } if (!d) return; sockAt = Date.now();
     if (d.e === 'kline') { const k = d.k; if (k.i !== CTF || d.s !== SYM || !ovX) return; forming = { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, rc: +k.c, tf: k.i };
       if (document.hidden) showForming(); else { cancelAnimationFrame(fraf); fraf = requestAnimationFrame(showForming); } }
-    else if (d.e === 'markPriceUpdate') { if (d.s === SYM) onMark(+d.p, +d.T); }
-    else if (Array.isArray(d)) for (const x of d) { const k = TKR.get(x.s); if (!k) continue; k.lastPrice = x.c; k.openPrice = x.o; k.highPrice = x.h; k.lowPrice = x.l; k.volume = x.v; k.quoteVolume = x.q; k.priceChange = String(+x.c - +x.o); k.priceChangePercent = (+x.o ? (+x.c / +x.o - 1) * 100 : 0).toFixed(3); } };
+    else if (d.e === 'markPriceUpdate') { if (d.s === SYM) { onMark(+d.p, +d.T); if (d.r !== '' && isFinite(+d.r)) $('fund').textContent = pct(+d.r * 100, 4); } }   // funding every second, as Binance shows it
+    else if (Array.isArray(d)) for (const x of d) { const k = TKR.get(x.s); if (!k) continue; k.lastPrice = x.c; k.openPrice = x.o; k.highPrice = x.h; k.lowPrice = x.l; k.volume = x.v; k.quoteVolume = x.q; k.priceChange = String(+x.c - +x.o); k.priceChangePercent = (+x.o ? (+x.c / +x.o - 1) * 100 : 0).toFixed(3);
+      if (x.s === SYM && +x.o) { const pc = (+x.c / +x.o - 1) * 100; $('chg').textContent = pct(pc); $('chg').style.color = pc >= 0 ? 'var(--up)' : 'var(--dn)'; } } };   // the 24h change every second (last price against 24 hours ago, Binance's own number)
   ws.onclose = ws.onerror = () => { if (ws === sock) sock = null; };
 }
 const startStream = () => { openStream(); setInterval(() => { const now = Date.now();   // reconnects by itself: when the timeframe changes, when the line drops, when it goes quiet

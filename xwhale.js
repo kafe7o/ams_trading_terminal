@@ -63,7 +63,7 @@ async function lists() {   // every exchange's list with prices, kept for 10 min
 async function discover(base, coin, ref) {
   const L = await lists(), j = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
   const ok = p => p > 0 && ref > 0 && Math.abs(p / ref - 1) < 0.01;
-  const names = [base, ...(ALIAS[base] || [])]; if (!coin && /.X$/.test(base) && base.length > 3) names.push(base.slice(0, -1));   // Binance adds an X when a stock's ticker is taken by a coin: QNTX = QNT, BBX = BlackBerry, STXX = Seagate
+  const names = [base, ...(ALIAS[base] || [])]; if (!coin && /..X$/.test(base)) names.push(base.slice(0, -1));   // Binance adds an X when a stock's ticker is taken by a coin: QNTX = QNT, BBX = BlackBerry, STXX = Seagate
   const k1000 = /^1000/.test(base) ? base.slice(4) : null, m = {}; if (coin && k1000) names.push(k1000 + '1000');   // Bybit: SHIB1000 = 1000SHIB
   for (const n of names) {
     for (const x of coin ? [n] : [n, n + 'STOCK']) {   // Bybit and Bitget write GMESTOCK, APPSTOCK... when the plain name is a coin
@@ -78,7 +78,7 @@ async function discover(base, coin, ref) {
     }
   }
   // these two lists have no prices: the price is asked for the one match
-  const chk = async (u, f) => { try { return ok(f(await j(u))); } catch (e) { return false; } };
+  const chk = async (u, f) => { for (let k = 0; k < 2; k++) { const d = await j(u); if (d) { try { return ok(f(d)); } catch (e) { return false; } } await new Promise(r => setTimeout(r, 800)); } return false; };   // a failed request is tried once more: it must not quietly drop the exchange
   const n0 = coin && k1000 ? k1000 : base, jobs = [];
   if (coin && L.cb.has(n0 + '-USD') && !k1000) jobs.push(chk(`https://api.exchange.coinbase.com/products/${n0}-USD/ticker`, d => +d.price).then(v => { if (v) m.coinbase = n0 + '-USD'; }));
   const kw = (base === 'DOGE' ? 'XDG' : base) + '/USD';

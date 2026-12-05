@@ -6,7 +6,7 @@
 const root = document.querySelector('.layer[data-l="whale"]'), cv = document.getElementById('whcv');
 if (root && cv) {
   const $ = id => document.getElementById(id), ctx = cv.getContext('2d'), tip = $('whtip');
-  const usd = v => v >= 1e6 ? (v / 1e6).toLocaleString('bg-BG', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' млн $' : Math.round(v / 1e3) + ' хил $';
+  const usd = v => v >= 1e6 ? (v / 1e6).toLocaleString('bg-BG', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' млн $' : v >= 500 ? Math.round(v / 1e3) + ' хил $' : Math.round(v) + ' $';
   const hm = t => new Date(t).toLocaleTimeString('bg-BG', { hour: '2-digit', minute: '2-digit' }), px = v => S === SB ? Math.round(v).toLocaleString('bg-BG') : (+v).toLocaleString('bg-BG', { minimumFractionDigits: S.pd, maximumFractionDigits: S.pd });
   const mk = () => ({ C: new Map(), W: new Map(), last: 0, since: 0, full: true, err: '', note: '', base: 250e3, unit: 'BTC', pd: 0 }), SB = mk(); let SX = null, S = SB;   // SB = bitcoin from the server (the whale alerts hang on it), SX = another contract from the browser recorder, S = the one on screen
   let C = SB.C, W = SB.W, last = 0, err = '', hours = 3, span = 3 * 3600e3, off = 0, mult = 2, min = 500e3, hot = null, marks = [], drag = null, geo = null;

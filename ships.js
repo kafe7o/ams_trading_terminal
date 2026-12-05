@@ -65,20 +65,21 @@ if (root && box) {
   function draw() {
     const [w, h] = size(), dpr = devicePixelRatio || 1; if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    const acc = css('--acc') || '#f7931a', ink = css('--ink') || '#fff', cargo = '#5b9cf6', other = light() ? 'rgba(60,60,70,.55)' : 'rgba(190,195,205,.45)', all = view.k === 'a', r = view.z >= 10 ? 7 : view.z >= 8 ? 5.5 : 4.5, old = Date.now() - 3600e3;
+    const acc = css('--acc') || '#f7931a', ink = css('--ink') || '#fff', cargo = '#5b9cf6', other = light() ? 'rgba(60,60,70,.55)' : 'rgba(190,195,205,.45)', all = view.k === 'a', r = view.z >= 10 ? 7 : view.z >= 8 ? 5.5 : 4.5, old = Date.now() - 3600e3, gone = Date.now() - 12 * 3600e3;   // over an hour without a signal: still shown where it was last heard, faded and hollow; over 12 hours: hidden
     // трасето на избрания кораб: по-старото е по-бледо, там където няма сигнал линията прекъсва
     if (sel && sel.tr && sel.tr.pts.length) { const P = sel.tr.pts.map(p => toScreen(p[0], p[1])), n = P.length; g.lineWidth = 2; g.lineCap = 'round'; g.strokeStyle = acc;
       for (let i = 1; i < n; i++) { if (sel.tr.br.has(i)) continue; g.globalAlpha = 0.25 + 0.7 * i / n; g.beginPath(); g.moveTo(P[i - 1][0], P[i - 1][1]); g.lineTo(P[i][0], P[i][1]); g.stroke(); }
       const s = SH.get(sel.id); if (s && s.lat != null && s.t > sel.tr.last) { const q = toScreen(s.lat, s.lon); g.globalAlpha = 0.95; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(P[n - 1][0], P[n - 1][1]); g.lineTo(q[0], q[1]); g.stroke(); g.setLineDash([]); }
       g.globalAlpha = 1; g.fillStyle = acc; const st = Math.max(1, Math.round(n / 40)); for (let i = 0; i < n; i += st) { g.beginPath(); g.arc(P[i][0], P[i][1], 1.6, 0, 7); g.fill(); }
       g.beginPath(); g.arc(P[0][0], P[0][1], 3.5, 0, 7); g.strokeStyle = ink; g.lineWidth = 1.2; g.stroke(); }
-    const list = []; for (const s of SH.values()) { if (s.lat == null || s.t < old || (sel && sel.id === s.id)) continue; const tk = isTanker(s); if ((sel && sel.only) || (!all && !tk)) continue; list.push([s, tk]); }
+    const list = []; for (const s of SH.values()) { if (s.lat == null || s.t < gone || (sel && sel.id === s.id)) continue; const tk = isTanker(s); if ((sel && sel.only) || (!all && !tk)) continue; list.push([s, tk]); }
     list.sort((a, b) => a[1] - b[1]);   // танкерите отгоре
     if (sel) { const s = SH.get(sel.id); if (s && s.lat != null) list.push([s, isTanker(s)]); }   // избраният най-отгоре
     for (const [s, tk] of list) { const [x, y] = toScreen(s.lat, s.lon); if (x < -10 || y < -10 || x > w + 10 || y > h + 10) { s._x = null; continue; } s._x = x; s._y = y;
       const me = sel && sel.id === s.id, c = tk ? acc : isCargo(s) ? cargo : other, rr = tk || me ? r : r * 0.75; g.fillStyle = c; g.strokeStyle = light() ? 'rgba(255,255,255,.85)' : 'rgba(0,0,0,.65)'; g.lineWidth = 1;
       const dir = s.hdg != null ? s.hdg : s.cog;
-      if (moving(s) && dir != null) { const a = dir * Math.PI / 180; g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -rr * 1.6); g.lineTo(rr * 0.9, rr); g.lineTo(-rr * 0.9, rr); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+      if (s.t < old && !me) { g.globalAlpha = 0.5; g.beginPath(); g.arc(x, y, rr * 0.72, 0, 7); g.strokeStyle = c; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1; }   // last position over an hour ago: no direction, no fill
+      else if (moving(s) && dir != null) { const a = dir * Math.PI / 180; g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -rr * 1.6); g.lineTo(rr * 0.9, rr); g.lineTo(-rr * 0.9, rr); g.closePath(); g.fill(); g.stroke(); g.restore(); }
       else { g.beginPath(); g.arc(x, y, rr * 0.72, 0, 7); g.fill(); g.stroke(); }
       if (hov === s || me) { g.beginPath(); g.arc(x, y, rr * 2.1, 0, 7); g.strokeStyle = ink; g.lineWidth = me ? 2 : 1.5; g.stroke(); } }
     shown = list; stats();
@@ -147,7 +148,7 @@ if (root && box) {
   function near(x, y) {
     let best = null, bd = 14; for (const [s] of shown) { if (s._x == null) continue; const d = Math.hypot(s._x - x, s._y - y); if (d < bd) { bd = d; best = s; } }
     if (best !== hov) { hov = best; paint(); } if (!best) { tip.hidden = true; return null; }
-    const s = best; tip.innerHTML = `<b>${esc(s.name || 'MMSI ' + s.id)}</b><span>${esc(T(kindOf(s)))}${s.sog != null ? ' · ' + num(s.sog) + ' ' + T('възела') : ''}${s.dest ? ' · → ' + esc(s.dest) : ''}</span><span class="tipk">${T('клик за профила')}</span>`;
+    const s = best; tip.innerHTML = `<b>${esc(s.name || 'MMSI ' + s.id)}</b><span>${esc(T(kindOf(s)))}${s.sog != null ? ' · ' + num(s.sog) + ' ' + T('възела') : ''}${s.dest ? ' · → ' + esc(s.dest) : ''}</span>${s.t ? `<span>${T('сигнал преди')} ${ago(s.t)}${s.t < Date.now() - 3600e3 ? ' · ' + T('позицията е стара') : ''}</span>` : ''}<span class="tipk">${T('клик за профила')}</span>`;
     tip.hidden = false; const [w] = size(); tip.style.left = Math.min(w - 230, Math.max(4, x + 14)) + 'px'; tip.style.top = Math.max(4, y - 10) + 'px'; return s;
   }
   // ---------- профилът на кораба (като в Bloomberg): данни, пътуване, трасе, следене
