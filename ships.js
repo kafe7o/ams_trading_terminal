@@ -48,7 +48,8 @@ if (root && box) {
     if (m.Name) s.name = m.Name.replace(/@+$/, '').trim(); if (m.ReportA && m.ReportA.Name) s.name = s.name || m.ReportA.Name.trim();
     const ty = m.Type != null ? m.Type : m.ReportB && m.ReportB.ShipType; if (ty) s.type = ty;
     if (m.Destination) s.dest = m.Destination.replace(/@+$/, '').trim(); if (m.MaximumStaticDraught) s.dr = m.MaximumStaticDraught; if (m.Dimension && m.Dimension.A) s.len = m.Dimension.A + m.Dimension.B;
-    if (!d.synthesized) { const now = Date.now(), g = srcName(d.source || '?'); live.push(now); let a = lag.get(g); if (!a) lag.set(g, a = []); a.push([now, now - t]); if (a.length > 300) a.shift(); }
+    // the snapshot sent right after subscribing replays old signals: they move the ships, they are not the delay
+    if (!d.synthesized && !(Date.now() - subAt < 5000 && t < subAt)) { const now = Date.now(), g = srcName(d.source || '?'); live.push(now); let a = lag.get(g); if (!a) lag.set(g, a = []); a.push([now, now - t]); if (a.length > 300) a.shift(); }
     if (d.source) src.add(srcName(d.source));
     dirty = true;
   }
@@ -101,7 +102,7 @@ if (root && box) {
     if (sel) cardNow();
   }
   // ---------- връзката: абонамент за видимата площ с запас (до 100 кв. градуса) плюс избрания кораб; снимка на последното състояние и после на живо
-  let ws = null, err = '', retry = 3e3, subB = null, subZ = 0, subSel = null, restAt = 0, restKey = '';
+  let ws = null, err = '', retry = 3e3, subB = null, subZ = 0, subSel = null, restAt = 0, restKey = '', subAt = 0;
   const r4 = v => Math.round(v * 1e4) / 1e4, clip = ([s, w, n, e]) => [Math.max(-85, s), Math.max(-180, w), Math.min(85, n), Math.min(180, e)];
   const grow = (bb, k) => { const hl = (bb[2] - bb[0]) * k / 2, ho = (bb[3] - bb[1]) * k / 2, cl = (bb[0] + bb[2]) / 2, co = (bb[1] + bb[3]) / 2; return clip([cl - hl, co - ho, cl + hl, co + ho]); };
   const areaOf = b => (b[2] - b[0]) * (b[3] - b[1]), inside = (o, i) => !!o && i[0] >= o[0] && i[1] >= o[1] && i[2] <= o[2] && i[3] <= o[3];
@@ -109,7 +110,7 @@ if (root && box) {
     const b = bounds(), vis = clip([b.s, b.w, b.n, b.e]), cut = areaOf(vis) > AREA; $('shcut').hidden = !cut;
     let bb = grow(vis, 1.5); if (areaOf(bb) > AREA) bb = grow(bb, Math.sqrt(AREA / areaOf(bb)) * 0.98); bb = bb.map(r4);
     const sid = sel ? sel.id : null, stale = cut ? subZ !== view.z || !inside(vis, subB) && !inside(subB, grow(vis, 0.5)) : !inside(subB, vis);   // при малко местене не сменя абонамента
-    if (ws && ws.readyState === 1 && (force || stale || subZ !== view.z || subSel !== sid)) { subB = bb; subZ = view.z; subSel = sid; const msg = { type: 'subscribe', bbox: [bb], snapshot: true }; if (sid) msg.mmsi = [sid]; ws.send(JSON.stringify(msg)); }
+    if (ws && ws.readyState === 1 && (force || stale || subZ !== view.z || subSel !== sid)) { subB = bb; subZ = view.z; subSel = sid; const msg = { type: 'subscribe', bbox: [bb], snapshot: true }; if (sid) msg.mmsi = [sid]; subAt = Date.now(); ws.send(JSON.stringify(msg)); }
     const key = (subB || bb).join(','); if (key !== restKey || Date.now() - restAt > 60e3) { restKey = key; restAt = Date.now(); fetch(`${API}/v1/vessels?bbox=${key}&type=80-89&kind=vessel`).then(r => r.ok ? r.json() : null).then(j => { if (j && j.features) { j.features.forEach(takeRest); paint(); } }).catch(() => {}); }
   }
   function open() {
