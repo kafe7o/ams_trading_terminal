@@ -48,7 +48,7 @@ if (root) {
     const word = imp ? (rank < 25 ? ['опциите са евтини', 'L'] : rank > 75 ? ['опциите са скъпи', 'S'] : ['опциите са в средата', '']) : (rank < 25 ? ['пазарът е спокоен', 'L'] : rank > 75 ? ['пазарът е бурен', 'S'] : ['обичайно движение', '']);
     $('ivrank').innerHTML = `<div class="vbig"><b>${num(rank, 0)}</b><span>${imp ? 'IV ранг от 100' : 'ранг от 100'}</span></div><div class="vbar"><i style="left:${Math.max(0, Math.min(100, rank))}%"></i></div>
       <div class="vends"><span>най-ниско <b>${num(lo[1])}</b> · ${day(lo[0])}</span><span>най-високо <b>${num(hi[1])}</b> · ${day(hi[0])}</span></div>
-      <div class="kv"><div><span>Перцентил</span><b>${num(pct, 0)}%</b></div><div><span>Какво значи</span><b class="${word[1]}">${word[0]}</b></div></div>
+      <div class="kv"><div><span>Перцентил</span><b>${num(pct, pct > 99 || pct < 1 ? 1 : 0)}%</b></div><div><span>Какво значи</span><b class="${word[1]}">${word[0]}</b></div></div>
       <p class="note">Ранг 0 е най-ниската волатилност за последните ${Math.round((now[0] - yr[0][0]) / 864e5)} дни, 100 е най-високата. Перцентилът казва в колко от дните волатилността е била под днешната.</p>`;
     if (imp && RV.length) { const rv = RV.at(-1)[1], ratio = cur / rv, from = now[0] - 180 * 864e5, a = DV.filter(p => p[0] >= from), b = RV.filter(p => p[0] >= from);
       $('ivrvnow').textContent = num(ratio, 2) + '×'; $('ivrvsub').textContent = `очаквана ${num(cur)} · реална за 30 дни ${num(rv)}`;
@@ -57,9 +57,9 @@ if (root) {
   }
   function renderPC() {
     const el = $('pcx'), ok = !!PC && PC.und === cur() && PC.rows.length > 0; sec('pcx').hidden = !ok; if (!ok) return; const U = PC.asset, rows = PC.rows, tc = rows.reduce((s, r) => s + r.c, 0), tp = rows.reduce((s, r) => s + r.p, 0), mx = Math.max(...rows.map(r => r.c + r.p)) || 1;
-    el.innerHTML = `<div class="kv"><div><span>Пут/кол, всички падежи</span><b>${num(tp / (tc || 1), 2)}</b></div><div><span>Отворени опции</span><b>${num(tc + tp, 0)} ${U}</b></div></div>` +
+    el.innerHTML = `<div class="kv"><div><span>Пут/кол, ${rows.length} ${rows.length === 1 ? 'падеж' : 'падежа'} до ${rows[rows.length - 1].e.slice(4, 6)}.${rows[rows.length - 1].e.slice(2, 4)}</span><b>${num(tp / (tc || 1), 2)}</b></div><div><span>Отворени опции в тях</span><b>${num(tc + tp, 0)} ${U}</b></div></div>` +
       rows.map(r => `<div class="pcr"><span>${r.e.slice(4, 6)}.${r.e.slice(2, 4)}</span><div class="pcb" style="width:${Math.max(6, (r.c + r.p) / mx * 100)}%" title="путове ${num(r.p, 0)} ${U} · колове ${num(r.c, 0)} ${U}"><i style="width:${r.p / (r.c + r.p || 1) * 100}%"></i></div><b>${num(r.p / (r.c || 1), 2)}</b></div>`).join('') +
-      '<p class="note">Червеното са путовете, зеленото коловете, дължината е колко опции има в този падеж. Над 1 значи повече путове: търси се защита от спад.</p>';
+      '<p class="note">Червеното са путовете, зеленото коловете, дължината е колко опции има в този падеж. Над 1 значи повече путове: търси се защита от спад. Падежът, който изтича до 24 часа, не е включен: тези опции изчезват утре.</p>';
   }
   async function load() { const sym = cur(), dc = DC[sym]; if (sym !== SV) { SV = sym; DV = []; RV = []; $('dvnow').textContent = '…'; $('dvchg').textContent = ''; renderPC(); }
     if (dc) { try { const end = Math.ceil(Date.now() / 3600e3) * 3600e3, j = await get('drb', `/api/v2/public/get_volatility_index_data?currency=${dc}&start_timestamp=${end - 372 * 864e5}&end_timestamp=${end}&resolution=43200`); if (sym !== cur()) return;

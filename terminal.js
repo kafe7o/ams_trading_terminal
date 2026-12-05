@@ -899,7 +899,8 @@ async function loadOptions(S, rv, und = 'BTCUSDT') {
   const dPain = pain ? (S / pain[0] - 1) * 100 : 0, days = Math.max(0, Math.round((toT(e1) - now) / 864e5));
   const gv = gexVanna(all, S, toT, now, show, main ? 1 : (btcPx || S) / S), pk = v => main ? fmt(v) : kf(v);
   if (show) { drawLadder(S, cM, pM, pain && pain[0]);
-  $('optsub').textContent = `${optSrc(und)} · ${near.length} ${near.length === 1 ? 'падеж' : 'падежа'} до ${near[near.length - 1].slice(4, 6)}.${near[near.length - 1].slice(2, 4)}`;
+  { const nz = near.filter(e => calls.some(o => o.e === e && o.oi > 0) || puts.some(o => o.e === e && o.oi > 0)), le = nz[nz.length - 1] || near[near.length - 1];   // an expiry with no open options is not counted
+    $('optsub').textContent = `${optSrc(und)} · ${nz.length} ${nz.length === 1 ? 'падеж' : 'падежа'} до ${le.slice(4, 6)}.${le.slice(2, 4)}`; }
   $('optkv').innerHTML = [['Max pain (' + e1.slice(4, 6) + '.' + e1.slice(2, 4) + ', след ' + days + ' д.)', pain ? pk(pain[0]) : '–'], ['Пут/кол', fmt(pcr, 2)],
     ['Стена кол (над цената)', cWall ? `${pk(cWall[0])} · ${fmt(cWall[1], 0)} ${asset}` : '–'], ['Стена пут (под цената)', pWall ? `${pk(pWall[0])} · ${fmt(pWall[1], 0)} ${asset}` : '–'],
     ['Гама на дилърите', `${gex >= 0 ? '+' : ''}${fmt(gex / 1e6, Math.abs(gex) < 1e6 ? 2 : 1)} млн $ / 1%`], ['Очаквана / реална волат.', `${iv ? fmt(iv, 0) : '–'}% / ${fmt(rv, 0)}%`]]
