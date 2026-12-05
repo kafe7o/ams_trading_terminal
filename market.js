@@ -40,7 +40,9 @@ if (root) {
       return `<div class="ht" data-s="${t.s}" style="left:${t.x.toFixed(1)}px;top:${t.y.toFixed(1)}px;width:${t.w.toFixed(1)}px;height:${t.h.toFixed(1)}px;background:${tone(t.c)};font-size:${fs.toFixed(1)}px" title="${t.n}: ${pct(t.c)} · цена ${t.p} · обем за 24 ч ${big(t.q)}">${show ? `<b>${t.n}</b>${t.h > 40 ? `<span>${pct(t.c)}</span>` : ''}` : ''}</div>`; }).join('');
   }
   async function loadHeat() {
-    try { const all = (window.amsTickers ? await window.amsTickers(bn) : await bn('/fapi/v1/ticker/24hr')), top = all.filter(x => /USDT$/.test(x.symbol) && !x.symbol.includes('_') && +x.quoteVolume > 0).sort((a, b) => b.quoteVolume - a.quoteVolume).slice(0, 50);
+    // only crypto: Binance also lists stocks, gold and oil as futures (NVDA, SPY, XAU, CL...), which do not belong in a crypto map or its average
+    let coin = null; try { const L = window.ams && window.ams.symbols ? await window.ams.symbols() : null; if (L) coin = new Set(L.filter(x => x[3] === 'COIN').map(x => x[0])); } catch (e) {}
+    try { const all = (window.amsTickers ? await window.amsTickers(bn) : await bn('/fapi/v1/ticker/24hr')), top = all.filter(x => /USDT$/.test(x.symbol) && !x.symbol.includes('_') && +x.quoteVolume > 0 && (!coin || coin.has(x.symbol))).sort((a, b) => b.quoteVolume - a.quoteVolume).slice(0, 50);
       tiles = top.map(x => ({ s: x.symbol, raw: x, n: x.symbol.replace(/USDT$/, '').replace(/^1000+/, ''), c: +x.priceChangePercent, q: +x.quoteVolume, p: (+x.lastPrice).toLocaleString('bg-BG', { maximumFractionDigits: 6 }), wt: Math.pow(+x.quoteVolume, 0.55) }));
       const up = tiles.filter(t => t.c > 0).length, med = [...tiles].sort((a, b) => a.c - b.c)[Math.floor(tiles.length / 2)].c, best = tiles.reduce((a, t) => t.c > a.c ? t : a), worst = tiles.reduce((a, t) => t.c < a.c ? t : a);
       $('heatsub').textContent = `топ ${tiles.length} по оборот · Binance фючърси · ${window.amsStreamLive && window.amsStreamLive() ? 'на живо' : 'на 30 сек'}`;

@@ -9,3 +9,4 @@ Object.assign(window.AMS_EN, {"Технически анализ": "Technical an
 Object.assign(window.AMS_EN, {"; по-старите свещи са от Binance, без книга": "; older candles come from Binance, without the book"});
 Object.assign(window.AMS_EN, {"свещ: от Binance, без запис на сделките": "candle: from Binance, trades not recorded", "свещ: няма сделки": "candle: no trades"});
 Object.assign(window.AMS_EN, {"Мести с пръст · тап = постави": "Move with your finger · tap = place", "Обърни": "Reverse", "Обърни: лонг ↔ шорт": "Reverse: long ↔ short", "✕ Изтрий": "✕ Delete", "Изтрий позицията": "Delete the position"});
+Object.assign(window.AMS_EN, {"Изтеглени стени за последните {0} мин: купувачи": "Walls pulled in the last {0} min: buyers", "продавачи": "sellers", "Изтеглени стени за последните {0} мин: няма": "Walls pulled in the last {0} min: none", "стена": "wall", "стени": "walls"});

@@ -63,7 +63,7 @@ async function pullActuals(ua) {
       const title = ((it.match(/<title>([^<]*)/) || [])[1] || '').trim(); if (!/^United States /.test(title)) continue;
       const t = Date.parse((it.match(/<pubDate>([^<]*)/) || [])[1] || ''), td = [...dec((it.match(/<description>([\s\S]*?)<\/description>/) || [])[1] || '').matchAll(/<td>([\s\S]*?)<\/td>/g)].map(m => m[1].replace(/<[^>]*>/g, '').trim());
       if (!isFinite(t) || td.length < 5) continue;
-      mfx.set(t + '|' + title, { t, title: title.replace(/^United States /, ''), previous: td[2], consensus: td[3], actual: td[4] });
+      const name = title.replace(/^United States /, ''); mfx.set(t + '|' + name, { t, title: name, previous: td[2], consensus: td[3], actual: td[4] });
     }
     for (const [k, v] of mfx) if (v.t < Date.now() - 9 * 864e5) mfx.delete(k);
     ncache.actErr = '';
@@ -168,6 +168,8 @@ if (require.main === module) (async () => {
       const [d, w] = await Promise.all([get('/live?since=0'), get('/whale?since=0')]), n = rec.restore(d, w);
       rec.status.carry = `пренесени от предишната версия: ${n.candles} свещи, ${n.whales} кита`; console.log(rec.status.carry);
       try { const x = await get('/xwhale?since=0'); rec.status.carry += `, ${xw.restore(x.whale)} от другите борси`; } catch (e) { /* the previous version did not have them yet */ }
+      // the actual numbers of the news: Myfxbook shows only today's, so without this a deploy the day after a release lost them (NFP, unemployment...)
+      try { const n = await get('/news'); for (const v of n.act || []) if (v && v.t && v.title && !mfx.has(v.t + '|' + v.title)) mfx.set(v.t + '|' + v.title, v); } catch (e) {}
       try { const h = await get('/health'); rec.status.carryLog = [`${new Date().toISOString().slice(11, 16)} от ${h.ver || '?'} (вървеше ${Math.round(((h.proc && h.proc.up) || 0) / 60)} мин): ${rec.status.carry}, опит ${k}`].concat((h.status && h.status.carryLog) || []).slice(0, 6); } catch (e) {}
       return true;
     } catch (e) { rec.status.carry = 'не се пренесоха (' + String(e.message || e).slice(0, 60) + `, опит ${k})`; console.log('Пренасяне: ' + rec.status.carry);

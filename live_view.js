@@ -4,6 +4,8 @@
 const $ = id => document.getElementById(id);
 const fmt = (n, d = 0) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('bg-BG', { minimumFractionDigits: d, maximumFractionDigits: d });
 const hm = t => new Date(t).toLocaleTimeString('bg-BG', { timeZone: 'Europe/Sofia', hour: '2-digit', minute: '2-digit' });
+const dm = t => new Date(t).toLocaleDateString('bg-BG', { timeZone: 'Europe/Sofia', day: '2-digit', month: '2-digit' }).replace(/\.$/, '');
+const tl = t => V.tf >= 1440 ? dm(t) : V.tf >= 240 ? dm(t) + ' ' + hm(t) : hm(t);   // time axis: the date on the big timeframes
 const usd = x => x >= 1e6 ? fmt(x / 1e6, 1) + ' млн $' : fmt(x / 1e3, 0) + ' хил. $';
 const qf = q => q >= 100 ? fmt(q, 0) : q >= 10 ? fmt(q, 1) : fmt(q, 2);
 const qc = q => q >= 1e6 ? fmt(q / 1e6, 1) + 'М' : q >= 1e4 ? fmt(q / 1e3, 0) + 'к' : qf(q);   // short, for the cells of the footprint and the labels on the chart
@@ -11,7 +13,7 @@ const host = $('live'), cv = document.createElement('canvas'), g = cv.getContext
 cv.setAttribute('aria-label', 'Снопове на живо: топлинна карта на ордерите, footprint и ликвидации'); cv.setAttribute('role', 'img'); host.appendChild(cv);
 
 // ---------- data: BTC from your server (recorded day and night); any other contract from a recorder that runs here in the browser ----------
-const mkD = () => ({ ev: [], evKey: new Set(), pull: null, heat: new Map(), candles: new Map(), liq: [], liqKey: new Set(), book: { b: [], a: [] }, status: null, step: 10, since: 0, ok: null });
+const mkD = () => ({ ev: [], evKey: new Set(), pull: null, heat: new Map(), heat5: new Map(), candles: new Map(), liq: [], liqKey: new Set(), book: { b: [], a: [] }, status: null, step: 10, since: 0, ok: null });
 const DB = mkD(); let DX = null, D = DB;   // DB = bitcoin (the bot's panel and the walls on the chart always read it); D = what this view shows
 let dirty = true;
 const LOCAL = /localhost|127\.0\.0\.1/.test(location.hostname), BTC = 'BTCUSDT';
@@ -33,13 +35,14 @@ async function startX(sym) {
     const ratio = tb && ts && +tb.quoteVolume > 0 ? Math.max(0.01, Math.min(1, +ts.quoteVolume / +tb.quoteVolume)) : 0.05;   // how liquid it is next to BTC
     me.unit = row[1]; me.pd = row[4]; me.sd = Math.max(0, Math.min(row[4], Math.ceil(-Math.log10(step) - 1e-9))); me.K = (+(tb && tb.lastPrice) || A.last(BTC) || 0) / price * ratio; me.wmin = ratio >= 0.8 ? 250e3 : ratio >= 0.3 ? 100e3 : ratio >= 0.1 ? 50e3 : 25e3;   // what counts as a whale here
     me.rec = AMSLive.createRecorder({ step, scale: me.K, minQty: 0, wmin: me.wmin, pdec: row[4] }); me.t0 = Date.now();
-    me.run = AMSLive.start(me.rec, () => {}, { light: true, sym, backfill: true });
+    me.run = AMSLive.start(me.rec, () => {}, { light: true, sym, backfill: true, wall: 20 * me.K });   // a wall as big as 20 BTC is in the bitcoin book
   } catch (e) { me.err = e.message; setTimeout(() => { if (RX === me) RX = null; }, 15e3); }   // no price yet or no network: tried again in 15 s
 }
 const X = () => D !== DB && RX && RX.rec ? RX : null;
 const unit = () => D !== DB && RX ? RX.unit : 'BTC', pb = p => { const x = X(); return fmt(p, x ? x.sd : 0); }, pl = p => { const x = X(); return fmt(p, x ? x.pd : 1); };
 function take(S, s, shown) {   // what came since the last read goes into the store
   for (const c of s.heat) S.heat.set(c.t, { b: new Map(c.b), a: new Map(c.a) });
+  for (const c of s.heat5 || []) S.heat5.set(c.t, { b: new Map(c.b), a: new Map(c.a) });   // older than 6 hours, in 5-minute columns
   for (const c of s.candles) S.candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, x]) => [k, [b, x]])) });
   for (const x of s.liq) { const k = x.t + ':' + x.p + ':' + x.q; if (!S.liqKey.has(k)) { S.liqKey.add(k); S.liq.push(x); } }
   const fresh = [];
@@ -48,6 +51,7 @@ function take(S, s, shown) {   // what came since the last read goes into the st
   S.ev = S.ev.filter(e => e.t >= s.now - 24 * 3600e3); S.pull = s.pull || null;
   const cut = s.now - 6 * 3600e3;
   for (const t of S.heat.keys()) if (t < cut) S.heat.delete(t);
+  for (const t of S.heat5.keys()) if (t < s.now - 24 * 3600e3) S.heat5.delete(t);
   for (const t of S.candles.keys()) if (t < cut) S.candles.delete(t);
   if (S.liq.length > 5000) S.liq = S.liq.slice(-5000);
   S.book = s.book; S.status = s.status; S.step = s.step; S.since = s.now; S.ok = true;
@@ -82,11 +86,14 @@ async function pull() {
 const ON = (() => { try { return Object.assign({ heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }, JSON.parse(localStorage.getItem('ams_live') || '{}')); } catch { return { heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }; } })();
 const V = { tf: +(localStorage.getItem('ams_tf') || 1), barW: 12, off: 0, pz: 1, py: 0, ppx: 0, mouse: null, drag: null };   // py = how far the view is moved up/down, in $
 let bars = [], heatAgg = new Map(), qRef = 1;
+let FINE = [], fineR = 0;   // [time, { b, a }] slices of fineRes() minutes
+// how many minutes one slice of the heatmap covers: at least ~2 px wide, and a whole number of slices per candle
+const fineRes = () => { const need = 2 * V.tf / Math.max(1, V.barW); return [1, 2, 3, 5, 10, 15, 20, 30, 60, 120, 180, 240, 360, 480, 720, 1440].find(r => r >= need && V.tf % r === 0) || V.tf; };
 // The server keeps the order book and candles only for the last 6 hours (memory on the free plan). Older candles of the chosen timeframe
 // come straight from Binance, so the chart is full; they have no heatmap and no footprint, because nothing was recorded then.
 const HIST = new Map(), histAt = new Map();
 async function loadHist(tf) { if (Date.now() - (histAt.get(tf) || 0) < 5 * 60e3) return; histAt.set(tf, Date.now());
-  try { const a = await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${BTC}&interval=${tf}m&limit=1000`).then(r => r.json()); if (!Array.isArray(a)) return;
+  try { const a = await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${BTC}&interval=${tf >= 1440 ? tf / 1440 + 'd' : tf >= 60 ? tf / 60 + 'h' : tf + 'm'}&limit=1000`).then(r => r.json()); if (!Array.isArray(a)) return;
     HIST.set(tf, a.map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }))); dirty = true; draw(); } catch (e) { histAt.delete(tf); } }
 
 function aggregate() {   // minute data -> bars of the chosen timeframe (candles summed, order book averaged)
@@ -102,12 +109,14 @@ function aggregate() {   // minute data -> bars of the chosen timeframe (candles
   const first = C.size ? Math.min(...C.keys()) : Infinity;
   for (const k of HIST.get(V.tf) || []) { const x = C.get(k.t); if (!x) C.set(k.t, { t: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v, fp: new Map(), hasFp: false, hist: true });
     else if (k.t === first) { x.o = k.o; x.h = Math.max(x.h, k.h); x.l = Math.min(x.l, k.l); } }
-  for (const [t0, col] of D.heat) {
-    const t = Math.floor(t0 / ms) * ms; let x = H.get(t);
-    if (!x) { x = { n: 0, b: new Map(), a: new Map() }; H.set(t, x); }
-    x.n++; for (const [k, q] of col.b) x.b.set(k, (x.b.get(k) || 0) + q); for (const [k, q] of col.a) x.a.set(k, (x.a.get(k) || 0) + q);
-  }
-  for (const x of H.values()) { for (const m of [x.b, x.a]) for (const [k, q] of m) m.set(k, q / x.n); }
+  // the book of each bar (for the hover box and the brightness scale) and, for drawing, of each small slice of time (FINE): an order that
+  // stands for hours is then one line through all the candles, not a block per candle
+  const add = (M, t, col, w) => { let x = M.get(t); if (!x) { x = { n: 0, b: new Map(), a: new Map() }; M.set(t, x); } x.n += w; for (const sd of ['b', 'a']) for (const [k, q] of col[sd]) x[sd].set(k, (x[sd].get(k) || 0) + q * w); };
+  const r = fineRes(), F = new Map(), rm = r * 60e3;
+  for (const [t0, col] of D.heat) { add(H, Math.floor(t0 / ms) * ms, col, 1); add(F, Math.floor(t0 / rm) * rm, col, 1); }
+  for (const [t0, col] of D.heat5) { if (D.heat.has(t0)) continue; add(H, Math.floor(t0 / ms) * ms, col, 5); for (let u = t0; u < t0 + 300e3; u += 60e3) add(F, Math.floor(u / rm) * rm, col, 1); }
+  for (const M of [H, F]) for (const x of M.values()) { for (const m of [x.b, x.a]) for (const [k, q] of m) m.set(k, q / x.n); }
+  FINE = [...F].sort((a, b) => a[0] - b[0]); fineR = r;
   bars = [...C.values()].sort((a, b) => a.t - b.t);
   for (const b of bars) { let buy = 0, sell = 0, poc = null, pv = -1; for (const [k, f] of b.fp) { buy += f[0]; sell += f[1]; if (f[0] + f[1] > pv) { pv = f[0] + f[1]; poc = k; } } b.buy = buy; b.sell = sell; b.poc = poc; }
   heatAgg = H; dirty = false;
@@ -159,14 +168,17 @@ function paint() {
     const den = Math.log1p(Math.max(qRef / qMed, 1.5)), dim = ON.fp && bw >= 64 ? 0.55 : 1;
     // the typical level stays dark ember; only what stands out from the median glows, the biggest walls burn white
     var lvl = q => Math.min(255, Math.round(255 * dim * (q <= qMed ? 0.28 * q / qMed : 0.28 + 0.72 * Math.min(1, (q - qMed) / Math.max(1e-9, qRef - qMed)))));
-    for (let i = i0; i <= i1; i++) {
-      const c = heatAgg.get(bars[i].t); if (!c) continue; const x = xAt(i) - bw / 2;
-      for (const m of [c.b, c.a]) for (const [k, q] of m) {
-        if (k < pLo - step || k > pHi + step) continue;
-        g.fillStyle = LUT[lvl(q)];
-        g.fillRect(x, Y(k + step / 2), bw + 0.6, Math.max(1, px1));
-      }
-    }
+    if (fineR !== fineRes()) aggregate();   // zoomed: the slices are rebuilt to stay ~2 px wide
+    const ms = V.tf * 60e3, rm = fineR * 60e3, tA = bars[i0].t, tB = bars[i1].t + ms, bi = new Map(); for (let i = i0; i <= i1; i++) bi.set(bars[i].t, i);
+    const xT = t => { const b0 = Math.floor(t / ms) * ms, i = bi.get(b0); return i == null ? null : xAt(i) - bw / 2 + (t - b0) / ms * bw; }, sw = rm / ms * bw;
+    const run = new Map(), flush = (k, r) => { g.fillStyle = LUT[r.L]; g.fillRect(r.x0, Y(k + step / 2), r.x1 - r.x0 + 0.6, Math.max(1, px1)); };
+    for (const [t, c] of FINE) { if (t + rm <= tA || t >= tB) continue; const x = xT(t); if (x == null) continue;
+      const seen = new Set();
+      for (const m of [c.b, c.a]) for (const [k, q] of m) { if (k < pLo - step || k > pHi + step) continue;
+        const L = lvl(q) & ~3, key = (m === c.b ? 'b' : 'a') + k, r = run.get(key); seen.add(key);   // a level that keeps the same brightness is one long rectangle
+        if (r && r.L === L && Math.abs(r.x1 - x) < 1.5) r.x1 = x + sw; else { if (r) flush(r.k, r); run.set(key, { k, L, x0: x, x1: x + sw }); } }
+      for (const [key, r] of run) if (!seen.has(key)) { flush(r.k, r); run.delete(key); } }
+    for (const r of run.values()) flush(r.k, r);
   }
   // grid
   const pStep = niceStep((pHi - pLo) / Math.max(3, (plotB - top) / 56));
@@ -296,8 +308,8 @@ function paint() {
   const up = last >= bars[n - 1].o; g.fillStyle = up ? '#0ecb81' : '#f6465d'; g.fillRect(W - AX + 1, yl - 9, AX - 1, 18); g.fillStyle = amsC('bg'); g.fillText(pl(last), W - AX + 5, yl);
   // time axis
   g.fillStyle = amsC('mute'); g.textAlign = 'center';
-  const every = Math.max(1, Math.ceil(80 / bw));
-  for (let i = i0; i <= i1; i++) if (Math.floor(bars[i].t / (V.tf * 60e3)) % every === 0) { const x = xAt(i); if (x > 20 && x < R - 20) g.fillText(hm(bars[i].t), x, H - AB / 2); }
+  const every = Math.max(1, Math.ceil((V.tf >= 240 && V.tf < 1440 ? 110 : 80) / bw));
+  for (let i = i0; i <= i1; i++) if (Math.floor(bars[i].t / (V.tf * 60e3)) % every === 0) { const x = xAt(i); if (x > 20 && x < R - 20) g.fillText(tl(bars[i].t), x, H - AB / 2); }
 
   // crosshair + what is at that price
   const M = V.mouse;
@@ -339,7 +351,11 @@ function renderEvents() {
   $('evsub').textContent = `за последния час: ${hr.filter(e => e.type === 'rej').length} отблъсквания · ${hr.filter(e => e.type === 'pull').length} изтеглени · ${hr.filter(e => e.type === 'abs').length} поглъщания`;
   const p = D.pull, pr = $('pullrate');
   const K = X() ? X().K : 1; if (p && p.n >= 5) { const x = p.now / Math.max(p.med, 2 * K), spike = p.now >= 20 * K && x >= 3;
-    pr.innerHTML = `Изтеглени ордери тази минута: <b class="${spike ? 'S' : ''}">${qf(p.now)} ${unit()}</b> (обикновено ${qf(p.med)})${spike ? ` · скок ×${fmt(x, 1)}: някой маха стените` : ''}`; }
+    // walls vanish only a few times an hour, so "this minute vs usual" read 0 vs 0 nearly always: say what was pulled in the last 30 minutes
+    const last = D.ev.filter(e => e.type === 'pull' && e.t >= Date.now() - 30 * 60e3), b = last.filter(e => e.side === 'bid').reduce((a, e) => a + e.q, 0), sk = last.filter(e => e.side !== 'bid').reduce((a, e) => a + e.q, 0);
+    pr.innerHTML = spike ? `<b class="S">Скок: ${qf(p.now)} ${unit()} изтеглени тази минута, ×${fmt(x, 1)} над обичайното: някой маха стените</b>`
+      : last.length ? `Изтеглени стени за последните 30 мин: купувачи <b class="L">${qf(b)} ${unit()}</b> · продавачи <b class="S">${qf(sk)} ${unit()}</b> (${last.length} ${last.length === 1 ? 'стена' : 'стени'})`
+      : 'Изтеглени стени за последните 30 мин: няма'; }
   else pr.textContent = 'Изтеглени ордери: трупам поне 5 минути история';
 }
 let actx = null;

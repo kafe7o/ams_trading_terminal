@@ -4,7 +4,9 @@
 'use strict';
 const fs = typeof require === 'function' ? require('fs') : null;   // in the browser (the website) there is no file: it records only while the page is open
 const STEP = 10;                 // $ per price bucket
-const KEEP = 6 * 3600e3;         // order book + candles history
+const KEEP = 6 * 3600e3;         // order book + candles history, minute by minute
+const KEEP_HEAT = 24 * 3600e3;   // the order book older than that: folded into 5-minute columns and kept this long (for 1h / 4h / 1D views)
+const COMPACT = 5 * 60e3;
 const KEEP_LIQ = 24 * 3600e3;    // liquidations history
 const MIN_QTY = 0.2;             // BTC: smaller averaged levels are dropped from the heatmap
 const bk = p => Math.round(p / STEP) * STEP;
@@ -16,6 +18,7 @@ function createRecorder(opts = {}) {
   const STEP = opts.step || 10, K = opts.scale || 1, MIN_QTY = opts.minQty != null ? opts.minQty : 0.2, PD = opts.pdec != null ? opts.pdec : 1;
   const bk = STEP >= 1 ? p => Math.round(p / STEP) * STEP : p => +(Math.round(p / STEP) * STEP).toFixed(9);
   const heat = new Map();        // minute -> { n, b: Map(bucket -> summed qty), a: Map }
+  const heat5 = new Map();       // 5 minutes -> { m: minutes folded in, b: Map(bucket -> sum of the minute averages), a: Map }, older than KEEP
   const candles = new Map();     // minute -> { t, o, h, l, c, v, fp: Map(bucket -> [buy, sell]) }
   let liq = [], book = { b: [], a: [], t: 0 }, status = { trades: 'чакам', depth: 'чакам', liq: 'чакам', since: now() };
   // order-flow events found by comparing each book snapshot with the trades in between
@@ -85,7 +88,11 @@ function createRecorder(opts = {}) {
   }
   function prune() {
     const cut = now() - KEEP;
-    for (const t of heat.keys()) if (t < cut) heat.delete(t);
+    for (const [t, c] of heat) if (t < cut) {   // a minute leaving the 6 hours is folded into its 5-minute column, not thrown away
+      const t5 = Math.floor(t / COMPACT) * COMPACT, e = heat5.get(t5) || { m: 0, b: new Map(), a: new Map() }; e.m++;
+      for (const side of ['b', 'a']) for (const [k, q] of c[side]) e[side].set(k, (e[side].get(k) || 0) + q / c.n);
+      heat5.set(t5, e); heat.delete(t); }
+    for (const t of heat5.keys()) if (t < now() - KEEP_HEAT) heat5.delete(t);
     for (const t of candles.keys()) if (t < cut) candles.delete(t);
     liq = liq.filter(x => x.t >= now() - KEEP_LIQ); ev = ev.filter(x => x.t >= now() - KEEP_LIQ); whale = whale.filter(x => x.t >= cut);
     for (const m of pulled.keys()) if (m < now() - 3600e3) pulled.delete(m);
@@ -94,6 +101,7 @@ function createRecorder(opts = {}) {
     const avg = m => [...m].map(([k, q]) => [k, +(q / c.n).toFixed(3)]).filter(x => x[1] >= MIN_QTY);
     return { t, b: avg(c.b), a: avg(c.a) };
   };
+  const col5Out = (t, e) => { const avg = m => [...m].map(([k, q]) => [k, +(q / e.m).toFixed(3)]).filter(x => x[1] >= MIN_QTY); return { t, d: COMPACT, b: avg(e.b), a: avg(e.a) }; };
   const candleOut = c => ({ t: c.t, o: c.o, h: c.h, l: c.l, c: c.c, v: +c.v.toFixed(3), fp: [...c.fp].map(([k, f]) => [k, +f[0].toFixed(3), +f[1].toFixed(3)]) });
   function snapshot(since = 0) { // everything that changed since `since` (the current minute is always included)
     prune();
@@ -101,6 +109,7 @@ function createRecorder(opts = {}) {
     return {
       now: now(), step: STEP, status,
       heat: [...heat].filter(([t]) => t >= s).sort((x, y) => x[0] - y[0]).map(([t, c]) => colOut(t, c)),
+      heat5: [...heat5].filter(([t]) => !since || t >= minute(since) - KEEP - 2 * COMPACT).sort((x, y) => x[0] - y[0]).map(([t, e]) => col5Out(t, e)),   // after the first read only the columns still filling
       candles: [...candles.values()].filter(c => c.t >= s).sort((x, y) => x.t - y.t).map(candleOut),
       liq: liq.filter(x => x.t >= since - 15e3), book,   // a little overlap: the page drops duplicates
       ev: ev.filter(x => x.t >= since - 15e3),
@@ -115,13 +124,14 @@ function createRecorder(opts = {}) {
   }
   function save() {
     if (!file || !fs) return;
-    try { const s = snapshot(0); fs.writeFileSync(file, JSON.stringify({ saved: now(), heat: s.heat, candles: s.candles, liq: s.liq, ev: s.ev, whale })); } catch (e) { /* disk full or locked: keep running */ }
+    try { const s = snapshot(0); fs.writeFileSync(file, JSON.stringify({ saved: now(), heat: s.heat, heat5: s.heat5, candles: s.candles, liq: s.liq, ev: s.ev, whale })); } catch (e) { /* disk full or locked: keep running */ }
   }
   function load() {
     if (!file || !fs || !fs.existsSync(file)) return;
     try {
       const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (now() - d.saved > KEEP) return;
       for (const c of d.heat) heat.set(c.t, { n: 1, b: new Map(c.b), a: new Map(c.a) });
+      for (const c of d.heat5 || []) heat5.set(c.t, { m: 1, b: new Map(c.b), a: new Map(c.a) });
       for (const c of d.candles) candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, s]) => [k, [b, s]])) });
       liq = d.liq || []; ev = d.ev || []; whale = d.whale || [];
     } catch (e) { /* broken file: start fresh */ }
@@ -129,6 +139,7 @@ function createRecorder(opts = {}) {
   function restore(d, w) {   // what the previous version of the server had recorded (handed over during a deploy), in the shape of snapshot(0) and whales(0)
     let n = 0;
     for (const c of d.heat || []) if (!heat.has(c.t)) heat.set(c.t, { n: 1, b: new Map(c.b), a: new Map(c.a) });
+    for (const c of d.heat5 || []) if (!heat5.has(c.t)) heat5.set(c.t, { m: 1, b: new Map(c.b), a: new Map(c.a) });
     for (const c of d.candles || []) if (!candles.has(c.t)) { candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, s]) => [k, [b, s]])) }); n++; }
     liq = (d.liq || []).concat(liq); ev = (d.ev || []).concat(ev); if (w && Array.isArray(w.whale)) whale = w.whale.concat(whale);
     const st = d.status || {}; if (st.since > 0 && st.since < status.since) { status.filled = st.filled || st.since; status.since = st.since; }   // the record goes on, it does not start over
@@ -170,8 +181,9 @@ function start(rec, log = console.log, opt = {}) {   // opt.light: the website o
   diffs(`wss://fstream.binance.com/stream?streams=${SYM.toLowerCase()}@depth@500ms`, FUT, `https://fapi.binance.com/fapi/v1/depth?symbol=${SYM}&limit=1000`);
   if (!opt.light) diffs(`wss://stream.binance.com:9443/stream?streams=${SYM.toLowerCase()}@depth@1000ms`, SPOT, `https://api.binance.com/api/v3/depth?symbol=${SYM}&limit=5000`);
   const depth = () => { const bb = Math.max(0, ...FUT.b.keys()), ba = Math.min(Infinity, ...FUT.a.keys()); if (!bb || ba === Infinity) { rec.status.depth = FUT.n ? 'книгата се пълни' : 'чакам книгата'; return; }
-    const mid = (bb + ba) / 2, lo = mid * 0.975, hi = mid * 1.025, bids = [], asks = [];
-    for (const bk of [FUT, SPOT]) { for (const [p, q] of bk.b) { if (p >= lo) bids.push([p, q]); else if (p < mid * 0.9) bk.b.delete(p); } for (const [p, q] of bk.a) { if (p <= hi) asks.push([p, q]); else if (p > mid * 1.1) bk.a.delete(p); } }
+    // the whole book within ±2.5% of the price, and further out (to ±8%) the big walls only: a wall must not vanish from the chart just because the price ran away from it
+    const mid = (bb + ba) / 2, lo = mid * 0.975, hi = mid * 1.025, flo = mid * 0.92, fhi = mid * 1.08, W = opt.wall || 20, bids = [], asks = [];
+    for (const bk of [FUT, SPOT]) { for (const [p, q] of bk.b) { if (p >= lo || (p >= flo && q >= W)) bids.push([p, q]); else if (p < mid * 0.9) bk.b.delete(p); } for (const [p, q] of bk.a) { if (p <= hi || (p <= fhi && q >= W)) asks.push([p, q]); else if (p > mid * 1.1) bk.a.delete(p); } }
     rec.onDepth({ bids, asks }); };
   setTimeout(() => { if (!dead) depth(); }, 3000); timers.push(setInterval(depth, 5000));
   let ws = null, lastMsg = 0, wait = 1000;

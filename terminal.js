@@ -792,7 +792,8 @@ function ofFactors(S, prem, t24, oiH, lsA, lsT, tk, depth) {   // who is pressin
   const fr = +prem.lastFundingRate * 100, pCh = +t24.priceChangePercent; let oiNow = null, oiCh = null;
   F.push({ n: 'Funding', v: pct(fr, 4) + ' / 8ч', f: fr > 0.03 ? 'short' : fr < -0.01 ? 'long' : 'n', s: -fr / 0.05,
     w: fr > 0.03 ? 'лонговете плащат много: тълпата е в лонг' : fr < -0.01 ? 'шортовете плащат: тълпата е в шорт' : 'нормално ниво, тълпата не е претоварена' });
-  if (oiH && oiH.length) { oiNow = +oiH[oiH.length - 1].sumOpenInterestValue; oiCh = (oiNow / +oiH[0].sumOpenInterestValue - 1) * 100;
+  // the change is in contracts (BTC), not in dollars: in dollars a 20% price drop looked like 20% of the positions closing
+  if (oiH && oiH.length) { oiNow = +oiH[oiH.length - 1].sumOpenInterestValue; oiCh = (+oiH[oiH.length - 1].sumOpenInterest / +oiH[0].sumOpenInterest - 1) * 100;
   const oiF = oiCh > 2 && pCh < -1 ? 'long' : oiCh > 2 && pCh > 1 ? 'short' : 'n';
   F.push({ n: 'Отворени позиции за 24ч', v: pct(oiCh, 1), f: oiF, s: oiF === 'long' ? 0.6 : oiF === 'short' ? -0.6 : 0,
     w: oiF === 'long' ? 'цената пада, а шортовете се трупат: гориво за отскок нагоре' : oiF === 'short' ? 'цената расте, а лонговете се трупат: гориво за срив' : oiCh < -2 ? 'позициите се затварят: движението губи сила' : `без силна промяна (цената ${pct(pCh, 1)})` });
