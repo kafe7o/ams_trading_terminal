@@ -37,7 +37,7 @@ if (root && box) {
   const KIND = { 80: 'танкер', 81: 'танкер (опасен товар А)', 82: 'танкер (опасен товар B)', 83: 'танкер (опасен товар C)', 84: 'танкер (опасен товар D)' };
   const kindOf = s => KIND[s.type] || (isTanker(s) ? 'танкер' : isCargo(s) ? 'товарен' : s.type >= 60 && s.type <= 69 ? 'пътнически' : s.type === 30 ? 'риболовен' : s.type === 52 ? 'влекач' : s.type ? 'друг' : 'неизвестен вид');
   const NAV = { 0: 'плава с двигател', 1: 'на котва', 2: 'не се управлява', 3: 'ограничена маневреност', 5: 'вързан на кей', 7: 'лови риба', 8: 'плава с платна' };
-  const live = [], lag = [], src = new Set(); let dirty = true;
+  const live = [], lag = new Map(), src = new Set(); let dirty = true;   // lag: per source, so one that comes in batches (aishub) does not paint the live ones as late
   const srcName = v => String(v).startsWith('station') || String(v).startsWith('udp') ? 'доброволци' : String(v);
   const get = id => { let s = SH.get(id); if (!s) { s = { id }; SH.set(id, s); } return s; };
   function take(d) {
@@ -48,7 +48,7 @@ if (root && box) {
     if (m.Name) s.name = m.Name.replace(/@+$/, '').trim(); if (m.ReportA && m.ReportA.Name) s.name = s.name || m.ReportA.Name.trim();
     const ty = m.Type != null ? m.Type : m.ReportB && m.ReportB.ShipType; if (ty) s.type = ty;
     if (m.Destination) s.dest = m.Destination.replace(/@+$/, '').trim(); if (m.MaximumStaticDraught) s.dr = m.MaximumStaticDraught; if (m.Dimension && m.Dimension.A) s.len = m.Dimension.A + m.Dimension.B;
-    if (!d.synthesized) { const now = Date.now(); live.push(now); lag.push(now - t); if (lag.length > 300) lag.shift(); }
+    if (!d.synthesized) { const now = Date.now(), g = srcName(d.source || '?'); live.push(now); let a = lag.get(g); if (!a) lag.set(g, a = []); a.push([now, now - t]); if (a.length > 300) a.shift(); }
     if (d.source) src.add(srcName(d.source));
     dirty = true;
   }
@@ -89,10 +89,13 @@ if (root && box) {
     $('shsum').innerHTML = `<div><span>Танкери в изгледа</span><b>${tk.length}</b></div><div><span>Плават</span><b>${mv.length}</b></div><div><span>Стоят${anch ? ` (на котва ${anch})` : ''}</span><b>${tk.length - mv.length}</b></div><div><span>Средна скорост на плаващите</span><b>${sp == null ? '–' : num(sp) + ' възела'}</b></div>`;
   }
   function liveLine() {
-    const now = Date.now(); while (live.length && live[0] < now - 10e3) live.shift(); const rate = live.length / 10, l = [...lag].sort((a, b) => a - b), med = l.length ? l[l.length >> 1] / 1000 : null;
+    const now = Date.now(); while (live.length && live[0] < now - 10e3) live.shift(); const rate = live.length / 10, sec = v => v < 10 ? num(v) : Math.round(v), per = [];
+    for (const [g, a] of lag) { while (a.length && a[0][0] < now - 180e3) a.shift(); if (!a.length) continue; const l = a.map(x => x[1]).sort((x, y) => x - y); per.push([g, l[l.length >> 1] / 1000]); }
+    per.sort((a, b) => a[1] - b[1]); const fast = per.filter(x => x[1] < 5), slow = per.filter(x => x[1] >= 5), med = per.length ? per[0][1] : null;   // the freshest source sets the verdict, the late ones are named
     const el = $('shlive'); if (!ws || ws.readyState !== 1) { el.className = 'shlive off'; el.textContent = err || T('свързване…'); return; }
-    const ok = med != null && med < 5; el.className = 'shlive ' + (med == null ? 'wait' : ok ? 'on' : 'slow');
-    el.textContent = med == null ? T('чакам сигнали…') : `${ok ? 'на живо' : 'със закъснение'} · ${num(rate)} съобщения/с · закъснение ~${med < 10 ? num(med) : Math.round(med)} с`;
+    const ok = fast.length > 0; el.className = 'shlive ' + (med == null ? 'wait' : ok ? 'on' : 'slow');
+    el.textContent = med == null ? T('чакам сигнали…') : (ok ? `на живо · ${num(rate)} съобщения/с · ${fast.map(x => x[0]).join(', ')} ~${sec(Math.max(...fast.map(x => x[1])))} с` : `със закъснение · ${num(rate)} съобщения/с`)
+      + slow.map(([g, v]) => ` · ${g} ~${sec(v)} с${g === 'aishub' ? ' (идва на порции)' : ''}`).join('');
     $('shsrc').textContent = [...src].slice(0, 6).join(', ');
     if (sel) cardNow();
   }
