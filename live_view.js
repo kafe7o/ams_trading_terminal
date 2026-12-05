@@ -364,7 +364,7 @@ function renderKeys() {
   if (!last || !bk.b.length || !bk.a.length) { el.innerHTML = '<p class="note">Чакам книгата…</p>'; return; }
   const thr = impThr([...bk.b, ...bk.a].map(x => x[1])), cols = [...D.heat].sort((a, b) => b[0] - a[0]), now = Date.now(), st = D.step;
   const near = (m, k) => m ? Math.max(m.get(k) || 0, m.get(k - st) || 0, m.get(k + st) || 0) : 0;
-  const row = (k, q, sd) => {
+  const row = (k, q, sd, lo, hi, tot) => {   // k, q: the biggest bucket of the wall (for how long it stands); lo–hi and tot: the whole wall
     // how long it stands: back through the minutes while it was there with at least half its size; up to 2 empty minutes in a row
     // are skipped (the minute of a deploy or the current one that is still filling), a third ends it
     let from = null, miss = 0; for (const [t, c] of cols) { if (near(c[sd], k) >= q * 0.5) { from = t; miss = 0; } else if (++miss > 2) break; }
@@ -373,12 +373,15 @@ function renderKeys() {
     const rej = D.ev.filter(e => e.type === 'rej' && e.side === (sd === 'b' ? 'bid' : 'ask') && Math.abs(e.p - k) <= st).length;
     const span = cols.length ? (now - cols[cols.length - 1][0]) / 3600e3 : 0, ageT = all && cols.length > 30 ? (span >= 5.9 ? `стои над ${Math.floor(span)} ч` : 'от началото на записа') : age < 60 ? `стои ${age} мин` : `стои ${Math.floor(age / 60)} ч ${age % 60} мин`;
     const tr = age < 5 ? 'нова' : ch == null ? 'държи' : ch > 0.2 ? `расте +${Math.round(ch * 100)}%` : ch < -0.2 ? `изтънява −${Math.round(-ch * 100)}%` : 'държи';
-    const usd = q * k >= 1e6 ? fmt(q * k / 1e6, 1) + ' млн $' : Math.round(q * k / 1e3) + ' хил $';
-    return `<div class="kl ${sd === 'b' ? 'L' : 'S'}"><b>${pb(k)}</b><span>${qf(q)} ${unit()} · ${usd}</span><span>${fmt((k / last - 1) * 100, 2)}%</span><span>${ageT}</span><span>${tr}</span><span>${rej ? `${rej} ${rej === 1 ? 'отблъскване' : 'отблъсквания'}` : ''}</span></div>`; };
-  const top = (arr, above) => arr.filter(([k, q]) => q >= thr && (above ? k > last : k < last)).sort((a, b) => b[1] - a[1]).slice(0, 3).sort((a, b) => above ? a[0] - b[0] : b[0] - a[0]);
+    const usd = tot * k >= 1e6 ? fmt(tot * k / 1e6, 1) + ' млн $' : Math.round(tot * k / 1e3) + ' хил $';
+    return `<div class="kl ${sd === 'b' ? 'L' : 'S'}"><b>${lo === hi ? pb(k) : pb(lo) + '–' + pb(hi)}</b><span>${qf(tot)} ${unit()} · ${usd}</span><span>${fmt((k / last - 1) * 100, 2)}%</span><span>${ageT}</span><span>${tr}</span><span>${rej ? `${rej} ${rej === 1 ? 'отблъскване' : 'отблъсквания'}` : ''}</span></div>`; };
+  // one wall spread over neighbouring $10 buckets is one level, not two rows
+  const top = (arr, above) => { const big = arr.filter(([k, q]) => q >= thr && (above ? k > last : k < last)).sort((a, b) => a[0] - b[0]), W = [];
+    for (const [k, q] of big) { const w = W[W.length - 1]; if (w && k - w.hi <= st + 1e-9) { w.hi = k; w.tot += q; if (q > w.q) { w.q = q; w.k = k; } } else W.push({ lo: k, hi: k, k, q, tot: q }); }
+    return W.sort((a, b) => b.tot - a.tot).slice(0, 3).sort((a, b) => above ? a.lo - b.lo : b.lo - a.lo); };
   const A = top(bk.a, true), B = top(bk.b, false);
-  el.innerHTML = `<div class="klh">Съпротиви: продавачи над цената</div>${A.length ? A.map(([k, q]) => row(k, q, 'a')).join('') : '<p class="note">Няма стена над прага.</p>'}`
-    + `<div class="klh">Подкрепи: купувачи под цената</div>${B.length ? B.map(([k, q]) => row(k, q, 'b')).join('') : '<p class="note">Няма стена над прага.</p>'}`
+  el.innerHTML = `<div class="klh">Съпротиви: продавачи над цената</div>${A.length ? A.map(w => row(w.k, w.q, 'a', w.lo, w.hi, w.tot)).join('') : '<p class="note">Няма стена над прага.</p>'}`
+    + `<div class="klh">Подкрепи: купувачи под цената</div>${B.length ? B.map(w => row(w.k, w.q, 'b', w.lo, w.hi, w.tot)).join('') : '<p class="note">Няма стена над прага.</p>'}`
     + `<p class="note">Само стените от ${qf(thr)} ${unit()} нагоре. Това са факти от книгата сега, не прогноза: голяма стена може да бъде изтеглена (блъф), затова гледай дали стои и дали вече е отблъсвала цената.</p>`;
 }
 function niceStep(x) { const e = Math.pow(10, Math.floor(Math.log10(x))), f = x / e; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * e; }
