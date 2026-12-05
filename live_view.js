@@ -41,18 +41,20 @@ async function startX(sym) {
 const X = () => D !== DB && RX && RX.rec ? RX : null;
 const unit = () => D !== DB && RX ? RX.unit : 'BTC', pb = p => { const x = X(); return fmt(p, x ? x.sd : 0); }, pl = p => { const x = X(); return fmt(p, x ? x.pd : 1); };
 function take(S, s, shown) {   // what came since the last read goes into the store
-  for (const c of s.heat) S.heat.set(c.t, { b: new Map(c.b), a: new Map(c.a) });
-  for (const c of s.heat5 || []) S.heat5.set(c.t, { b: new Map(c.b), a: new Map(c.a) });   // older than 6 hours, in 5-minute columns
-  for (const c of s.candles) S.candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, x]) => [k, [b, x]])) });
+  let chg = S.chg == null ? Infinity : S.chg;   // the earliest minute that changed: only the bars from there on are worked out again (aggregate)
+  for (const c of s.heat) { S.heat.set(c.t, { b: new Map(c.b), a: new Map(c.a) }); if (c.t < chg) chg = c.t; }
+  for (const c of s.heat5 || []) { S.heat5.set(c.t, { b: new Map(c.b), a: new Map(c.a) }); if (c.t < chg) chg = c.t; }   // older than 6 hours, in 5-minute columns
+  for (const c of s.candles) { S.candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, x]) => [k, [b, x]])) }); if (c.t < chg) chg = c.t; }
+  S.chg = chg;
   for (const x of s.liq) { const k = x.t + ':' + x.p + ':' + x.q; if (!S.liqKey.has(k)) { S.liqKey.add(k); S.liq.push(x); } }
   const fresh = [];
   for (const e of s.ev || []) { const k = e.t + ':' + e.type + ':' + e.side + ':' + e.p; if (!S.evKey.has(k)) { S.evKey.add(k); S.ev.push(e); fresh.push(e); } }
   if (shown && S.ok && fresh.some(e => e.type === 'rej')) beep();   // only for events that arrive while you watch, not the history
   S.ev = S.ev.filter(e => e.t >= s.now - 24 * 3600e3); S.pull = s.pull || null;
   const cut = s.now - 6 * 3600e3;
-  for (const t of S.heat.keys()) if (t < cut) S.heat.delete(t);
-  for (const t of S.heat5.keys()) if (t < s.now - 24 * 3600e3) S.heat5.delete(t);
-  for (const t of S.candles.keys()) if (t < cut) S.candles.delete(t);
+  for (const t of S.heat.keys()) if (t < cut) { S.heat.delete(t); S.full = true; }   // the oldest minute left: everything is worked out again (once a minute)
+  for (const t of S.heat5.keys()) if (t < s.now - 24 * 3600e3) { S.heat5.delete(t); S.full = true; }
+  for (const t of S.candles.keys()) if (t < cut) { S.candles.delete(t); S.full = true; }
   if (S.liq.length > 5000) S.liq = S.liq.slice(-5000);
   S.book = s.book; S.status = s.status; S.step = s.step; S.since = s.now; S.ok = true;
 }
@@ -94,12 +96,22 @@ const fineRes = () => { const need = 2 * V.tf / Math.max(1, V.barW); return [1, 
 const HIST = new Map(), histAt = new Map();
 async function loadHist(tf) { if (Date.now() - (histAt.get(tf) || 0) < 5 * 60e3) return; histAt.set(tf, Date.now());
   try { const a = await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${BTC}&interval=${tf >= 1440 ? tf / 1440 + 'd' : tf >= 60 ? tf / 60 + 'h' : tf + 'm'}&limit=1000`).then(r => r.json()); if (!Array.isArray(a)) return;
-    HIST.set(tf, a.map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }))); dirty = true; draw(); } catch (e) { histAt.delete(tf); } }
+    HIST.set(tf, a.map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }))); AG = null; dirty = true; draw(); } catch (e) { histAt.delete(tf); } }
 
+let AG = null;   // what aggregate() worked out last time: kept, so a new second only redoes the bars it touched
 function aggregate() {   // minute data -> bars of the chosen timeframe (candles summed, order book averaged)
   loadHist(V.tf);
-  const ms = V.tf * 60e3, C = new Map(), H = new Map();
-  for (const c of [...D.candles.values()].sort((a, b) => a.t - b.t)) {
+  const ms = V.tf * 60e3, r = fineRes(), rm = r * 60e3, key = V.tf + ':' + r;
+  const full = !AG || AG.key !== key || AG.D !== D || D.full;
+  if (!full && !(D.chg < Infinity)) { dirty = false; return; }   // nothing new
+  // cB, cF: from which bar and which slice on everything is worked out again (all of it after a change of timeframe, contract or zoom)
+  const cB = full ? -Infinity : Math.floor(D.chg / ms) * ms, cF = full ? -Infinity : Math.floor(D.chg / rm) * rm;
+  if (full) AG = { key, D, C: new Map(), H: new Map(), F: new Map() };
+  const { C, H, F } = AG; D.chg = Infinity; D.full = false;
+  for (const t of [...C.keys()]) if (t >= cB) C.delete(t);
+  for (const t of [...H.keys()]) if (t >= cB) H.delete(t);
+  for (const t of [...F.keys()]) if (t >= cF) F.delete(t);
+  for (const c of [...D.candles.values()].filter(c => c.t >= cB).sort((a, b) => a.t - b.t)) {
     const t = Math.floor(c.t / ms) * ms; let x = C.get(t);
     if (!x) { x = { t, o: c.o, h: c.h, l: c.l, c: c.c, v: 0, fp: new Map(), hasFp: false }; C.set(t, x); }
     x.h = Math.max(x.h, c.h); x.l = Math.min(x.l, c.l); x.c = c.c; x.v += c.v;
@@ -107,18 +119,18 @@ function aggregate() {   // minute data -> bars of the chosen timeframe (candles
   }
   // history from Binance where nothing was recorded; where the first recorded bar only covers part of its time, Binance gives its true open/high/low
   const first = C.size ? Math.min(...C.keys()) : Infinity;
-  for (const k of HIST.get(V.tf) || []) { const x = C.get(k.t); if (!x) C.set(k.t, { t: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v, fp: new Map(), hasFp: false, hist: true });
+  for (const k of HIST.get(V.tf) || []) { if (k.t < cB) continue; const x = C.get(k.t); if (!x) C.set(k.t, { t: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v, fp: new Map(), hasFp: false, hist: true });
     else if (k.t === first) { x.o = k.o; x.h = Math.max(x.h, k.h); x.l = Math.min(x.l, k.l); } }
   // the book of each bar (for the hover box and the brightness scale) and, for drawing, of each small slice of time (FINE): an order that
   // stands for hours is then one line through all the candles, not a block per candle
-  const add = (M, t, col, w) => { let x = M.get(t); if (!x) { x = { n: 0, b: new Map(), a: new Map() }; M.set(t, x); } x.n += w; for (const sd of ['b', 'a']) for (const [k, q] of col[sd]) x[sd].set(k, (x[sd].get(k) || 0) + q * w); };
-  const r = fineRes(), F = new Map(), rm = r * 60e3;
-  for (const [t0, col] of D.heat) { add(H, Math.floor(t0 / ms) * ms, col, 1); add(F, Math.floor(t0 / rm) * rm, col, 1); }
-  for (const [t0, col] of D.heat5) { if (D.heat.has(t0)) continue; add(H, Math.floor(t0 / ms) * ms, col, 5); for (let u = t0; u < t0 + 300e3; u += 60e3) add(F, Math.floor(u / rm) * rm, col, 1); }
-  for (const M of [H, F]) for (const x of M.values()) { for (const m of [x.b, x.a]) for (const [k, q] of m) m.set(k, q / x.n); }
+  const fresh = new Set(), add = (M, t, col, w) => { let x = M.get(t); if (!x) { x = { n: 0, b: new Map(), a: new Map() }; M.set(t, x); fresh.add(x); } x.n += w; for (const sd of ['b', 'a']) for (const [k, q] of col[sd]) x[sd].set(k, (x[sd].get(k) || 0) + q * w); };
+  for (const [t0, col] of D.heat) { if (t0 >= cB) add(H, Math.floor(t0 / ms) * ms, col, 1); if (t0 >= cF) add(F, Math.floor(t0 / rm) * rm, col, 1); }
+  for (const [t0, col] of D.heat5) { if (D.heat.has(t0) || t0 + 300e3 <= Math.min(cB, cF)) continue; if (Math.floor(t0 / ms) * ms >= cB) add(H, Math.floor(t0 / ms) * ms, col, 5);
+    for (let u = t0; u < t0 + 300e3; u += 60e3) if (Math.floor(u / rm) * rm >= cF) add(F, Math.floor(u / rm) * rm, col, 1); }
+  for (const x of fresh) for (const m of [x.b, x.a]) for (const [k, q] of m) m.set(k, q / x.n);   // only the buckets made now: the kept ones are already averaged
   FINE = [...F].sort((a, b) => a[0] - b[0]); fineR = r;
   bars = [...C.values()].sort((a, b) => a.t - b.t);
-  for (const b of bars) { let buy = 0, sell = 0, poc = null, pv = -1; for (const [k, f] of b.fp) { buy += f[0]; sell += f[1]; if (f[0] + f[1] > pv) { pv = f[0] + f[1]; poc = k; } } b.buy = buy; b.sell = sell; b.poc = poc; }
+  for (const b of bars) { if (b.t < cB) continue; let buy = 0, sell = 0, poc = null, pv = -1; for (const [k, f] of b.fp) { buy += f[0]; sell += f[1]; if (f[0] + f[1] > pv) { pv = f[0] + f[1]; poc = k; } } b.buy = buy; b.sell = sell; b.poc = poc; }
   heatAgg = H; dirty = false;
 }
 
