@@ -236,6 +236,7 @@ function paint() {
     for (const L of D.liq) {
       if (L.t < tA || L.t >= tB) continue;
       const bt = Math.floor(L.t / ms) * ms, j = idx.get(bt); if (j == null) continue;
+      if (L.p > bars[j].h * 1.003 || L.p < bars[j].l * 0.997) continue;   // outside its candle: a bad message from the exchange, not a real liquidation
       const k = bt + '|' + L.side + '|' + Math.round(L.p / band), v = L.p * L.q, o = grp.get(k);
       if (o) { o.v += v; o.pv += L.p * v; o.tv += (L.t % ms) * v; } else grp.set(k, { j, side: L.side, v, pv: L.p * v, tv: (L.t % ms) * v });
     }

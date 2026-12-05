@@ -67,8 +67,9 @@ function createRecorder(opts = {}) {
     for (const x of rows) { const T = +x.T, sd = x.m ? 'sell' : 'buy'; if (g && (g.side !== sd || Math.abs(T - g.t) > 2)) done(); if (!g) g = { t: T, side: sd, q: 0, n: 0 }; g.q += +x.q; g.n += +x.p * +x.q; } done();
     const have = new Set(whale.map(x => x.t + x.side)); for (const w of out) if (!have.has(w.t + w.side)) whale.push(w);
   }
+  let lastP = 0;                 // the last traded price, to check the liquidations against
   function onTrade(x) {          // x: { p, q, m (buyer is maker -> taker sold), T }
-    const p = +x.p, q = +x.q, t = minute(+x.T || now());
+    const p = +x.p, q = +x.q, t = minute(+x.T || now()); if (p > 0) lastP = p;
     { const T = +x.T || now(), sd = x.m ? 'sell' : 'buy'; if (wcur && (wcur.side !== sd || Math.abs(T - wcur.t) > 2)) wflush();
       if (!wcur) wcur = { t: T, side: sd, q: 0, n: 0 }; wcur.q += q; wcur.n += p * q; }
     let c = candles.get(t);
@@ -81,6 +82,7 @@ function createRecorder(opts = {}) {
   function onLiq(o) {            // o: Binance forceOrder "o" object: S (SELL = a long was closed), ap/p, z/q, T
     const p = +(o.ap || o.p), q = +(o.z || o.q);
     if (!(p > 0 && q > 0)) return;
+    if (lastP && Math.abs(p - lastP) / lastP > 0.01) return;   // a liquidation more than 1% away from the market is a bad message (one came 1 493 $ below the price), not a real fill
     liq.push({ t: +o.T || now(), p, q, side: o.S === 'SELL' ? 'long' : 'short' }); status.liq = 'на живо';
   }
   function seedKlines(rows) {    // Binance 1m klines -> candles without footprint (history before the terminal started)
