@@ -1,4 +1,4 @@
-// AMS терминал - китовете на BTC от другите борси: Bybit, OKX, Coinbase, Bitget и Binance спот (Binance фючърсите ги записва live.js).
+// AMS терминал - китовете на BTC от другите борси: Bybit, OKX, Coinbase, Bitget, Hyperliquid, Deribit, Kraken, Bitfinex и спота на Binance, Bybit и OKX (Binance фючърсите ги записва live.js).
 // Работи и на сървъра (денонощно), и в браузъра (резерва за борса, която блокира сървъра).
 // На тези борси една голяма пазарна поръчка идва като много малки сделки: сглобява ги обратно в една
 // (Coinbase по номера на поръчката на купувача/продавача, другите по борса, посока и милисекунда).
@@ -13,6 +13,19 @@ const XEX = {
     (d, put) => { if (d.arg && d.data) for (const x of d.data) put(x.ts + x.side, +x.ts, x.side, +x.size, +x.price); }],
   'Binance спот': ['wss://stream.binance.com:9443/ws/btcusdt@aggTrade', null, null,
     (d, put) => { if (d.e === 'aggTrade') put(d.T + (d.m ? 's' : 'b'), +d.T, d.m ? 'sell' : 'buy', +d.q, +d.p); }],
+  // checked live on 05.12.2026: the side is the one who hit (bought or sold at the market) on every one of them
+  Hyperliquid: ['wss://api.hyperliquid.xyz/ws', { method: 'subscribe', subscription: { type: 'trades', coin: 'BTC' } }, '{"method":"ping"}',
+    (d, put) => { if (d.channel === 'trades' && d.data) for (const x of d.data) put(x.time + x.side, +x.time, x.side === 'B' ? 'buy' : 'sell', +x.sz, +x.px); }],   // B = купувачът удари
+  Deribit: ['wss://www.deribit.com/ws/api/v2', { jsonrpc: '2.0', id: 1, method: 'public/subscribe', params: { channels: ['trades.BTC-PERPETUAL.100ms'] } }, '{"jsonrpc":"2.0","id":9,"method":"public/test"}',
+    (d, put) => { if (d.method === 'subscription' && d.params && d.params.data) for (const x of d.params.data) put(x.timestamp + x.direction, +x.timestamp, x.direction, +x.amount / +x.price, +x.price); }],   // amount е в долари
+  Kraken: ['wss://ws.kraken.com/v2', { method: 'subscribe', params: { channel: 'trade', symbol: ['BTC/USD'] } }, '{"method":"ping"}',
+    (d, put) => { if (d.channel === 'trade' && d.type === 'update' && d.data) for (const x of d.data) put(x.timestamp + x.side, Date.parse(x.timestamp), x.side, +x.qty, +x.price); }],
+  Bitfinex: ['wss://api-pub.bitfinex.com/ws/2', { event: 'subscribe', channel: 'trades', symbol: 'tBTCUSD' }, '{"event":"ping","cid":1}',
+    (d, put) => { if (Array.isArray(d) && d[1] === 'te' && Array.isArray(d[2])) { const [, t, a, p] = d[2]; put(t + (a > 0 ? 'b' : 's'), +t, a > 0 ? 'buy' : 'sell', Math.abs(a), +p); } }],   // минус = продажба
+  'Bybit спот': ['wss://stream.bybit.com/v5/public/spot', { op: 'subscribe', args: ['publicTrade.BTCUSDT'] }, '{"op":"ping"}',
+    (d, put) => { if (d.topic && d.data) for (const x of d.data) put(x.T + x.S, +x.T, x.S === 'Buy' ? 'buy' : 'sell', +x.v, +x.p); }],
+  'OKX спот': ['wss://ws.okx.com:8443/ws/v5/public', { op: 'subscribe', args: [{ channel: 'trades', instId: 'BTC-USDT' }] }, 'ping',
+    (d, put) => { if (d.arg && d.data) for (const x of d.data) put(x.ts + x.side, +x.ts, x.side, +x.sz, +x.px); }],   // спотът е в BTC, не в договори
 };
 function createX(opt = {}) {
   const MIN = opt.min || 100e3, KEEP = opt.keep || 6 * 3600e3, W = new Map(), grp = new Map(), status = {}, socks = {}, t0 = Date.now();
