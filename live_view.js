@@ -42,9 +42,12 @@ const X = () => D !== DB && RX && RX.rec ? RX : null;
 const unit = () => D !== DB && RX ? RX.unit : 'BTC', pb = p => { const x = X(); return fmt(p, x ? x.sd : 0); }, pl = p => { const x = X(); return fmt(p, x ? x.pd : 1); };
 function take(S, s, shown) {   // what came since the last read goes into the store
   let chg = S.chg == null ? Infinity : S.chg;   // the earliest minute that changed: only the bars from there on are worked out again (aggregate)
-  for (const c of s.heat) { S.heat.set(c.t, { b: new Map(c.b), a: new Map(c.a) }); if (c.t < chg) chg = c.t; }
-  for (const c of s.heat5 || []) { S.heat5.set(c.t, { b: new Map(c.b), a: new Map(c.a) }); if (c.t < chg) chg = c.t; }   // older than 6 hours, in 5-minute columns
-  for (const c of s.candles) { S.candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, x]) => [k, [b, x]])) }); if (c.t < chg) chg = c.t; }
+  // the server sends some columns again unchanged (the 5-minute ones near the 6-hour edge, every read): those are not a change
+  const sameCol = (o, c) => !!o && o.b.size === c.b.length && o.a.size === c.a.length && c.b.every(([k, q]) => o.b.get(k) === q) && c.a.every(([k, q]) => o.a.get(k) === q);
+  const sameC = (o, c) => !!o && o.o === c.o && o.h === c.h && o.l === c.l && o.c === c.c && o.v === c.v && o.fp.size === c.fp.length && c.fp.every(([k, b, x]) => { const f = o.fp.get(k); return !!f && f[0] === b && f[1] === x; });
+  for (const c of s.heat) { if (sameCol(S.heat.get(c.t), c)) continue; S.heat.set(c.t, { b: new Map(c.b), a: new Map(c.a) }); if (c.t < chg) chg = c.t; }
+  for (const c of s.heat5 || []) { if (sameCol(S.heat5.get(c.t), c)) continue; S.heat5.set(c.t, { b: new Map(c.b), a: new Map(c.a) }); if (c.t < chg) chg = c.t; }   // older than 6 hours, in 5-minute columns
+  for (const c of s.candles) { if (sameC(S.candles.get(c.t), c)) continue; S.candles.set(c.t, { ...c, fp: new Map(c.fp.map(([k, b, x]) => [k, [b, x]])) }); if (c.t < chg) chg = c.t; }
   S.chg = chg;
   for (const x of s.liq) { const k = x.t + ':' + x.p + ':' + x.q; if (!S.liqKey.has(k)) { S.liqKey.add(k); S.liq.push(x); } }
   const fresh = [];
@@ -254,13 +257,15 @@ function paint() {
       if (o) { o.v += v; o.pv += L.p * v; o.tv += (L.t % ms) * v; } else grp.set(k, { j, side: L.side, v, pv: L.p * v, tv: (L.t % ms) * v });
     }
     const bub = [...grp.values()].map(o => ({ x: xAt(o.j) - bw / 2 + (o.tv / o.v / ms) * bw, y: Y(o.pv / o.v), r: Math.min(32, 3 + Math.sqrt(o.v) / 80), v: o.v, red: o.side === 'long' })).sort((p, q) => p.v - q.v);
-    for (const b of bub) {   // small first, the big ones on top
+    // "Само важното": only the biggest liquidations (from 500 000 $ and the top tenth in view, at most 25)
+    let show = bub; if (ON.imp) { const p90 = bub.length ? bub[Math.floor(bub.length * 0.9)].v : 0; show = bub.filter(b => b.v >= Math.max(5e5 * wallK(), p90)).slice(-25); }
+    for (const b of show) {   // small first, the big ones on top
       g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fillStyle = b.red ? 'rgba(246,70,93,.45)' : 'rgba(14,203,129,.45)'; g.fill();
       g.lineWidth = 1; g.strokeStyle = b.red ? '#f6465d' : '#0ecb81'; g.stroke();
     }
-    g.textAlign = 'center'; const used = []; let out = 0;
-    for (const b of bub.reverse()) {   // amounts: the biggest first; inside the bubble when it fits, otherwise next to it
-      const s = kf(b.v); g.font = '600 9.5px JetBrains Mono, Consolas, monospace'; const wi = g.measureText(s).width;
+    g.textAlign = 'center'; const used = []; let out = 0; g.font = '600 9.5px JetBrains Mono, Consolas, monospace'; const cw = g.measureText('0').width;   // a monospace font: the width is the length
+    for (const b of show.slice(-80).reverse()) {   // amounts on the 80 biggest only (each label is checked against the others): inside the bubble when it fits, otherwise next to it
+      const s = kf(b.v), wi = s.length * cw;
       const hit = (x, y, w) => used.some(u => Math.abs(u.x - x) < (u.w + w) / 2 && Math.abs(u.y - y) < 12);
       if (wi + 5 <= b.r * 2) { if (!hit(b.x, b.y, wi + 4)) { g.fillStyle = amsC('ink'); g.fillText(s, b.x, b.y + 0.5); used.push({ x: b.x, y: b.y, w: wi + 4 }); } continue; }
       if (b.v < 20e3 || out >= 60) continue;
@@ -358,10 +363,13 @@ function renderKeys() {
   const thr = impThr([...bk.b, ...bk.a].map(x => x[1])), cols = [...D.heat].sort((a, b) => b[0] - a[0]), now = Date.now(), st = D.step;
   const near = (m, k) => m ? Math.max(m.get(k) || 0, m.get(k - st) || 0, m.get(k + st) || 0) : 0;
   const row = (k, q, sd) => {
-    let age = 0; for (let i = 0; i < cols.length; i++) { if (near(cols[i][1][sd], k) >= q * 0.5) age++; else if (i > 0) break; }   // the newest minute may not have it yet
+    // how long it stands: back through the minutes while it was there with at least half its size; up to 2 empty minutes in a row
+    // are skipped (the minute of a deploy or the current one that is still filling), a third ends it
+    let from = null, miss = 0; for (const [t, c] of cols) { if (near(c[sd], k) >= q * 0.5) { from = t; miss = 0; } else if (++miss > 2) break; }
+    const age = from == null ? 0 : Math.max(0, Math.round((now - from) / 60e3)), all = from != null && from === cols[cols.length - 1][0];
     const c10 = cols.find(([t]) => t <= now - 10 * 60e3), q10 = c10 ? near(c10[1][sd], k) : 0, ch = q10 > 0 ? q / q10 - 1 : null;
     const rej = D.ev.filter(e => e.type === 'rej' && e.side === (sd === 'b' ? 'bid' : 'ask') && Math.abs(e.p - k) <= st).length;
-    const ageT = age >= cols.length && cols.length > 30 ? 'от началото на записа' : age < 60 ? `стои ${age} мин` : `стои ${Math.floor(age / 60)} ч ${age % 60} мин`;
+    const span = cols.length ? (now - cols[cols.length - 1][0]) / 3600e3 : 0, ageT = all && cols.length > 30 ? (span >= 5.9 ? `стои над ${Math.floor(span)} ч` : 'от началото на записа') : age < 60 ? `стои ${age} мин` : `стои ${Math.floor(age / 60)} ч ${age % 60} мин`;
     const tr = age < 5 ? 'нова' : ch == null ? 'държи' : ch > 0.2 ? `расте +${Math.round(ch * 100)}%` : ch < -0.2 ? `изтънява −${Math.round(-ch * 100)}%` : 'държи';
     const usd = q * k >= 1e6 ? fmt(q * k / 1e6, 1) + ' млн $' : Math.round(q * k / 1e3) + ' хил $';
     return `<div class="kl ${sd === 'b' ? 'L' : 'S'}"><b>${pb(k)}</b><span>${qf(q)} ${unit()} · ${usd}</span><span>${fmt((k / last - 1) * 100, 2)}%</span><span>${ageT}</span><span>${tr}</span><span>${rej ? `${rej} ${rej === 1 ? 'отблъскване' : 'отблъсквания'}` : ''}</span></div>`; };
