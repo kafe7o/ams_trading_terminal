@@ -81,11 +81,11 @@ async function pull() {
   } else { if (RX) dropX(); D = DB; }
   window.amsUnit = D !== DB && RX ? RX.unit : '';   // for the English texts: the unit takes the place of BTC
   if (D !== was) { V.off = 0; V.pz = 1; V.py = 0; V.ax = null; } setHint();
-  dirty = true; renderEvents(); draw();
+  dirty = true; renderEvents(); renderKeys(); draw();
 }
 
 // ---------- view state ----------
-const ON = (() => { try { return Object.assign({ heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }, JSON.parse(localStorage.getItem('ams_live') || '{}')); } catch { return { heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }; } })();
+const ON = (() => { try { return Object.assign({ heat: true, fp: true, liq: true, book: true, ev: true, lmap: true, imp: false }, JSON.parse(localStorage.getItem('ams_live') || '{}')); } catch { return { heat: true, fp: true, liq: true, book: true, ev: true, lmap: true }; } })();
 const V = { tf: +(localStorage.getItem('ams_tf') || 1), barW: 12, off: 0, pz: 1, py: 0, ppx: 0, mouse: null, drag: null };   // py = how far the view is moved up/down, in $
 let bars = [], heatAgg = new Map(), qRef = 1;
 let FINE = [], fineR = 0;   // [time, { b, a }] slices of fineRes() minutes
@@ -179,6 +179,7 @@ function paint() {
     const qMed = qs.length ? qs[Math.floor(qs.length * 0.5)] || 0.1 : 1; qRef = qs.length ? qs[Math.floor(qs.length * 0.995)] || 1 : 1;
     const den = Math.log1p(Math.max(qRef / qMed, 1.5)), dim = ON.fp && bw >= 64 ? 0.55 : 1;
     // the typical level stays dark ember; only what stands out from the median glows, the biggest walls burn white
+    const thr = ON.imp ? impThr(qs) : 0;   // "Само важното": the small orders are not drawn at all
     var lvl = q => Math.min(255, Math.round(255 * dim * (q <= qMed ? 0.28 * q / qMed : 0.28 + 0.72 * Math.min(1, (q - qMed) / Math.max(1e-9, qRef - qMed)))));
     if (fineR !== fineRes()) aggregate();   // zoomed: the slices are rebuilt to stay ~2 px wide
     const ms = V.tf * 60e3, rm = fineR * 60e3, tA = bars[i0].t, tB = bars[i1].t + ms, bi = new Map(); for (let i = i0; i <= i1; i++) bi.set(bars[i].t, i);
@@ -186,7 +187,7 @@ function paint() {
     const run = new Map(), flush = (k, r) => { g.fillStyle = LUT[r.L]; g.fillRect(r.x0, Y(k + step / 2), r.x1 - r.x0 + 0.6, Math.max(1, px1)); };
     for (const [t, c] of FINE) { if (t + rm <= tA || t >= tB) continue; const x = xT(t); if (x == null) continue;
       const seen = new Set();
-      for (const m of [c.b, c.a]) for (const [k, q] of m) { if (k < pLo - step || k > pHi + step) continue;
+      for (const m of [c.b, c.a]) for (const [k, q] of m) { if (k < pLo - step || k > pHi + step || q < thr) continue;
         const L = lvl(q) & ~3, key = (m === c.b ? 'b' : 'a') + k, r = run.get(key); seen.add(key);   // a level that keeps the same brightness is one long rectangle
         if (r && r.L === L && Math.abs(r.x1 - x) < 1.5) r.x1 = x + sw; else { if (r) flush(r.k, r); run.set(key, { k, L, x0: x, x1: x + sw }); } }
       for (const [key, r] of run) if (!seen.has(key)) { flush(r.k, r); run.delete(key); } }
@@ -346,6 +347,30 @@ function paint() {
   }
   status();
 }
+// "Само важното": which walls count and the key levels next to the chart. Only facts from the book (size, distance, how long it stands,
+// growing or thinning, how many times it turned the price); no forecast: a big wall can still be pulled.
+const wallK = () => D !== DB && RX ? RX.K : 1;   // 20 BTC in the bitcoin book = the same share of a thinner contract's book
+function impThr(qs) { const s = qs.slice().sort((a, b) => a - b); return Math.max(20 * wallK(), s[Math.floor(s.length * 0.9)] || 0); }   // qs: the sizes in view
+function renderKeys() {
+  const el = $('lvkeys'); if (!el) return; el.hidden = !ON.imp || !!$('livebar').hidden; if (el.hidden) return;
+  const bk = D.book || { b: [], a: [] }, last = bars.length ? bars[bars.length - 1].c : 0;
+  if (!last || !bk.b.length || !bk.a.length) { el.innerHTML = '<p class="note">Чакам книгата…</p>'; return; }
+  const thr = impThr([...bk.b, ...bk.a].map(x => x[1])), cols = [...D.heat].sort((a, b) => b[0] - a[0]), now = Date.now(), st = D.step;
+  const near = (m, k) => m ? Math.max(m.get(k) || 0, m.get(k - st) || 0, m.get(k + st) || 0) : 0;
+  const row = (k, q, sd) => {
+    let age = 0; for (let i = 0; i < cols.length; i++) { if (near(cols[i][1][sd], k) >= q * 0.5) age++; else if (i > 0) break; }   // the newest minute may not have it yet
+    const c10 = cols.find(([t]) => t <= now - 10 * 60e3), q10 = c10 ? near(c10[1][sd], k) : 0, ch = q10 > 0 ? q / q10 - 1 : null;
+    const rej = D.ev.filter(e => e.type === 'rej' && e.side === (sd === 'b' ? 'bid' : 'ask') && Math.abs(e.p - k) <= st).length;
+    const ageT = age >= cols.length && cols.length > 30 ? 'от началото на записа' : age < 60 ? `стои ${age} мин` : `стои ${Math.floor(age / 60)} ч ${age % 60} мин`;
+    const tr = age < 5 ? 'нова' : ch == null ? 'държи' : ch > 0.2 ? `расте +${Math.round(ch * 100)}%` : ch < -0.2 ? `изтънява −${Math.round(-ch * 100)}%` : 'държи';
+    const usd = q * k >= 1e6 ? fmt(q * k / 1e6, 1) + ' млн $' : Math.round(q * k / 1e3) + ' хил $';
+    return `<div class="kl ${sd === 'b' ? 'L' : 'S'}"><b>${pb(k)}</b><span>${qf(q)} ${unit()} · ${usd}</span><span>${fmt((k / last - 1) * 100, 2)}%</span><span>${ageT}</span><span>${tr}</span><span>${rej ? `${rej} ${rej === 1 ? 'отблъскване' : 'отблъсквания'}` : ''}</span></div>`; };
+  const top = (arr, above) => arr.filter(([k, q]) => q >= thr && (above ? k > last : k < last)).sort((a, b) => b[1] - a[1]).slice(0, 3).sort((a, b) => above ? a[0] - b[0] : b[0] - a[0]);
+  const A = top(bk.a, true), B = top(bk.b, false);
+  el.innerHTML = `<div class="klh">Съпротиви: продавачи над цената</div>${A.length ? A.map(([k, q]) => row(k, q, 'a')).join('') : '<p class="note">Няма стена над прага.</p>'}`
+    + `<div class="klh">Подкрепи: купувачи под цената</div>${B.length ? B.map(([k, q]) => row(k, q, 'b')).join('') : '<p class="note">Няма стена над прага.</p>'}`
+    + `<p class="note">Само стените от ${qf(thr)} ${unit()} нагоре. Това са факти от книгата сега, не прогноза: голяма стена може да бъде изтеглена (блъф), затова гледай дали стои и дали вече е отблъсвала цената.</p>`;
+}
 function niceStep(x) { const e = Math.pow(10, Math.floor(Math.log10(x))), f = x / e; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * e; }
 
 const EVN = { rej: 'ОТБЛЪСКВАНЕ', pull: 'ИЗТЕГЛЕН', abs: 'ПОГЛЪЩАНЕ' };
@@ -416,7 +441,7 @@ new ResizeObserver(draw).observe(host);
 
 // ---------- controls ----------
 for (const b of document.querySelectorAll('.ltg')) { b.classList.toggle('on', !!ON[b.dataset.k]); b.setAttribute('aria-pressed', !!ON[b.dataset.k]);
-  b.addEventListener('click', () => { ON[b.dataset.k] = !ON[b.dataset.k]; b.classList.toggle('on', ON[b.dataset.k]); b.setAttribute('aria-pressed', ON[b.dataset.k]); try { localStorage.setItem('ams_live', JSON.stringify(ON)); } catch {} draw(); }); }
+  b.addEventListener('click', () => { ON[b.dataset.k] = !ON[b.dataset.k]; b.classList.toggle('on', ON[b.dataset.k]); b.setAttribute('aria-pressed', ON[b.dataset.k]); try { localStorage.setItem('ams_live', JSON.stringify(ON)); } catch {} renderKeys(); draw(); }); }
 for (const b of document.querySelectorAll('.tf[data-tf]')) { b.classList.toggle('on', +b.dataset.tf === V.tf);
   b.addEventListener('click', () => { V.tf = +b.dataset.tf; V.off = 0; V.py = 0; V.barW = V.tf === 1 ? 12 : 16; dirty = true; document.querySelectorAll('.tf[data-tf]').forEach(x => x.classList.toggle('on', x === b)); try { localStorage.setItem('ams_tf', V.tf); } catch {} draw(); }); }
 function setHint() {
@@ -427,7 +452,7 @@ const setView = v => {
   const live = v === 'live', tv = v === 'tv', fr = $('tvframe'); if (live && !window.AMS_CLOUD) ensureRec();
   if (fr) { fr.hidden = !tv; if (tv && !fr.src) fr.src = 'tv.html'; }
   for (const t of document.querySelectorAll('.tab[data-v]')) { t.classList.toggle('on', t.dataset.v === v); t.setAttribute('aria-selected', t.dataset.v === v); }
-  $('chart').hidden = live || tv; host.hidden = !live; $('botbar').hidden = live || tv; $('livebar').hidden = !live; $('livestat').hidden = !live;
+  $('chart').hidden = live || tv; host.hidden = !live; $('botbar').hidden = live || tv; $('livebar').hidden = !live; $('livestat').hidden = !live; renderKeys();
   setHint();
   try { localStorage.setItem('ams_view', v); } catch {} draw();
 };
