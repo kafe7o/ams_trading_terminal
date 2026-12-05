@@ -1225,6 +1225,7 @@ function symLabels() {
 async function setSym(sym) {
   if (!/^[A-Z0-9]{3,24}$/.test(sym || '') || sym === SYM) return; try { await symbols(); } catch (e) {}
   SYM = sym; try { localStorage.setItem('ams_sym', sym); } catch (e) {}
+  candles.priceScale().applyOptions({ autoScale: true });   // like TradingView: a new symbol always starts with the automatic price scale (a scale dragged on BTC would hide ETH's candles)
   userMoved = false; firstDraw = true; forming = null; mark = prevMark = null; liveAt = liveAt && Date.now(); $('px').textContent = '…'; delete $('px').dataset.v;
   setPriceFmt(); symLabels(); vRules(); if (optOn && optOn !== optShown()) optBlank(); applyStrat(); delete VS.of; delete VS.ict; delete VS.opt; ictS = null; renderFactors(); renderZones(); dispatchEvent(new CustomEvent('ams-sym', { detail: sym }));
   for (const id of ['chg', 'fund', 'oi']) if (!isBTC()) $(id).textContent = '…';
