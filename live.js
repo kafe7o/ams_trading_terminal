@@ -59,18 +59,19 @@ function createRecorder(opts = {}) {
     }
     prev = { b: B, a: A }; seg = new Map(); segLo = Infinity; segHi = -Infinity;
   }
-  // big market orders ("whales"): one order that sweeps several prices arrives as several aggTrades with the same time; they are joined into one
+  // big market orders ("whales"): one order that sweeps several prices arrives as several aggTrades with exactly the same time; they are joined into one.
+  // Only the same millisecond: a millisecond apart is already another order (checked against Binance's trades on 05.12.2026; 2 ms glued strangers onto a whale)
   let whale = [], wcur = null; const WMIN = opts.wmin || 250e3;   // kept from 250 000 $ up (BTC)
   const wflush = () => { if (wcur && wcur.n >= WMIN) whale.push({ t: wcur.t, p: +(wcur.n / wcur.q).toFixed(PD), q: +wcur.q.toFixed(3), u: Math.round(wcur.n), side: wcur.side }); wcur = null; };
   function backfill(rows) {      // trades from before this start (read again from Binance after a restart), oldest first: only the whales are taken from them
     let g = null; const out = [], done = () => { if (g && g.n >= WMIN) out.push({ t: g.t, p: +(g.n / g.q).toFixed(PD), q: +g.q.toFixed(3), u: Math.round(g.n), side: g.side }); g = null; };
-    for (const x of rows) { const T = +x.T, sd = x.m ? 'sell' : 'buy'; if (g && (g.side !== sd || Math.abs(T - g.t) > 2)) done(); if (!g) g = { t: T, side: sd, q: 0, n: 0 }; g.q += +x.q; g.n += +x.p * +x.q; } done();
+    for (const x of rows) { const T = +x.T, sd = x.m ? 'sell' : 'buy'; if (g && (g.side !== sd || T !== g.t)) done(); if (!g) g = { t: T, side: sd, q: 0, n: 0 }; g.q += +x.q; g.n += +x.p * +x.q; } done();
     const have = new Set(whale.map(x => x.t + x.side)); for (const w of out) if (!have.has(w.t + w.side)) whale.push(w);
   }
   let lastP = 0;                 // the last traded price, to check the liquidations against
   function onTrade(x) {          // x: { p, q, m (buyer is maker -> taker sold), T }
     const p = +x.p, q = +x.q, t = minute(+x.T || now()); if (p > 0) lastP = p;
-    { const T = +x.T || now(), sd = x.m ? 'sell' : 'buy'; if (wcur && (wcur.side !== sd || Math.abs(T - wcur.t) > 2)) wflush();
+    { const T = +x.T || now(), sd = x.m ? 'sell' : 'buy'; if (wcur && (wcur.side !== sd || T !== wcur.t)) wflush();
       if (!wcur) wcur = { t: T, side: sd, q: 0, n: 0 }; wcur.q += q; wcur.n += p * q; }
     let c = candles.get(t);
     if (!c) { c = { t, o: p, h: p, l: p, c: p, v: 0, fp: new Map() }; candles.set(t, c); }
