@@ -237,7 +237,7 @@ function show(i) {
   const n = T.steps.length, dots = T.steps.map((_, j) => `<i class="${j === T.i ? 'on' : ''}"></i>`).join('');
   T.card.innerHTML = `<div class="hch"><span class="hst">${T.i + 1} / ${n}</span><button type="button" class="hx" aria-label="Затвори">×</button></div><h3 id="hct">${s.t}</h3><div class="hx2">${s.x}</div>${s.now ? s.now(T.sec) : ''}
     <div class="hcf"><div class="hdots">${dots}</div><button type="button" class="tf hb" ${T.i ? '' : 'disabled'}>← Назад</button><button type="button" class="tf on hn">${T.i === n - 1 ? 'Готово' : 'Напред →'}</button></div>`;
-  T.card.querySelector('.hx').onclick = end; T.card.querySelector('.hb').onclick = () => show(T.i - 1); T.card.querySelector('.hn').onclick = () => T.i === n - 1 ? end() : show(T.i + 1);
+  T.card.querySelector('.hx').onclick = end; T.card.querySelector('.hb').onclick = () => T && show(T.i - 1); T.card.querySelector('.hn').onclick = () => T && (T.i === n - 1 ? end() : show(T.i + 1));   // a quick second click after the last step finds the tour already closed
   T.card.querySelector('.hn').focus({ preventScroll: true });
   place(); clearTimeout(T.pt); T.pt = setTimeout(place, 380); setTimeout(place, 700);   // след плавното скролване
 }

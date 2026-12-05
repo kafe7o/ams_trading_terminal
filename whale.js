@@ -33,14 +33,15 @@ if (root && cv) {
       me.x = window.AMSX.createX({ ex: window.AMSX.mkXEX(m), min: wmin, keep: 6.5 * 3600e3 }); me.x.start(); me.t0 = Date.now();
     } catch (e) { if (XS === me) setTimeout(() => { if (XS === me) XS = null; }, 15e3); }   // tried again in 15 s
   }
+  const tn = n => window.T ? window.T(n) : n;   // an exchange's name on screen ("Binance спот" is "Binance spot" in English); the filters keep the original
   const xsOn = () => XS && XS.x && S !== SB && XS.sym === S.sym;
   const exList = () => S === SB ? ['Binance', ...Object.keys(window.AMSX ? window.AMSX.XEX : {})] : ['Binance', ...(xsOn() ? Object.keys(XS.x.ex) : [])];
   function exButtons() {   // only the places where the instrument on screen really trades
     const list = exList(), key = list.join('|'); if (exButtons.key === key) return; exButtons.key = key; if (exf !== 'all' && !list.includes(exf)) exf = 'all';
-    const g = $('whexf') && $('whexf').querySelector('.tfs'); if (g) g.innerHTML = ['all', ...list].map(n => `<button type="button" class="tf${n === exf ? ' on' : ''}" data-wx="${n}">${n === 'all' ? 'Всички' : n}</button>`).join('');
+    const g = $('whexf') && $('whexf').querySelector('.tfs'); if (g) g.innerHTML = ['all', ...list].map(n => `<button type="button" class="tf${n === exf ? ' on' : ''}" data-wx="${n}">${n === 'all' ? 'Всички' : tn(n)}</button>`).join('');
   }
   const xall = () => { const a = [...XW.values()]; if (BX) for (const x of BX.whales(0).whale) if (BXon.has(x.ex) && !XW.has(x.k)) a.push(x); return a; };
-  const xnote = () => { const srv = Object.keys(xst).filter(ex => xst[ex].st === 'на живо'), br = [...BXon]; return (srv.length ? ` · ${srv.join(', ')}: денонощно` : '') + (br.length ? ` · ${br.join(', ')}: от браузъра, докато страницата е отворена` : ''); };
+  const xnote = () => { const srv = Object.keys(xst).filter(ex => xst[ex].st === 'на живо'), br = [...BXon]; return (srv.length ? ` · ${srv.map(tn).join(', ')}: ${tn('денонощно')}` : '') + (br.length ? ` · ${br.map(tn).join(', ')}: от браузъра, докато страницата е отворена` : ''); };
   const exOf = x => x.ex || 'Binance', pool = () => { const a = [...W.values()]; if (S !== SB) return a; return a.concat(xall()).filter(x => exf === 'all' || exOf(x) === exf); };
   const pool2 = () => { if (S === SB) return pool(); const a = [...W.values()]; if (xsOn()) for (const x of XS.x.whales(0).whale) a.push(x); return a.filter(x => exf === 'all' || exOf(x) === exf); };
   function draw() {
@@ -79,9 +80,9 @@ if (root && cv) {
       `<div class="whsum"><b class="${bu >= su ? 'L' : 'S'}">${bu >= su ? '+' : '−'}${usd(Math.abs(bu - su))}</b><span>нетно ${bu >= su ? 'купуват' : 'продават'}</span></div><div class="whbar"><i style="width:${tot ? bu / tot * 100 : 50}%"></i></div>
        <div class="kv"><div><span>Купили · ${buy.length} ${buy.length === 1 ? 'поръчка' : 'поръчки'}</span><b class="L">${usd(bu)}</b></div><div><span>Продали · ${sell.length} ${sell.length === 1 ? 'поръчка' : 'поръчки'}</span><b class="S">${usd(su)}</b></div><div><span>Най-голямата</span><b>${usd(top.u)} · ${top.side === 'buy' ? 'покупка' : 'продажба'}</b></div><div><span>Кога и къде</span><b>${hm(top.t)} · ${px(top.p)}</b></div></div>`;
     if ((S === SB || xsOn()) && ws.length && exf === 'all') { const by = new Map(); for (const x of ws) { const o = by.get(exOf(x)) || [0, 0]; o[x.side === 'buy' ? 0 : 1] += x.u; by.set(exOf(x), o); }
-      $('whstats').innerHTML += `<div class="nh">По борси</div><div class="whex2">${[...by].sort((p, q) => (q[1][0] + q[1][1]) - (p[1][0] + p[1][1])).map(([n, [b, sl]]) => `<div><span>${n}</span><b class="${b >= sl ? 'L' : 'S'}">${b >= sl ? '+' : '−'}${usd(Math.abs(b - sl))}</b><small>${usd(b)} / ${usd(sl)}</small></div>`).join('')}</div>`; }
+      $('whstats').innerHTML += `<div class="nh">По борси</div><div class="whex2">${[...by].sort((p, q) => (q[1][0] + q[1][1]) - (p[1][0] + p[1][1])).map(([n, [b, sl]]) => `<div><span>${tn(n)}</span><b class="${b >= sl ? 'L' : 'S'}">${b >= sl ? '+' : '−'}${usd(Math.abs(b - sl))}</b><small>${usd(b)} / ${usd(sl)}</small></div>`).join('')}</div>`; }
     const rows = [...ws].sort((a, b) => b.t - a.t).slice(0, 40);
-    $('whlist').innerHTML = rows.length ? rows.map(x => `<div class="whr ${x.side === 'buy' ? 'L' : 'S'}"><span>${hm(x.t)}</span><b>${x.side === 'buy' ? 'покупка' : 'продажба'}</b><em>${usd(x.u)}<small class="whex">${exOf(x)}</small></em><span>${x.q.toLocaleString('bg-BG', { maximumFractionDigits: 1 })} ${S.unit}</span><span>${px(x.p)}</span></div>`).join('') : '';
+    $('whlist').innerHTML = rows.length ? rows.map(x => `<div class="whr ${x.side === 'buy' ? 'L' : 'S'}"><span>${hm(x.t)}</span><b>${x.side === 'buy' ? 'покупка' : 'продажба'}</b><em>${usd(x.u)}<small class="whex">${tn(exOf(x))}</small></em><span>${x.q.toLocaleString('bg-BG', { maximumFractionDigits: 1 })} ${S.unit}</span><span>${px(x.p)}</span></div>`).join('') : '';
   }
   function feed(T, d, alerts) {
     const fresh = !T.full && T.last > 0; if (T.full) { T.C.clear(); T.W.clear(); } for (const c of d.candles) T.C.set(c[0], c);
@@ -102,10 +103,10 @@ if (root && cv) {
     if (sym === 'BTCUSDT' || (window.ams && window.ams.isFx && window.ams.isFx())) { S = SB; SX = null; if (XS) { if (XS.x) XS.x.off(); XS = null; } }   // a currency pair has no big-order tape here: the tab stays on bitcoin
     else { if (!SX || SX.sym !== sym) { SX = mk(); SX.sym = sym; SX.unit = sym.replace(/USD[TC1]?$/, ''); } S = SX;
       if (x && x.sym === sym && x.rec) { try { feed(SX, x.rec.whales(SX.since), false); SX.base = x.wmin; SX.unit = x.unit; SX.pd = x.pd; if (!XS || XS.sym !== sym) startXS(sym, x.wmin);
-        SX.note = `записва се в браузъра ти от ${hm(x.t0)}, докато страницата е отворена` + (xsOn() ? ` · ${exList().join(', ')}` : ' · търся къде още се търгува…'); } catch (e) { SX.err = 'Данните за този инструмент не се заредиха. Пробвам пак след малко.'; } }
+        SX.note = `записва се в браузъра ти от ${hm(x.t0)}, докато страницата е отворена` + (xsOn() ? ` · ${exList().map(tn).join(', ')}` : ' · търся къде още се търгува…'); } catch (e) { SX.err = 'Данните за този инструмент не се заредиха. Пробвам пак след малко.'; } }
       else { SX.err = x && x.err ? 'Данните за този инструмент не се заредиха. Пробвам пак след малко.' : 'Свързвам се с Binance…'; SX.note = ''; } }
     if (S !== was) { off = 0; hot = null; tip.hidden = true; $('whstats').innerHTML = '<span class="skel">Зареждане…</span>'; $('whlist').innerHTML = ''; } use(); buttons(); $('whsince').textContent = S.note + (S === SB ? xnote() : ''); exButtons(); $('whexf').hidden = S !== SB && !xsOn();
-    const sub = $('whsub'), L = exList(); if (sub) sub.textContent = S === SB ? ' · от 12 места: Binance, Bybit, OKX, Coinbase, Bitget, Hyperliquid, Deribit, Kraken, Bitfinex и спота на Binance, Bybit и OKX' : xsOn() ? ` · от ${L.length === 1 ? 'едно място' : L.length + ' места'}: ${L.join(', ')}` : ' · търся къде още се търгува…';
+    const sub = $('whsub'), L = exList(); if (sub) sub.textContent = S === SB ? ' · от 12 места: Binance, Bybit, OKX, Coinbase, Bitget, Hyperliquid, Deribit, Kraken, Bitfinex и спота на Binance, Bybit и OKX' : xsOn() ? ` · от ${L.length === 1 ? 'едно място' : L.length + ' места'}: ${L.map(tn).join(', ')}` : ' · търся къде още се търгува…';
     if (window.amsShown ? window.amsShown('whale') : root.classList.contains('on')) draw();
   }
   const MAXB = 6 * 3600e3, clamp = () => { span = Math.max(10 * 60e3, Math.min(MAXB, span)); off = Math.max(0, Math.min(MAXB - span, off)); const b = $('whnow'); if (b) b.hidden = off < 30e3;
@@ -119,7 +120,7 @@ if (root && cv) {
     const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; let best = null;
     for (const m of marks) { const d = Math.hypot(m.x - mx, m.y - my); if (d <= m.r + 3 && (!best || m.r < best.r)) best = m; }
     const was = hot; hot = best ? best.w : null; if (was !== hot) draw();
-    tip.hidden = !hot; if (hot) { tip.innerHTML = `<b class="${hot.side === 'buy' ? 'L' : 'S'}">${hot.side === 'buy' ? 'Покупка' : 'Продажба'} ${usd(hot.u)}</b><span>${hot.q.toLocaleString('bg-BG', { maximumFractionDigits: 2 })} ${S.unit} на ${px(hot.p)} · ${new Date(hot.t).toLocaleTimeString('bg-BG')} · ${exOf(hot)}</span>`; tip.style.left = Math.min(cv.clientWidth - 230, Math.max(6, mx + 14)) + 'px'; tip.style.top = Math.max(6, my - 46) + 'px'; } });
+    tip.hidden = !hot; if (hot) { tip.innerHTML = `<b class="${hot.side === 'buy' ? 'L' : 'S'}">${hot.side === 'buy' ? 'Покупка' : 'Продажба'} ${usd(hot.u)}</b><span>${hot.q.toLocaleString('bg-BG', { maximumFractionDigits: 2 })} ${S.unit} на ${px(hot.p)} · ${new Date(hot.t).toLocaleTimeString('bg-BG')} · ${tn(exOf(hot))}</span>`; tip.style.left = Math.min(cv.clientWidth - 230, Math.max(6, mx + 14)) + 'px'; tip.style.top = Math.max(6, my - 46) + 'px'; } });
   cv.addEventListener('pointerleave', () => { if (drag) return; hot = null; tip.hidden = true; draw(); });
   root.addEventListener('click', e => { const f = e.target.closest('[data-wx]'); if (!f) return; exf = f.dataset.wx; root.querySelectorAll('[data-wx]').forEach(x => x.classList.toggle('on', x === f)); draw(); });
   root.addEventListener('click', e => { if (e.target.closest('#whnow')) { off = 0; clamp(); draw(); return; } const b = e.target.closest('[data-wh],[data-wm]'); if (!b) return; if (b.dataset.wh) { hours = +b.dataset.wh; span = hours * 3600e3; off = 0; } else { mult = +b.dataset.wm / 250e3; min = S.base * mult; }

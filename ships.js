@@ -96,9 +96,10 @@ if (root && box) {
     per.sort((a, b) => a[1] - b[1]); const fast = per.filter(x => x[1] < 5), slow = per.filter(x => x[1] >= 5), med = per.length ? per[0][1] : null;   // the freshest source sets the verdict, the late ones are named
     const el = $('shlive'); if (!ws || ws.readyState !== 1) { el.className = 'shlive off'; el.textContent = err || T('свързване…'); return; }
     const ok = fast.length > 0; el.className = 'shlive ' + (med == null ? 'wait' : ok ? 'on' : 'slow');
-    el.textContent = med == null ? T('чакам сигнали…') : (ok ? `на живо · ${num(rate)} съобщения/с · ${fast.map(x => x[0]).join(', ')} ~${sec(Math.max(...fast.map(x => x[1])))} с` : `със закъснение · ${num(rate)} съобщения/с`)
-      + slow.map(([g, v]) => ` · ${g} ~${sec(v)} с${g === 'aishub' ? ' (идва на порции)' : ''}`).join('');
-    $('shsrc').textContent = [...src].slice(0, 6).join(', ');
+    const rt = `${num(rate)} ${T('съобщения/с')}`;   // every word through T: the sources and the numbers combine in too many ways for whole sentences in the dictionary
+    el.textContent = med == null ? T('чакам сигнали…') : (ok ? `${T('на живо')} · ${rt} · ${fast.map(x => T(x[0])).join(', ')} ~${sec(Math.max(...fast.map(x => x[1])))} ${T('с')}` : `${T('със закъснение')} · ${rt}`)
+      + slow.map(([g, v]) => ` · ${T(g)} ~${sec(v)} ${T('с')}${g === 'aishub' ? ' ' + T('(идва на порции)') : ''}`).join('');
+    $('shsrc').textContent = [...src].slice(0, 6).map(T).join(', ');
     if (sel) cardNow();
   }
   // ---------- връзката: абонамент за видимата площ с запас (до 100 кв. градуса) плюс избрания кораб; снимка на последното състояние и после на живо
